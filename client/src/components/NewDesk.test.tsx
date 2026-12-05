@@ -56,17 +56,24 @@ describe('no-AI redesign', () => {
     const { container } = render(<NewDesk />);
     expect(screen.getByTestId('new-desk').className).toContain('overflow-hidden');
 
-    // 6 expiry tabs, current week marked and selected by default.
+    // 6 expiry tabs, current week marked and selected by default; ATM jump button.
     expect(screen.getByText('this week')).toBeInTheDocument();
-    const tabs = container.querySelectorAll('button');
+    const tabs = container.querySelectorAll('button[data-expiry]');
     expect(tabs).toHaveLength(6);
     expect(tabs[0].className).toContain('font-bold');
+    expect(screen.getByRole('button', { name: 'ATM' })).toBeInTheDocument();
 
-    // ATM ± 20 = 41 rows, ATM = 27,650 in the middle.
-    const rows = container.querySelectorAll('[data-strike]');
-    expect(rows).toHaveLength(41);
-    expect(rows[20].getAttribute('data-strike')).toBe('27650');
+    // ATM ± 20 = 41 strike blocks, ATM = 27,650 in the middle.
+    const blocks = container.querySelectorAll('[data-strike]');
+    expect(blocks).toHaveLength(41);
+    expect(blocks[20].getAttribute('data-strike')).toBe('27650');
     expect(container.querySelectorAll('[data-atm]')).toHaveLength(1);
+
+    // Each strike block = CE line over PE line (82 lines); the ladder scrolls.
+    expect(screen.getAllByText('CE')).toHaveLength(41);
+    expect(screen.getAllByText('PE')).toHaveLength(41);
+    expect(blocks[0].textContent).toMatch(/CE.*PE/);
+    expect(screen.getByTestId('chain-ladder').className).toContain('overflow-y-auto');
   });
 
   it('right drawer shows Alerts only, opened on Alerts', () => {

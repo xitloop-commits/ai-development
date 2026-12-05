@@ -27,7 +27,12 @@ Code: `client/src/components/OptionChainLadder.tsx`, `client/src/lib/chainLadder
 (+ `chainLadder.test.ts`). Reads existing `broker.expiryList` / `broker.optionChain`
 (NIFTY = `13` / `IDX_I`), refresh every 5 s. Read-only — no orders.
 
-**Next (open question):** what each call / put row shows — columns are empty until decided.
+13. **Layout changed (2026-12-05):** strike on the LEFT; each strike is a block of two
+    lines — CE on top, PE below — read left to right (replaces calls-left / puts-right).
+    Keeps ATM ± 20, so the ladder now **scrolls** (82 lines don't fit): opens centred
+    on ATM, re-centres on expiry switch, never jumps mid-scroll; ATM button jumps back.
+
+**Next (open question):** what each CE / PE line shows — the data area is empty until decided.
 
 ### T-NEXT [ML/PLATFORM] — cohort verdicts + platform bugs — MEASURED 2026-09-15 📋
 Full write-up: **`docs/COHORT_FINDINGS_2026-09-15.md`**. Measured offline against
