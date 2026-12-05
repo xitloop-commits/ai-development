@@ -2,7 +2,7 @@
 
 Single source of truth for the **Tauri / React desktop UI** — the operator's command surface for everything Lubas does. Single-screen, channel-aware, keyboard-first.
 
-> **2026-12-05 — no-AI redesign (T199) supersedes the layout below.** No AI features are used. One switch, `SHOW_AI = false` in `client/src/lib/features.ts`, hides every AI surface (SEA dots + PAPER/LIVE/REPLAY tabs on the AppBar, the AI light, the Signals tab) and replaces the TradingDesk with a blank `NewDesk` (`client/src/components/NewDesk.tsx`) that fits the window with no scroll. Kept as-is: AppBar (minus AI items), left Watchlist, right drawer (Alerts only), bottom strip, Settings (F2), Discipline (Ctrl+D). Old code is hidden, not deleted — flip the switch to restore it. The new centre screen is being designed piece by piece; decisions live in PROJECT_TODO T199.
+> **2026-12-05 — no-AI redesign (T199) supersedes the layout below.** No AI features are used. One switch, `SHOW_AI = false` in `client/src/lib/features.ts`, hides every AI surface (SEA dots + PAPER/LIVE/REPLAY tabs on the AppBar, the AI light, the Signals tab) and replaces the TradingDesk with a blank `NewDesk` (`client/src/components/NewDesk.tsx`) that fits the window with no scroll. Kept as-is: AppBar (minus AI items), left Watchlist, right drawer (Alerts only), bottom strip, Settings (F2), Discipline (Ctrl+D). Old code is hidden, not deleted — flip the switch to restore it. The new centre screen is being designed piece by piece; decisions live in PROJECT_TODO T199. First piece built: the NIFTY 50 option chain ladder (`OptionChainLadder.tsx`) — 6 expiry tabs, calls | strike | puts, ATM ± 20 rows fitted to the window.
 
 ## 1. Purpose & Scope
 

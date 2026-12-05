@@ -18,7 +18,16 @@ hides), `client/src/components/NewDesk.tsx` (blank centre), edits in `MainScreen
 `AppBar.tsx`, `Indicators.tsx`, `RightDrawer.tsx`. Tests: `NewDesk.test.tsx` (new),
 `Indicators.test.tsx` (AI light now expected hidden). Spec note: 08 UI Desktop top.
 
-**Next:** brainstorm what goes in the centre screen, one decision at a time, before any build.
+**Centre screen — NIFTY 50 option chain ladder (decided + BUILT 2026-12-05):**
+9. Centre = NIFTY 50 option chain. Expiry tabs: current week + next 5 (6), current week default.
+10. Calls left, strike scale in the middle, puts right; one row per strike with a thin soft line.
+11. ATM ± 20 strikes (41 rows); rows share the height so it always fits with no scroll.
+12. ATM = strike nearest spot, highlighted, moves with spot; spot shown under the STRIKE header.
+Code: `client/src/components/OptionChainLadder.tsx`, `client/src/lib/chainLadder.ts`
+(+ `chainLadder.test.ts`). Reads existing `broker.expiryList` / `broker.optionChain`
+(NIFTY = `13` / `IDX_I`), refresh every 5 s. Read-only — no orders.
+
+**Next (open question):** what each call / put row shows — columns are empty until decided.
 
 ### T-NEXT [ML/PLATFORM] — cohort verdicts + platform bugs — MEASURED 2026-09-15 📋
 Full write-up: **`docs/COHORT_FINDINGS_2026-09-15.md`**. Measured offline against
