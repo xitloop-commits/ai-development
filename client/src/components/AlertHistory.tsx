@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Radio,
   ArrowUpDown,
+  BarChart3,
 } from 'lucide-react';
 import type { AlertEventType } from '@/lib/alertTypes';
 
@@ -32,6 +33,8 @@ function getAlertIcon(type: AlertEventType) {
     case 'position_opened':
     case 'position_closed':
       return <ArrowUpDown className="h-3 w-3 text-warning-amber" />;
+    case 'oi_move':
+      return <BarChart3 className="h-3 w-3 text-info-cyan" />;
   }
 }
 

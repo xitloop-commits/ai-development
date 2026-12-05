@@ -505,3 +505,11 @@
 html {
   font-size: clamp(16px, 0.625vw + 4px, 28px);
 }
+
+/* T199 — NewDesk option chain: "positions closed today" segment of the OI bar
+   (striped grey with a dashed edge, so it reads as "gone" not "held"). */
+.oi-cut {
+  background: repeating-linear-gradient(45deg, transparent 0 3px, rgba(160, 165, 180, 0.45) 3px 5px);
+  outline: 1px dashed rgba(160, 165, 180, 0.5);
+  outline-offset: -1px;
+}

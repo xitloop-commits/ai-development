@@ -32,7 +32,38 @@ Code: `client/src/components/OptionChainLadder.tsx`, `client/src/lib/chainLadder
     Keeps ATM ± 20, so the ladder now **scrolls** (82 lines don't fit): opens centred
     on ATM, re-centres on expiry switch, never jumps mid-scroll; ATM button jumps back.
 
-**Next (open question):** what each CE / PE line shows — the data area is empty until decided.
+**OI bar + chain columns — decided via a sample screen, BUILT LIVE 2026-12-05:**
+14. Strikes drawn HIGH → LOW (ceiling above Nifty, floor below).
+15. Columns removed after review: "Today's path" (OI sparkline) and "Moves with Nifty" (delta).
+16. "Who is acting" label sits at the end of the OI bar (no separate column).
+17. **Real-time:** every leg in the window is on the Dhan live feed (main account, ref-counted
+    subscriptions, ~82 legs + the index) — positions, price, buy/sell, yesterday's OI/close update
+    instantly. Chain request (5 s) only for strike list, leg IDs, fear level (IV — not on the feed)
+    and fallbacks. "Nifty now"/ATM from the live index tick, else put-call parity.
+18. Plain English on screen: Nifty now · Middle strike · Floor/Ceiling · Puts for every call ·
+    Expiry magnet · New call/put positions today · What it means; per line: positions bar →
+    positions → added today/% → last 5/15 min → price → price move → traded today → busy-ness →
+    fear level → buy/sell at. Tags: NIFTY IS HERE · FLOOR · CEILING · EXPIRY MAGNET.
+19. Alerts (`oi_move`, Alerts panel only, NSE hours only, 15-min cooldown per leg):
+    SUDDEN MOVE = +≥5% AND +≥2 lakh positions in 5 min; BIG JUMP = new "most added today" leader.
+
+Code: `shared/chainLadder.ts` (all rules, shared by screen + server), `server/broker/chainMemory.ts`
+(1 OI sample/min/leg, 20 min kept, IV at open; in memory — restart = "—" for 15 min),
+`server/broker/chainRecorder.ts` (streams current-week ATM ± 20 during NSE hours so history is ready),
+`broker.chainMemory` route, `useTicksVersion` hook, chain mapping now passes `previous_close_price`.
+
+**Bugs found + fixed on the way:**
+- Dhan chain `spotPrice` was 27,644 vs real ~25,700 (off ~1,900 pts) → ATM now from the live
+  index / parity, never from that field.
+- Dhan didn't send the feed's prev-close packet off-hours → prev close falls back to the chain's
+  `previous_close_price`. **Verify on Monday** that the feed packet arrives during market hours.
+- Intermittent HTTP 431 (batched GET URL too long) blanked whole query batches → `maxURLLength: 6000`
+  on the tRPC batch link (`client/src/main.tsx`).
+
+**Not caused by this work, noted:** `dhanAdapter.test.ts › validateToken › should return invalid when
+Dhan API returns 401` fails on main without these changes too.
+
+**Next:** watch it on a live session (Mon 2026-12-08); then decide the next piece of the centre screen.
 
 ### T-NEXT [ML/PLATFORM] — cohort verdicts + platform bugs — MEASURED 2026-09-15 📋
 Full write-up: **`docs/COHORT_FINDINGS_2026-09-15.md`**. Measured offline against

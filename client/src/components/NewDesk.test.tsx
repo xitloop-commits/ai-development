@@ -2,8 +2,11 @@
  * No-AI redesign (2026-12-05) — locked behaviours.
  *
  *   1. SHOW_AI is off.
- *   2. NewDesk is a non-scrolling centre hosting the NIFTY option chain:
- *      6 expiry tabs (current week first + selected), ATM ± 20 strike rows.
+ *   2. NewDesk is a non-scrolling centre hosting the live NIFTY chain:
+ *      summary line, 6 expiry tabs (current week first + selected),
+ *      ATM ± 20 strike blocks drawn HIGH → LOW, CE line over PE line,
+ *      ATM taken from option prices when there is no index tick,
+ *      live tick values beat the 5 s chain values, plain-English labels.
  *   3. The right drawer shows only the Alerts tab (Signals hidden).
  */
 import { describe, it, expect, vi } from 'vitest';
@@ -15,25 +18,47 @@ const EXPIRIES = [
   '2026-12-08', '2026-12-15', '2026-12-22', '2026-12-29', '2027-01-05',
   '2027-01-25', '2027-02-23',
 ];
+// Strikes 18,550–31,400; prices put Nifty at ~25,753 (Dhan "spot" says 27,644).
 const CHAIN = {
   spotPrice: 27643.95,
-  rows: Array.from({ length: 258 }, (_, i) => ({ strike: 18550 + i * 50 })),
+  rows: Array.from({ length: 258 }, (_, i) => {
+    const strike = 18550 + i * 50;
+    const callLTP = Math.max(0.5, 25753 - strike + 137);
+    const putLTP = Math.max(0.5, strike - 25753 + 137);
+    return {
+      strike,
+      callOI: 1_000_000, callOIChange: 100_000, callLTP, callVolume: 5_000_000, callIV: 14, callSecurityId: `C${strike}`,
+      putOI: 2_000_000, putOIChange: -50_000, putLTP, putVolume: 4_000_000, putIV: 15, putSecurityId: `P${strike}`,
+    };
+  }),
 };
+// One live tick: the ATM call has moved on from the 5 s chain snapshot.
+const TICKS: Record<string, any> = {
+  'NSE_FNO:C25750': { oi: 1_500_000, prevOI: 1_000_000, ltp: 150, prevClose: 100, volume: 6_000_000, bidPrice: 149.9, askPrice: 150.1 },
+};
+
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
       expiryList: { useQuery: () => ({ data: EXPIRIES, isError: false }) },
       optionChain: { useQuery: () => ({ data: CHAIN, isError: false }) },
+      chainMemory: { useQuery: () => ({ data: {} }) },
     },
   },
+}));
+vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
+vi.mock('@/hooks/useTickStream', () => ({
+  useInstrumentTick: () => undefined, // no index tick → ATM from option prices
+  useTicksVersion: () => 0,
+  getTickFromStore: (ex: string, id: string) => TICKS[`${ex}:${id}`],
 }));
 vi.mock('@/lib/chainLadder', async (orig) => ({
   ...(await orig<typeof import('@/lib/chainLadder')>()),
   istToday: () => '2026-12-05',
+  isNseSessionIST: () => false,
 }));
-
 vi.mock('@/contexts/AlertContext', () => ({
-  useAlerts: () => ({ alerts: [] }),
+  useAlerts: () => ({ alerts: [], dispatchAlert: () => {} }),
 }));
 vi.mock('@/components/AlertHistory', () => ({
   default: () => <div data-testid="alert-history" />,
@@ -52,7 +77,7 @@ describe('no-AI redesign', () => {
     expect(SHOW_AI).toBe(false);
   });
 
-  it('NewDesk does not scroll and shows the NIFTY chain ladder', () => {
+  it('NewDesk does not scroll and shows the live NIFTY chain ladder', () => {
     const { container } = render(<NewDesk />);
     expect(screen.getByTestId('new-desk').className).toContain('overflow-hidden');
 
@@ -63,17 +88,55 @@ describe('no-AI redesign', () => {
     expect(tabs[0].className).toContain('font-bold');
     expect(screen.getByRole('button', { name: 'ATM' })).toBeInTheDocument();
 
-    // ATM ± 20 = 41 strike blocks, ATM = 27,650 in the middle.
+    // ATM from option prices (≈ 25,753 → 25,750), NOT Dhan's 27,644 spot.
+    const atm = container.querySelector('[data-atm]')!;
+    expect(atm.getAttribute('data-strike')).toBe('25750');
+    expect(screen.getByText('NIFTY IS HERE')).toBeInTheDocument();
+
+    // 41 strike blocks, HIGH → LOW, ATM in the middle.
     const blocks = container.querySelectorAll('[data-strike]');
     expect(blocks).toHaveLength(41);
-    expect(blocks[20].getAttribute('data-strike')).toBe('27650');
-    expect(container.querySelectorAll('[data-atm]')).toHaveLength(1);
+    expect(blocks[0].getAttribute('data-strike')).toBe('26750');
+    expect(blocks[20].getAttribute('data-strike')).toBe('25750');
+    expect(blocks[40].getAttribute('data-strike')).toBe('24750');
 
-    // Each strike block = CE line over PE line (82 lines); the ladder scrolls.
-    expect(screen.getAllByText('CE')).toHaveLength(41);
-    expect(screen.getAllByText('PE')).toHaveLength(41);
-    expect(blocks[0].textContent).toMatch(/CE.*PE/);
-    expect(screen.getByTestId('chain-ladder').className).toContain('overflow-y-auto');
+    // Each block = CE line over PE line; the ladder scrolls.
+    expect(blocks[0].querySelectorAll('[data-side]')[0].getAttribute('data-side')).toBe('ce');
+    expect(blocks[0].querySelectorAll('[data-side]')[1].getAttribute('data-side')).toBe('pe');
+    expect(screen.getByTestId('chain-ladder').className).toContain('overflow-y-scroll');
+  });
+
+  it('live tick beats the chain snapshot and drives "who is acting"', () => {
+    const { container } = render(<NewDesk />);
+    const atmCe = container.querySelector('[data-atm] [data-side="ce"]')!;
+    // Positions 15.0L (tick) not 10.0L (chain); +5.0L added; price 150.00, +50%.
+    expect(atmCe.textContent).toContain('15.0L');
+    expect(atmCe.textContent).toContain('+5.0L');
+    expect(atmCe.textContent).toContain('150.00');
+    expect(atmCe.textContent).toContain('+50.0%');
+    expect(atmCe.textContent).toContain('149.90 / 150.10');
+    expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding');
+    // Legs without a live tick and without the chain's prev close → no guessed label.
+    expect(container.querySelectorAll('[data-buildup]')).toHaveLength(1);
+  });
+
+  it("falls back to the chain's yesterday close when the live feed lacks it", () => {
+    const row = CHAIN.rows.find((r) => r.strike === 25800)! as any;
+    row.putPrevClose = 200; // put LTP ≈ 184 → price down; positions down → buyers leaving
+    try {
+      const { container } = render(<NewDesk />);
+      const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
+      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Buyers leaving');
+    } finally {
+      delete row.putPrevClose;
+    }
+  });
+
+  it('uses plain English labels', () => {
+    render(<NewDesk />);
+    for (const label of ['Nifty now', 'Floor · most put sellers', 'Ceiling · most call sellers', 'Puts for every call', 'Expiry magnet', 'Fear level', 'Busy-ness']) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
   });
 
   it('right drawer shows Alerts only, opened on Alerts', () => {

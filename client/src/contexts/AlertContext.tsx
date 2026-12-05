@@ -202,6 +202,8 @@ export function AlertProvider({ children }: { children: ReactNode }) {
         case 'position_opened':
         case 'position_closed':
           return settings.alertPositionChange;
+        case 'oi_move':
+          return settings.alertOiMove;
       }
     },
     [settings],
@@ -221,6 +223,7 @@ export function AlertProvider({ children }: { children: ReactNode }) {
       case 'module_down':
         return 'module_down';
       case 'new_signal':
+      case 'oi_move':
         return 'new_signal';
       case 'position_opened':
       case 'position_closed':

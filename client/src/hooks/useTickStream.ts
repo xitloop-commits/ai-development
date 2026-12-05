@@ -8,7 +8,7 @@
  *     read on demand via getTickFromStore(exchange, securityId).
  */
 
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { trpc } from "@/lib/trpc";
 import * as chainStore from "@/stores/optionChainStore";
 import * as signalsStore from "@/stores/signalsStore";
@@ -459,6 +459,35 @@ export function useInstrumentTick(
     useCallback(() => (key ? keyVersions.get(key) ?? 0 : 0), [key]),
   );
   return key ? tickStore.get(key) : undefined;
+}
+
+/**
+ * useTicksVersion — re-render when ANY of `keys` ("EXCHANGE:securityId") ticks,
+ * coalesced to at most one render per `throttleMs`. For views that need the
+ * whole set at once (e.g. the NewDesk chain: totals, walls, bar scale); read
+ * the ticks with getTickFromStore. Returns a counter that bumps per render.
+ */
+export function useTicksVersion(keys: string[], throttleMs = 150): number {
+  useTickConnection(true);
+  const [version, setVersion] = useState(0);
+  const sig = keys.join(",");
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const fire = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        setVersion((v) => v + 1);
+      }, throttleMs);
+    };
+    const offs = keys.map((k) => subscribeKey(k, fire));
+    return () => {
+      offs.forEach((off) => off());
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, throttleMs]);
+  return version;
 }
 
 // ── Feed-only hook ───────────────────────────────────────────────

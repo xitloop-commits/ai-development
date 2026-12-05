@@ -19,6 +19,7 @@ export const ALERT_EVENT_TYPES = [
   "new_signal",
   "position_opened",
   "position_closed",
+  "oi_move", // T199 — NewDesk option-chain OI alerts (sudden move / big jump)
 ] as const;
 
 export type AlertEventType = (typeof ALERT_EVENT_TYPES)[number];

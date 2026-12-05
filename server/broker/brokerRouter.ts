@@ -32,6 +32,7 @@ import {
   setActiveBroker as setActiveBrokerInDB,
 } from "./brokerConfig";
 import { tickBus } from "./tickBus";
+import { chainMemory } from "./chainMemory";
 import type { TickData } from "./types";
 import { createLogger } from "./logger";
 
@@ -550,6 +551,14 @@ export const brokerRouter = router({
       const broker = requireBroker();
       return broker.getOptionChain(input.underlying, input.expiry, input.exchangeSegment);
     }),
+
+  /**
+   * T199 — short-term chain memory for the NewDesk: per option leg, positions
+   * 5 / 15 minutes ago and the fear level (IV) at today's open.
+   */
+  chainMemory: publicProcedure
+    .input(z.object({ securityIds: z.array(z.string()).max(500) }))
+    .query(({ input }) => chainMemory.lookup(input.securityIds)),
 
   // ── Charts / Historical Data ───────────────────────
 

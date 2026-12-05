@@ -171,12 +171,15 @@ export interface OptionChainRow {
   callVolume: number;
   callIV: number;
   callSecurityId?: string;
+  /** Yesterday's closing premium (T199 — "price move" / "who is acting"). */
+  callPrevClose?: number;
   putOI: number;
   putOIChange: number;
   putLTP: number;
   putVolume: number;
   putIV: number;
   putSecurityId?: string;
+  putPrevClose?: number;
 }
 
 export interface OptionChainData {

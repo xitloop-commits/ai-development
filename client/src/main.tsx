@@ -36,6 +36,11 @@ const trpcClient = trpc.createClient({
       false: httpBatchLink({
         url: "/api/trpc",
         transformer: superjson,
+        // T199 — split any batch whose GET URL would grow past this, so a
+        // large batch (e.g. the NewDesk chain memory query with 82 leg IDs
+        // landing alongside the startup queries) can't hit the server's
+        // header-size limit (HTTP 431) and fail every query in it at once.
+        maxURLLength: 6000,
         // B1-followup — every /api/trpc/* call carries X-Internal-Token
         // alongside the existing credentials cookie. The token comes
         // from the bootstrap fetch in main() below.

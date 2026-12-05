@@ -1094,6 +1094,7 @@ export class DhanAdapter implements BrokerAdapter {
             volume: number;
             implied_volatility: number;
             security_id: number;
+            previous_close_price?: number;
           };
           pe?: {
             oi: number;
@@ -1102,6 +1103,7 @@ export class DhanAdapter implements BrokerAdapter {
             volume: number;
             implied_volatility: number;
             security_id: number;
+            previous_close_price?: number;
           };
         }>;
       };
@@ -1146,12 +1148,14 @@ export class DhanAdapter implements BrokerAdapter {
       callVolume: strikes.ce?.volume ?? 0,
       callIV: strikes.ce?.implied_volatility ?? 0,
       callSecurityId: strikes.ce?.security_id ? String(strikes.ce.security_id) : undefined,
+      callPrevClose: strikes.ce?.previous_close_price ?? 0,
       putOI: strikes.pe?.oi ?? 0,
       putOIChange: (strikes.pe?.oi ?? 0) - (strikes.pe?.previous_oi ?? 0),
       putLTP: strikes.pe?.last_price ?? 0,
       putVolume: strikes.pe?.volume ?? 0,
       putIV: strikes.pe?.implied_volatility ?? 0,
       putSecurityId: strikes.pe?.security_id ? String(strikes.pe.security_id) : undefined,
+      putPrevClose: strikes.pe?.previous_close_price ?? 0,
     })).sort((a, b) => a.strike - b.strike);
 
     // Derive lot size from first available security ID in the option chain

@@ -10,7 +10,8 @@ export type AlertEventType =
   | 'module_down'
   | 'new_signal'
   | 'position_opened'
-  | 'position_closed';
+  | 'position_closed'
+  | 'oi_move'; // T199 — NewDesk option-chain OI alerts
 
 export type AlertPriority = 'critical' | 'high' | 'medium' | 'low';
 
@@ -35,6 +36,7 @@ export interface AlertSettings {
   alertModuleDown: boolean;
   alertNewSignal: boolean;
   alertPositionChange: boolean;
+  alertOiMove: boolean;
   dndMode: boolean;
 }
 
@@ -48,6 +50,7 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   alertModuleDown: true,
   alertNewSignal: false,
   alertPositionChange: true,
+  alertOiMove: true,
   dndMode: false,
 };
 
@@ -87,6 +90,7 @@ export function getAlertPriority(type: AlertEventType): AlertPriority {
       return 'high';
     case 'position_opened':
     case 'position_closed':
+    case 'oi_move':
       return 'medium';
     case 'new_signal':
       return 'low';
@@ -105,6 +109,7 @@ export function getAlertLabel(type: AlertEventType): string {
     case 'new_signal': return 'New Signal';
     case 'position_opened': return 'Position Opened';
     case 'position_closed': return 'Position Closed';
+    case 'oi_move': return 'Option Chain';
   }
 }
 
@@ -120,6 +125,7 @@ export function getAlertColor(type: AlertEventType): string {
     case 'module_down':
       return 'text-destructive';
     case 'new_signal':
+    case 'oi_move':
       return 'text-info-cyan';
     case 'position_opened':
     case 'position_closed':
@@ -139,6 +145,7 @@ export function getAlertGlow(type: AlertEventType): string {
     case 'module_down':
       return 'border-destructive/40';
     case 'new_signal':
+    case 'oi_move':
       return 'border-info-cyan/40';
     case 'position_opened':
     case 'position_closed':

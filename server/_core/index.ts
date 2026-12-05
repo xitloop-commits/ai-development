@@ -159,6 +159,12 @@ async function startServer() {
       startRibbonGeometryRecorder();
       registerShutdownHook("ribbonGeometryRecorder", () => stopRibbonGeometryRecorder(), 100);
 
+      // T199 — NewDesk chain memory: streams the NIFTY current-week ATM ± 20
+      // legs during NSE hours and keeps 5 / 15-minute OI history + IV at open.
+      const { startChainRecorder, stopChainRecorder } = await import("../broker/chainRecorder");
+      startChainRecorder();
+      registerShutdownHook("chainRecorder", () => stopChainRecorder(), 100);
+
       // Discipline Agent — Module 8 (Capital Protection) carry-forward
       // scheduler. Two timers (NSE 15:15, MCX 23:15 — operator-tunable)
       // fire at the configured IST times. The cap evaluator itself runs
