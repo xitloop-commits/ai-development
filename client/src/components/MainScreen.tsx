@@ -50,6 +50,8 @@ const DisciplineOverlay = lazy(() => import('@/components/DisciplineOverlay'));
 
 // Center content
 import { CenterDesk } from '@/components/StocksDesk';
+import { NewDesk } from '@/components/NewDesk';
+import { SHOW_AI } from '@/lib/features';
 import ErrorBoundary from '@/components/ErrorBoundary';
 
 // Discipline — system-triggered overlay only
@@ -302,10 +304,13 @@ export default function MainScreen() {
           />
         </ErrorBoundary>
 
-        {/* Center: Trading Desk — fills remaining space */}
-        <main className="flex-1 overflow-y-auto">
+        {/* Center: the new blank desk (no-AI redesign); the old Trading Desk
+            comes back only when SHOW_AI is switched on. */}
+        <main className={`flex-1 min-w-0 ${SHOW_AI ? 'overflow-y-auto' : 'overflow-hidden'}`}>
           <ErrorBoundary section="Trading Desk">
-            <CenterDesk resolvedInstruments={resolvedInstruments} />
+            {SHOW_AI
+              ? <CenterDesk resolvedInstruments={resolvedInstruments} />
+              : <NewDesk />}
           </ErrorBoundary>
         </main>
 

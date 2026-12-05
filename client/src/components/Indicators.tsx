@@ -14,6 +14,7 @@
  */
 import { useState, useRef, useEffect } from 'react';
 import { Wifi, Shield, FlaskConical, AlertTriangle, SlidersHorizontal } from 'lucide-react';
+import { SHOW_AI } from '@/lib/features';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -466,8 +467,12 @@ export function Indicators() {
     <>
       <FeedIndicator />
       <Separator />
-      <AiIndicator />
-      <Separator />
+      {SHOW_AI && (
+        <>
+          <AiIndicator />
+          <Separator />
+        </>
+      )}
       <DisciplineIndicator />
     </>
   );

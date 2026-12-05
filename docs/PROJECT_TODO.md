@@ -2,6 +2,24 @@
 
 Single source of truth for open project tasks. Top = highest priority. Add new items at the appropriate slot; mark closed items by deleting (git history of this file = audit trail).
 
+### T199 [UI] — No-AI redesign: new main screen — FRAME BUILT 2026-12-05, centre screen in brainstorm 🚧
+Brainstorm with Partha, 2026-12-05. **Decisions:**
+1. The existing main screen (trading desk) is not used going forward.
+2. **No AI features** — models, SEA signals, AI paper/live auto-trade, Claude advisor all out of the UI.
+3. Start from a blank main screen that fits the window exactly (no scroll).
+4. Built as a web page in the browser (same app, same address localhost:3000).
+5. Keep the AppBar and the left Watchlist; the middle is built brand new.
+6. AppBar AI items **hidden** (not deleted): SEA dots, PAPER/LIVE/REPLAY tabs, AI light.
+7. Right drawer kept with **Alerts only** (Signals tab hidden).
+8. Bottom strip kept as-is.
+
+**Built (frame):** `client/src/lib/features.ts` (`SHOW_AI = false` — one switch for all
+hides), `client/src/components/NewDesk.tsx` (blank centre), edits in `MainScreen.tsx`,
+`AppBar.tsx`, `Indicators.tsx`, `RightDrawer.tsx`. Tests: `NewDesk.test.tsx` (new),
+`Indicators.test.tsx` (AI light now expected hidden). Spec note: 08 UI Desktop top.
+
+**Next:** brainstorm what goes in the centre screen, one decision at a time, before any build.
+
 ### T-NEXT [ML/PLATFORM] — cohort verdicts + platform bugs — MEASURED 2026-09-15 📋
 Full write-up: **`docs/COHORT_FINDINGS_2026-09-15.md`**. Measured offline against
 raw tick recordings (not the live ledger — the ledger is not trustworthy, see below).

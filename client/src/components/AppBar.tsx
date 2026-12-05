@@ -35,6 +35,7 @@ import {
 // The AI/My workspace tabs (ChannelTabs) were removed in T87 — one desk always;
 // the app bar keeps only the My Paper/Live mode tabs (ChannelModeToggle).
 import { toast } from 'sonner';
+import { SHOW_AI } from '@/lib/features';
 
 /**
  * Pop out one chart window per Phase-1 instrument (NIFTY + BANK). A stable
@@ -160,8 +161,8 @@ function MarketStatusIndicator() {
     <div className="flex items-center gap-2.5">
       {light('NSE', nseOpen, `NSE market ${nseOpen ? 'open' : 'closed'}`)}
       {light('MCX', mcxOpen, `MCX market ${mcxOpen ? 'open' : 'closed'}`)}
-      {/* SEA — one coloured tick per signal engine */}
-      <span className="flex items-center gap-1">
+      {/* SEA — one coloured tick per signal engine (hidden with AI off) */}
+      {SHOW_AI && <span className="flex items-center gap-1">
         <span className="text-[0.5625rem] tracking-wider text-muted-foreground">SEA</span>
         {seaInsts.map((inst) => {
           const st = seaByInst.get(inst);
@@ -205,7 +206,7 @@ cohorts: ${on.length ? on.join(', ') : 'none enabled'}`;
             {seaCohortLabel}
           </span>
         )}
-      </span>
+      </span>}
     </div>
   );
 }
@@ -590,10 +591,13 @@ function AppBar({ onToggleLeftDrawer, onToggleRightDrawer }: AppBarProps) {
 
         <div className="w-px self-stretch bg-border shrink-0" />
 
-        {/* PAPER / LIVE mode tabs — full-height, on the left (T87) */}
-        <ChannelModeToggle />
-
-        <div className="w-px self-stretch bg-border shrink-0" />
+        {/* PAPER / LIVE / REPLAY tabs — full-height, on the left (T87); hidden with AI off */}
+        {SHOW_AI && (
+          <>
+            <ChannelModeToggle />
+            <div className="w-px self-stretch bg-border shrink-0" />
+          </>
+        )}
 
         {/* Spacer to push right items to the end */}
         <div className="flex-1" />

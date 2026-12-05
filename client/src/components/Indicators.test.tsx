@@ -195,10 +195,11 @@ vi.mock('@/lib/trpc', () => ({
 import { Indicators } from './Indicators';
 
 describe('Indicators — render smoke', () => {
-  it('mounts the three cells with their text labels visible', () => {
+  it('mounts the feed + discipline cells, AI cell hidden', () => {
     render(<Indicators />);
     expect(screen.getByText('FEED')).toBeInTheDocument();
-    expect(screen.getByText('AI')).toBeInTheDocument();
+    // AI light is hidden while SHOW_AI is off (no-AI redesign, 2026-12-05).
+    expect(screen.queryByText('AI')).toBeNull();
     // Discipline shows the score number 92
     expect(screen.getByText('92')).toBeInTheDocument();
     // API cell was removed from the AppBar — it must not render.

@@ -12,6 +12,7 @@ import SignalsFeed from '@/components/SignalsFeed';
 import type { SEASignal } from '@/components/SignalsFeed';
 import AlertHistory from '@/components/AlertHistory';
 import { useAlerts } from '@/contexts/AlertContext';
+import { SHOW_AI } from '@/lib/features';
 
 interface RightSidebarProps {
   visible: boolean;
@@ -24,13 +25,14 @@ interface RightSidebarProps {
 type RightTab = 'signals' | 'alerts';
 
 export default function RightSidebar({ visible, signals, onLoadOlder, loadingOlder, hasMore }: RightSidebarProps) {
-  const [tab, setTab] = useState<RightTab>('signals');
+  // With AI off the Signals tab is hidden, so the drawer opens on Alerts.
+  const [tab, setTab] = useState<RightTab>(SHOW_AI ? 'signals' : 'alerts');
   const { pinned, togglePin } = useDrawerPin('right');
   const { alerts } = useAlerts();
   if (!visible) return null;
 
   const TABS: { key: RightTab; label: string; count: number }[] = [
-    { key: 'signals', label: 'Signals', count: signals.length },
+    ...(SHOW_AI ? [{ key: 'signals' as const, label: 'Signals', count: signals.length }] : []),
     { key: 'alerts', label: 'Alerts', count: alerts.length },
   ];
 
