@@ -35,8 +35,10 @@ const CHAIN = {
 };
 // One live tick: the ATM call has moved on from the 5 s chain snapshot.
 const mockVersion = { v: 0 };
-// Server memory: ATM call had 14.0L positions at 140 five minutes ago.
-const MEMORY: Record<string, any> = { C25750: { oi5: 1_400_000, oi15: null, ltp5: 140, ivOpen: null } };
+// Server memory: the ATM call's last-5-min label is "buyers adding", held for 7 minutes.
+const MEMORY: Record<string, any> = {
+  C25750: { oi5: 1_400_000, oi15: null, ivOpen: null, acting: 'buyers_adding', actingSince: Date.now() - 7.5 * 60_000 },
+};
 const TICKS: Record<string, any> = {
   'NSE_FNO:C25750': { oi: 1_500_000, prevOI: 1_000_000, ltp: 150, prevClose: 100, volume: 6_000_000, bidPrice: 149.9, askPrice: 150.1 },
 };
@@ -119,8 +121,8 @@ describe('no-AI redesign', () => {
     expect(atmCe.textContent).toContain('150.00');
     expect(atmCe.textContent).toContain('+50.0%');
     expect(atmCe.textContent).toContain('149.90 / 150.10');
-    // 14.0L → 15.0L and 140 → 150 in 5 min = buyers adding.
-    expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding');
+    // Label + how long it has held, from the server's minute check.
+    expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding· 7m');
     // Legs without 5-min history → no guessed label (the whole-day view is NOT used).
     expect(container.querySelectorAll('[data-buildup]')).toHaveLength(1);
   });
@@ -152,12 +154,12 @@ describe('no-AI redesign', () => {
   });
 
   it('shows SELLERS LEAVING when positions fall and price rises in 5 min, even if the day is up', () => {
-    // Put 25800: day positions +, but 5 min ago it had 21.0L at 170 → now 20.0L at ~184.
-    MEMORY.P25800 = { oi5: 2_100_000, oi15: null, ltp5: 170, ivOpen: null };
+    // Put 25800: positions up on the day, but the last 5 min say sellers leaving (just started).
+    MEMORY.P25800 = { oi5: 2_100_000, oi15: null, ivOpen: null, acting: 'sellers_leaving', actingSince: Date.now() - 20_000 };
     try {
       const { container } = render(<NewDesk />);
       const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
-      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Sellers leaving');
+      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Sellers leaving· <1m');
     } finally {
       delete MEMORY.P25800;
     }

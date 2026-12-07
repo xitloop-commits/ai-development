@@ -36,7 +36,6 @@ import {
   maxPain,
   parityForward,
   pickExpiries,
-  whoIsActingNow,
   type Buildup,
 } from '@/lib/chainLadder';
 
@@ -56,6 +55,12 @@ function fmtQty(n: number): string {
 }
 const fmtSigned = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtQty(Math.abs(n));
 const fmtPct = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(1)}%`;
+/** "<1m", "12m", "1h 05m" — how long a label has held. */
+export function fmtMins(m: number): string {
+  if (m < 1) return '<1m';
+  if (m < 60) return `${m}m`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
 const tone = (n: number | null | undefined) => (n == null || n === 0 ? 'text-muted-foreground' : n > 0 ? 'text-bullish' : 'text-bearish');
 
 // ─── One option leg, merged from chain + live tick + memory ───────
@@ -75,6 +80,8 @@ export interface LegView {
   oi5: number | null;
   oi15: number | null;
   buildup: Buildup | null;
+  /** Whole minutes the "who is acting" label has stayed the same. */
+  actingMin: number | null;
   /** 1–3 when this leg is among today's top-3 additions on its side. */
   rank: number;
 }
@@ -85,7 +92,10 @@ interface ChainRow {
   putOI: number; putOIChange: number; putLTP: number; putVolume: number; putIV: number; putSecurityId?: string; putPrevClose?: number;
 }
 
-type Memory = Record<string, { oi5: number | null; oi15: number | null; ltp5?: number | null; ivOpen: number | null }>;
+type Memory = Record<string, {
+  oi5: number | null; oi15: number | null; ivOpen: number | null;
+  acting?: Buildup | null; actingSince?: number | null;
+}>;
 
 function buildLeg(r: ChainRow, side: 'ce' | 'pe', mem: Memory | undefined): LegView {
   const c = side === 'ce';
@@ -113,8 +123,10 @@ function buildLeg(r: ChainRow, side: 'ce' | 'pe', mem: Memory | undefined): LegV
     ivOpen: m?.ivOpen ?? null,
     oi5: m?.oi5 ?? null,
     oi15: m?.oi15 ?? null,
-    // Last 5 minutes, not the whole day (Partha 2026-12-07).
-    buildup: whoIsActingNow(oi, m?.oi5, ltp, m?.ltp5),
+    // Last 5 minutes, not the whole day; worked out by the server each
+    // minute so it can also say how long it has held (Partha 2026-12-07).
+    buildup: m?.acting ?? null,
+    actingMin: m?.acting && m.actingSince ? Math.max(0, Math.floor((Date.now() - m.actingSince) / 60_000)) : null,
     rank: 0,
   };
 }
@@ -133,7 +145,7 @@ function sameLeg(a: LegView, b: LegView): boolean {
   return a.id === b.id && a.oi === b.oi && a.openOI === b.openOI && a.ltp === b.ltp
     && a.prevClose === b.prevClose && a.volume === b.volume && a.bid === b.bid && a.ask === b.ask
     && a.iv === b.iv && a.ivOpen === b.ivOpen && a.oi5 === b.oi5 && a.oi15 === b.oi15
-    && a.buildup === b.buildup && a.rank === b.rank;
+    && a.buildup === b.buildup && a.actingMin === b.actingMin && a.rank === b.rank;
 }
 
 // ─── Layout ───────────────────────────────────────────────────────
@@ -205,6 +217,7 @@ function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; s
           style={nearEnd ? { right: `calc(${(100 - (hi / scale) * 100).toFixed(2)}% + 6px)` } : { left: `calc(${pct(hi)} + 8px)` }}
         >
           {BUILDUP_LABEL[leg.buildup]}
+          {leg.actingMin != null && <span data-acting-for className="ml-1 font-normal opacity-80">· {fmtMins(leg.actingMin)}</span>}
         </span>
       )}
       {flash && (
@@ -327,7 +340,7 @@ export function OptionChainLadder() {
   // ── Server chain memory (5 / 15 min ago, IV at open) ──
   const memoryQuery = trpc.broker.chainMemory.useQuery(
     { securityIds: legIds },
-    { enabled: legIds.length > 0, refetchInterval: 30_000, refetchOnWindowFocus: false },
+    { enabled: legIds.length > 0, refetchInterval: 15_000, refetchOnWindowFocus: false },
   );
   const memory = memoryQuery.data as Memory | undefined;
 
@@ -540,7 +553,7 @@ export function OptionChainLadder() {
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm bg-bullish" />new positions today</span>
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm oi-cut" />positions closed today</span>
         <span><i className="inline-block w-[2px] h-2.5 align-middle mr-1 bg-foreground/90" />where the day started</span>
-        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min</span>
+        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min · and for how long</span>
         <span><b className="mr-1 rounded-sm bg-warning-amber px-1 text-[0.5rem] text-black">1</b>most added today</span>
         <span><b className="text-bearish">CEILING</b> price may struggle to go above</span>
         <span><b className="text-bullish">FLOOR</b> price may struggle to go below</span>

@@ -47,6 +47,36 @@ describe("ChainMemory — positions 5 / 15 minutes ago", () => {
     expect(m.lookup(["A"], at(6)).A.ltp5).toBe(101); // minute 1
   });
 
+  it("tracks who is acting (last 5 min) and since when it has held", () => {
+    const m = new ChainMemory();
+    // Minutes 0–9: positions falling 1% a minute while price rises → sellers leaving.
+    // Minutes 10–16: positions rising while price falls → sellers adding.
+    let oi = 1_000_000, ltp = 100;
+    for (let min = 0; min <= 16; min++) {
+      if (min <= 9) { oi -= 10_000; ltp += 1; } else { oi += 20_000; ltp -= 1; }
+      m.onTick(tick("A", oi, "NSE_FNO", ltp), at(min));
+      m.sample(at(min));
+    }
+    // Minute 10 vs 5: leaving; minute 11 vs 6: positions flat → no label;
+    // minute 12 vs 7: 960K vs 930K, price 107 vs 108 → sellers adding from here.
+    const r = m.lookup(["A"], at(16)).A;
+    expect(r.acting).toBe("sellers_adding");
+    expect(r.actingSince).toBe(at(12).getTime());
+  });
+
+  it("keeps the clock running while the label stays the same", () => {
+    const m = new ChainMemory();
+    let oi = 1_000_000, ltp = 100;
+    for (let min = 0; min <= 20; min++) {
+      oi -= 10_000; ltp += 1;
+      m.onTick(tick("A", oi, "NSE_FNO", ltp), at(min));
+      m.sample(at(min));
+    }
+    const r = m.lookup(["A"], at(20)).A;
+    expect(r.acting).toBe("sellers_leaving");
+    expect(r.actingSince).toBe(at(5).getTime()); // first minute with 5-min history
+  });
+
   it("ignores non-F&O ticks and ticks without OI", () => {
     const m = new ChainMemory();
     m.onTick(tick("IDX", 5, "IDX_I"), at(0));
@@ -54,8 +84,8 @@ describe("ChainMemory — positions 5 / 15 minutes ago", () => {
     m.sample(at(0));
     m.sample(at(6));
     expect(m.lookup(["IDX", "B"], at(6))).toEqual({
-      IDX: { oi5: null, oi15: null, ltp5: null, ivOpen: null },
-      B: { oi5: null, oi15: null, ltp5: null, ivOpen: null },
+      IDX: { oi5: null, oi15: null, ltp5: null, ivOpen: null, acting: null, actingSince: null },
+      B: { oi5: null, oi15: null, ltp5: null, ivOpen: null, acting: null, actingSince: null },
     });
   });
 

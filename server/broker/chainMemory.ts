@@ -8,10 +8,13 @@
  *     (from ticks) — the price drives the "who is acting (last 5 min)" label
  *   - the first IV seen in today's session per leg (from chain fetches)
  *
+ *   - "who is acting" (last 5 min) per leg, worked out at each minute
+ *     sample, and since when it has stayed the same
+ *
  * In memory only: a restart starts the history over (the screen shows "—"
  * until 5 / 15 minutes have passed). Everything resets at the IST day change.
  */
-import { istToday, isNseSessionIST } from "../../shared/chainLadder";
+import { istToday, isNseSessionIST, whoIsActingNow, type Buildup } from "../../shared/chainLadder";
 import type { OptionChainData, TickData } from "./types";
 
 export const SAMPLE_MS = 60_000;
@@ -25,12 +28,17 @@ export interface LegMemory {
   ltp5: number | null;
   /** Fear level (IV, %) at the first chain read of today's session. */
   ivOpen: number | null;
+  /** Who is acting over the last 5 min, as of the latest minute sample. */
+  acting: Buildup | null;
+  /** ms since epoch when `acting` last changed to its current value. */
+  actingSince: number | null;
 }
 
 export class ChainMemory {
   private latest = new Map<string, { oi: number; ltp: number }>();
   private history = new Map<string, Array<{ t: number; oi: number; ltp: number }>>();
   private ivOpen = new Map<string, number>();
+  private acting = new Map<string, { label: Buildup | null; since: number }>();
   private day = "";
 
   private rollDay(now: Date): void {
@@ -40,6 +48,7 @@ export class ChainMemory {
     this.latest.clear();
     this.history.clear();
     this.ivOpen.clear();
+    this.acting.clear();
   }
 
   /** Feed every tick in; only NSE F&O legs with OI are kept. */
@@ -59,6 +68,11 @@ export class ChainMemory {
       h.push({ t, oi, ltp });
       while (h.length && h[0].t < t - KEEP_MS) h.shift();
       this.history.set(id, h);
+      // Label as of this minute; the clock restarts only when it changes.
+      const s5 = this.ago(id, 5, t);
+      const label = whoIsActingNow(oi, s5?.oi, ltp, s5?.ltp);
+      const cur = this.acting.get(id);
+      if (!cur || cur.label !== label) this.acting.set(id, { label, since: t });
     });
   }
 
@@ -92,6 +106,8 @@ export class ChainMemory {
         oi15: this.ago(id, 15, nowMs)?.oi ?? null,
         ltp5: s5 && s5.ltp > 0 ? s5.ltp : null,
         ivOpen: this.ivOpen.get(id) ?? null,
+        acting: this.acting.get(id)?.label ?? null,
+        actingSince: this.acting.get(id)?.label ? this.acting.get(id)!.since : null,
       };
     }
     return out;

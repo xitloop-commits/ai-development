@@ -81,6 +81,9 @@ Code: `shared/chainLadder.ts` (all rules, shared by screen + server), `server/br
   positions up since yesterday) and hid sellers leaving right now (39 lines had positions falling in
   5 min). Server memory now keeps the price 5 min ago too; moves < 0.5% of positions = no label;
   no label for the first 5 min after a server start.
+- Added (decision 22, 2026-12-07): the label shows **how long it has held**, e.g. "Sellers leaving ·
+  12m". The server works the label out at each minute sample and restarts the clock only when it
+  changes, so a page refresh keeps it (a server restart resets it). Label can lag ticks by ≤ 1 min.
 
 **Not caused by this work, noted:** these fail on main without these changes too —
 `dhanAdapter.test.ts › validateToken › 401`, `seaControl.test.ts › syncCohortsFromAiConfig` (4),
