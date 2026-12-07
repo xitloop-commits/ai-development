@@ -74,6 +74,9 @@ Code: `shared/chainLadder.ts` (all rules, shared by screen + server), `server/br
 - ~~Decision 20: bar lights up on every positions change~~ — replaced same day by decision 23:
   attention goes to the **"who is acting" label**: it pulses 3× (~3 s) when it changes, then keeps a
   light outline for its first minute. Bar no longer flashes. First reading after load never pulses.
+- Added (decision 24, 2026-12-07): the label says which way it pushes Nifty — **Up / Down** (calls:
+  buyers adding / sellers leaving = Up; puts mirror). E.g. "Sellers leaving · Up · 4m". No separate
+  price arrow (the label already implies the option's price direction).
 - Note: Playwright's headless shell crashes in its own GPU process (access violation) on this page;
   real Edge does not. Use `channel: 'msedge'` for long live probes.
 

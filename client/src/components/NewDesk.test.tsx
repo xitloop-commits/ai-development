@@ -122,7 +122,7 @@ describe('no-AI redesign', () => {
     expect(atmCe.textContent).toContain('+50.0%');
     expect(atmCe.textContent).toContain('149.90 / 150.10');
     // Label + how long it has held, from the server's minute check.
-    expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding· 7m');
+    expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding· Up· 7m');
     // Legs without 5-min history → no guessed label (the whole-day view is NOT used).
     expect(container.querySelectorAll('[data-buildup]')).toHaveLength(1);
   });
@@ -145,7 +145,7 @@ describe('no-AI redesign', () => {
       MEMORY.C25750 = { ...MEMORY.C25750, acting: 'sellers_leaving', actingSince: Date.now() };
       mockVersion.v++;
       rerender(<NewDesk />);
-      expect(label()?.textContent).toBe('Sellers leaving· <1m');
+      expect(label()?.textContent).toBe('Sellers leaving· Up· <1m');
       expect(label()?.hasAttribute('data-pulse')).toBe(true);
 
       act(() => { vi.advanceTimersByTime(PULSE_MS + 50); });
@@ -164,7 +164,7 @@ describe('no-AI redesign', () => {
     try {
       const { container } = render(<NewDesk />);
       const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
-      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Sellers leaving· <1m');
+      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Sellers leaving· Down· <1m');
     } finally {
       delete MEMORY.P25800;
     }

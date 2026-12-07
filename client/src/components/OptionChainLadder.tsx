@@ -33,6 +33,7 @@ import {
   isSuddenMove,
   istToday,
   ladderWindow,
+  marketLean,
   maxPain,
   parityForward,
   pickExpiries,
@@ -217,6 +218,10 @@ function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; s
           style={nearEnd ? { right: `calc(${(100 - (hi / scale) * 100).toFixed(2)}% + 6px)` } : { left: `calc(${pct(hi)} + 8px)` }}
         >
           {BUILDUP_LABEL[leg.buildup]}
+          {(() => {
+            const lean = marketLean(side, leg.buildup);
+            return <span data-lean={lean} className={`ml-1 ${lean === 'up' ? 'text-[#4ade80]' : 'text-[#f87171]'}`}>· {lean === 'up' ? 'Up' : 'Down'}</span>;
+          })()}
           {leg.actingMin != null && <span data-acting-for className="ml-1 font-normal opacity-80">· {fmtMins(leg.actingMin)}</span>}
         </span>
       )}
@@ -544,7 +549,7 @@ export function OptionChainLadder() {
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm bg-bullish" />new positions today</span>
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm oi-cut" />positions closed today</span>
         <span><i className="inline-block w-[2px] h-2.5 align-middle mr-1 bg-foreground/90" />where the day started</span>
-        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min · and for how long · pulses when it changes</span>
+        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min · Up / Down = which way it pushes Nifty · how long · pulses when it changes</span>
         <span><b className="mr-1 rounded-sm bg-warning-amber px-1 text-[0.5rem] text-black">1</b>most added today</span>
         <span><b className="text-bearish">CEILING</b> price may struggle to go above</span>
         <span><b className="text-bullish">FLOOR</b> price may struggle to go below</span>

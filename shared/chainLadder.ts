@@ -137,6 +137,15 @@ export const BUILDUP_LABEL: Record<Buildup, string> = {
   buyers_leaving: 'Buyers leaving',
 };
 
+/**
+ * Which way a line's activity pushes the market (Partha 2026-12-07: "just say
+ * up or down"). Calls: buyers adding / sellers leaving → up. Puts: the mirror.
+ */
+export function marketLean(side: 'ce' | 'pe', b: Buildup): 'up' | 'down' {
+  const callUp = b === 'buyers_adding' || b === 'sellers_leaving';
+  return (side === 'ce') === callUp ? 'up' : 'down';
+}
+
 /** SUDDEN MOVE: positions added in 5 min ≥ 5% of what was there AND ≥ 2 lakh. */
 export const SUDDEN_MIN_PCT = 0.05;
 export const SUDDEN_MIN_QTY = 200_000;

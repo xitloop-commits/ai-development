@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  marketLean,
   whoIsActingNow,
   atmIndex,
   isNseSessionIST,
@@ -68,6 +69,19 @@ describe('whoIsActingNow — last 5 minutes', () => {
     expect(whoIsActingNow(980_000, null, 105, 100)).toBeNull();
     expect(whoIsActingNow(980_000, 1_000_000, 105, null)).toBeNull();
     expect(whoIsActingNow(980_000, 1_000_000, 100, 100)).toBeNull();
+  });
+});
+
+describe('marketLean — up or down for Nifty', () => {
+  it('calls: buyers adding / sellers leaving = up; puts mirror it', () => {
+    expect(marketLean('ce', 'buyers_adding')).toBe('up');
+    expect(marketLean('ce', 'sellers_leaving')).toBe('up');
+    expect(marketLean('ce', 'sellers_adding')).toBe('down');
+    expect(marketLean('ce', 'buyers_leaving')).toBe('down');
+    expect(marketLean('pe', 'buyers_adding')).toBe('down');
+    expect(marketLean('pe', 'sellers_leaving')).toBe('down');
+    expect(marketLean('pe', 'sellers_adding')).toBe('up');
+    expect(marketLean('pe', 'buyers_leaving')).toBe('up');
   });
 });
 
