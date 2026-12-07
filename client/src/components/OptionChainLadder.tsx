@@ -24,7 +24,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { useAlerts } from '@/contexts/AlertContext';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
-import { getTickFromStore, useInstrumentTick, useTicksVersion } from '@/hooks/useTickStream';
+import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import {
   ALERT_COOLDOWN_MS,
   BUILDUP_LABEL,
@@ -127,6 +127,14 @@ function rankTop3(legs: LegView[]): void {
     .forEach((l, i) => { l.rank = i + 1; });
 }
 
+/** Same numbers → same object, so unchanged lines skip their redraw. */
+function sameLeg(a: LegView, b: LegView): boolean {
+  return a.id === b.id && a.oi === b.oi && a.openOI === b.openOI && a.ltp === b.ltp
+    && a.prevClose === b.prevClose && a.volume === b.volume && a.bid === b.bid && a.ask === b.ask
+    && a.iv === b.iv && a.ivOpen === b.ivOpen && a.oi5 === b.oi5 && a.oi15 === b.oi15
+    && a.buildup === b.buildup && a.rank === b.rank;
+}
+
 // ─── Layout ───────────────────────────────────────────────────────
 // side | bar + who-is-acting | positions | added today | added % | last 5 | last 15 |
 // price | price move | traded today | busy-ness | fear level | buy / sell at
@@ -140,6 +148,30 @@ const BUILD_TONE: Record<Buildup, string> = {
   buyers_leaving: 'bg-[#2d2209] text-[#fbbf24]',
 };
 
+/** How long a bar stays lit after its positions change. */
+export const FLASH_MS = 1200;
+
+/**
+ * Lights the bar when this leg's positions (OI) change: returns the change
+ * for FLASH_MS, then null. The first reading / a leg switch never flashes.
+ */
+function usePositionsFlash(id: string | undefined, oi: number) {
+  const prev = useRef<{ id?: string; oi: number }>({ id, oi });
+  const [flash, setFlash] = useState<{ delta: number; n: number } | null>(null);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = { id, oi };
+    if (p.id !== id || p.oi <= 0 || oi <= 0 || p.oi === oi) return;
+    setFlash((f) => ({ delta: oi - p.oi, n: (f?.n ?? 0) + 1 }));
+  }, [id, oi]);
+  useEffect(() => {
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), FLASH_MS);
+    return () => clearTimeout(t);
+  }, [flash]);
+  return flash;
+}
+
 function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; scale: number }) {
   const pct = (n: number) => `${Math.max(0, Math.min(100, (n / scale) * 100)).toFixed(2)}%`;
   const lo = Math.min(leg.oi, leg.openOI);
@@ -148,8 +180,15 @@ function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; s
   const solid = side === 'ce' ? 'bg-bullish' : 'bg-bearish';
   const held = side === 'ce' ? 'bg-bullish/35' : 'bg-bearish/35';
   const nearEnd = scale > 0 && hi / scale > 0.78;
+  const flash = usePositionsFlash(leg.id, leg.oi);
   return (
-    <div className="relative h-[0.6875rem] mx-2.5 rounded-sm bg-secondary/40">
+    <div
+      data-flash={flash ? (flash.delta > 0 ? 'up' : 'down') : undefined}
+      className="relative h-[0.6875rem] mx-2.5 rounded-sm bg-secondary/40"
+    >
+      {flash && (
+        <span key={`g${flash.n}`} className={`pointer-events-none absolute inset-0 rounded-sm ${flash.delta > 0 ? 'oi-flash-up' : 'oi-flash-down'}`} />
+      )}
       <div className={`absolute inset-y-0 left-0 rounded-sm ${held}`} style={{ width: pct(lo) }} />
       <div
         className={`absolute inset-y-0 rounded-sm ${added ? solid : 'oi-cut'}`}
@@ -165,6 +204,15 @@ function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; s
           style={nearEnd ? { right: `calc(${(100 - (hi / scale) * 100).toFixed(2)}% + 6px)` } : { left: `calc(${pct(hi)} + 8px)` }}
         >
           {BUILDUP_LABEL[leg.buildup]}
+        </span>
+      )}
+      {flash && (
+        <span
+          key={`t${flash.n}`}
+          className={`oi-flash-tag pointer-events-none absolute -top-[0.7rem] rounded-sm px-1 text-[0.53rem] font-bold tabular-nums ${flash.delta > 0 ? 'bg-bullish text-black' : 'bg-bearish text-white'}`}
+          style={{ left: pct(leg.oi) }}
+        >
+          {fmtSigned(flash.delta)}
         </span>
       )}
     </div>
@@ -245,19 +293,32 @@ export function OptionChainLadder() {
   const allRows = (chainQuery.data?.rows ?? []) as ChainRow[];
 
   // ── Where Nifty is: live index tick, else from option prices ──
-  const indexTick = useInstrumentTick(NIFTY_SEGMENT, NIFTY_UNDERLYING);
-  const spot = indexTick && indexTick.ltp > 0 ? indexTick.ltp : parityForward(allRows);
-  const { rows: windowRows, atmStrike } = useMemo(() => ladderWindow(allRows, spot), [allRows, spot]);
+  // Index ticks are coalesced (250 ms) and only move the window when the
+  // middle strike changes — not on every tick.
+  const indexKey = `${NIFTY_SEGMENT}:${NIFTY_UNDERLYING}`;
+  useTicksVersion(useMemo(() => [indexKey], [indexKey]), 250);
+  const indexTick = getTickFromStore(NIFTY_SEGMENT, NIFTY_UNDERLYING);
+  const parity = useMemo(() => parityForward(allRows), [allRows]);
+  const spot = indexTick && indexTick.ltp > 0 ? indexTick.ltp : parity;
+  const atmStrike = useMemo(() => ladderWindow(allRows, spot, 0).atmStrike, [allRows, spot]);
+  const windowRows = useMemo(
+    () => (atmStrike == null ? [] : ladderWindow(allRows, atmStrike).rows),
+    [allRows, atmStrike],
+  );
 
   // ── Live feed: subscribe every leg in the window (+ the index) ──
+  // Keyed on the leg IDs, so a 5 s chain refresh with the same legs keeps the
+  // same subscription list (no re-subscribe churn).
+  const legSig = windowRows.map((r) => `${r.callSecurityId ?? ''}|${r.putSecurityId ?? ''}`).join(',');
   const contracts = useMemo<SubscribeInstrument[]>(() => {
     const out: SubscribeInstrument[] = [{ securityId: NIFTY_UNDERLYING, exchange: NIFTY_SEGMENT, mode: 'ticker' }];
-    for (const r of windowRows) {
-      if (r.callSecurityId) out.push({ securityId: r.callSecurityId, exchange: FNO, mode: 'full' });
-      if (r.putSecurityId) out.push({ securityId: r.putSecurityId, exchange: FNO, mode: 'full' });
+    for (const pair of legSig ? legSig.split(',') : []) {
+      const [ce, pe] = pair.split('|');
+      if (ce) out.push({ securityId: ce, exchange: FNO, mode: 'full' });
+      if (pe) out.push({ securityId: pe, exchange: FNO, mode: 'full' });
     }
     return out;
-  }, [windowRows]);
+  }, [legSig]);
   useFeedSubscriptions(contracts);
   const legIds = useMemo(() => contracts.filter((c) => c.exchange === FNO).map((c) => c.securityId), [contracts]);
   const tickVersion = useTicksVersion(useMemo(() => legIds.map((id) => `${FNO}:${id}`), [legIds]));
@@ -270,10 +331,25 @@ export function OptionChainLadder() {
   const memory = memoryQuery.data as Memory | undefined;
 
   // ── Merge into one view per strike, HIGH → LOW ──
+  const legCache = useRef(new Map<string, LegView>());
   const blocks = useMemo(() => {
     const list = windowRows.map((r) => ({ strike: r.strike, ce: buildLeg(r, 'ce', memory), pe: buildLeg(r, 'pe', memory) }));
     rankTop3(list.map((b) => b.ce));
     rankTop3(list.map((b) => b.pe));
+    // Reuse last render's object when nothing changed → that line skips its redraw.
+    const cache = legCache.current;
+    const next = new Map<string, LegView>();
+    const keep = (l: LegView, key: string) => {
+      const old = cache.get(key);
+      const v = old && sameLeg(old, l) ? old : l;
+      next.set(key, v);
+      return v;
+    };
+    for (const b of list) {
+      b.ce = keep(b.ce, `${b.strike}:ce`);
+      b.pe = keep(b.pe, `${b.strike}:pe`);
+    }
+    legCache.current = next;
     return list.reverse();
     // tickVersion: re-merge whenever a leg ticks
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -288,7 +364,10 @@ export function OptionChainLadder() {
     const peOI = blocks.reduce((s, b) => s + b.pe.oi, 0);
     const ceAdd = blocks.reduce((s, b) => s + b.ce.oi - b.ce.openOI, 0);
     const peAdd = blocks.reduce((s, b) => s + b.pe.oi - b.pe.openOI, 0);
-    const scale = Math.max(1, ...blocks.flatMap((b) => [b.ce.oi, b.ce.openOI, b.pe.oi, b.pe.openOI]));
+    const top = Math.max(1, ...blocks.flatMap((b) => [b.ce.oi, b.ce.openOI, b.pe.oi, b.pe.openOI]));
+    // Coarse steps, so the biggest strike's every tick doesn't redraw all bars.
+    const step = 5 * 10 ** Math.max(0, Math.floor(Math.log10(top)) - 1);
+    const scale = Math.ceil(top / step) * step;
     return { ceil, floor, pcr: ceOI > 0 ? peOI / ceOI : 0, ceAdd, peAdd, scale };
   }, [blocks]);
   const magnet = useMemo(() => maxPain(allRows), [allRows]);

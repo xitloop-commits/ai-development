@@ -60,10 +60,28 @@ Code: `shared/chainLadder.ts` (all rules, shared by screen + server), `server/br
 - Intermittent HTTP 431 (batched GET URL too long) blanked whole query batches → `maxURLLength: 6000`
   on the tRPC batch link (`client/src/main.tsx`).
 
-**Not caused by this work, noted:** `dhanAdapter.test.ts › validateToken › should return invalid when
-Dhan API returns 401` fails on main without these changes too.
+**Live test, Mon 2026-12-07 (market open):**
+- Works: 82 legs stream live from Dhan; every ATM ± 2 line changed within 20 s; no errors;
+  "Last 5 min" filled in after ~10 min.
+- Feed prev-close packet confirmed MISSING in-session too → the chain fallback stays (not a bug to chase).
+- Fixed: buy/sell was frozen at the page-open value — the browser never read the 5 depth levels of
+  Dhan's FULL packet (`useTickStream.ts parseDepth`). Now buy/sell brackets the price live.
+- Fixed: page was sluggish (~10 fps, clicks waited ~8 s). Causes: every Nifty index tick rebuilt the
+  strike window + subscription list, and every leg tick made fresh data for all 82 lines so no line
+  could skip its redraw. Now: index tick coalesced (250 ms), window moves only when the middle strike
+  changes, subscription list keyed on leg IDs, unchanged lines reuse their old data, bar scale moves in
+  coarse steps. After: ~53–60 fps, worst wait ~24 ms; real Edge 3 min steady at 25–55 MB.
+- New (decision 20): a bar **lights up for 1.2 s when its positions change** — green glow + "+20K"
+  tag when added, red when cut. First reading / expiry switch never flashes.
+- Note: Playwright's headless shell crashes in its own GPU process (access violation) on this page;
+  real Edge does not. Use `channel: 'msedge'` for long live probes.
 
-**Next:** watch it on a live session (Mon 2026-12-08); then decide the next piece of the centre screen.
+**Not caused by this work, noted:** these fail on main without these changes too —
+`dhanAdapter.test.ts › validateToken › 401`, `seaControl.test.ts › syncCohortsFromAiConfig` (4),
+`higherTfSma.test.ts` (2), `PastTradeRow.test.tsx` (1).
+
+**Next:** confirm "Last 15 min" fills (needs 15 min of recorder history) and that SUDDEN MOVE /
+BIG JUMP alerts fire sensibly; then decide the next piece of the centre screen.
 
 ### T-NEXT [ML/PLATFORM] — cohort verdicts + platform bugs — MEASURED 2026-09-15 📋
 Full write-up: **`docs/COHORT_FINDINGS_2026-09-15.md`**. Measured offline against

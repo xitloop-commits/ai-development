@@ -71,6 +71,30 @@ const RESPONSE = {
 };
 
 // ── Binary parser ──────────────────────────────────────────────
+// FULL packet: 5 depth levels of 20 bytes from offset 62 (bidQty i32,
+// askQty i32, bidOrders i16, askOrders i16, bidPrice f32, askPrice f32).
+function parseDepth(buf: DataView, byteLen: number): Partial<TickData> {
+  if (byteLen < 62 + 20) return {};
+  const depth: TickData["depth"] = [];
+  for (let i = 0; i < 5 && 62 + (i + 1) * 20 <= byteLen; i++) {
+    const b = 62 + i * 20;
+    depth.push({
+      bidQty: buf.getInt32(b, true),
+      askQty: buf.getInt32(b + 4, true),
+      bidOrders: buf.getInt16(b + 8, true),
+      askOrders: buf.getInt16(b + 10, true),
+      bidPrice: buf.getFloat32(b + 12, true),
+      askPrice: buf.getFloat32(b + 16, true),
+    });
+  }
+  return { depth, bidPrice: depth[0].bidPrice, askPrice: depth[0].askPrice };
+}
+
+/** @internal exported for tests */
+export function _parseBinaryPacketForTest(buf: DataView, byteLen: number) {
+  return parseBinaryPacket(buf, byteLen);
+}
+
 function parseBinaryPacket(buf: DataView, byteLen: number): { key: string; partial: Partial<TickData> } | null {
   if (byteLen < 8) return null;
 
@@ -164,6 +188,7 @@ function parseBinaryPacket(buf: DataView, byteLen: number): { key: string; parti
           dayClose: buf.getFloat32(50, true),
           dayHigh: buf.getFloat32(54, true),
           dayLow: buf.getFloat32(58, true),
+          ...parseDepth(buf, byteLen),
           timestamp: Date.now(),
         },
       };
@@ -235,6 +260,9 @@ function updateTick(key: string, partial: Partial<TickData>) {
     if (partial.dayLow !== undefined) existing.dayLow = partial.dayLow;
     if (partial.prevClose !== undefined) existing.prevClose = partial.prevClose;
     if (partial.prevOI !== undefined) existing.prevOI = partial.prevOI;
+    if (partial.depth !== undefined) existing.depth = partial.depth;
+    if (partial.bidPrice !== undefined) existing.bidPrice = partial.bidPrice;
+    if (partial.askPrice !== undefined) existing.askPrice = partial.askPrice;
     if (partial.timestamp !== undefined) existing.timestamp = partial.timestamp;
   } else {
     tickStore.set(key, {

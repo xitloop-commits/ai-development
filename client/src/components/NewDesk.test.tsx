@@ -10,9 +10,10 @@
  *   3. The right drawer shows only the Alerts tab (Signals hidden).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { SHOW_AI } from '@/lib/features';
 import { NewDesk } from './NewDesk';
+import { FLASH_MS } from './OptionChainLadder';
 
 const EXPIRIES = [
   '2026-12-08', '2026-12-15', '2026-12-22', '2026-12-29', '2027-01-05',
@@ -33,6 +34,7 @@ const CHAIN = {
   }),
 };
 // One live tick: the ATM call has moved on from the 5 s chain snapshot.
+const mockVersion = { v: 0 };
 const TICKS: Record<string, any> = {
   'NSE_FNO:C25750': { oi: 1_500_000, prevOI: 1_000_000, ltp: 150, prevClose: 100, volume: 6_000_000, bidPrice: 149.9, askPrice: 150.1 },
 };
@@ -49,7 +51,7 @@ vi.mock('@/lib/trpc', () => ({
 vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
 vi.mock('@/hooks/useTickStream', () => ({
   useInstrumentTick: () => undefined, // no index tick → ATM from option prices
-  useTicksVersion: () => 0,
+  useTicksVersion: () => mockVersion.v,
   getTickFromStore: (ex: string, id: string) => TICKS[`${ex}:${id}`],
 }));
 vi.mock('@/lib/chainLadder', async (orig) => ({
@@ -118,6 +120,32 @@ describe('no-AI redesign', () => {
     expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding');
     // Legs without a live tick and without the chain's prev close → no guessed label.
     expect(container.querySelectorAll('[data-buildup]')).toHaveLength(1);
+  });
+
+  it('lights the bar when positions change, then lets it fade', () => {
+    vi.useFakeTimers();
+    try {
+      const { container, rerender } = render(<NewDesk />);
+      const bar = () => container.querySelector('[data-atm] [data-side="ce"] [data-flash]');
+      expect(bar()).toBeNull(); // first reading never flashes
+
+      TICKS['NSE_FNO:C25750'].oi = 1_520_000; // +20K positions
+      mockVersion.v++;
+      rerender(<NewDesk />);
+      expect(bar()?.getAttribute('data-flash')).toBe('up');
+      expect(bar()?.textContent).toContain('+20.0K');
+
+      act(() => { vi.advanceTimersByTime(FLASH_MS + 50); });
+      expect(bar()).toBeNull();
+
+      TICKS['NSE_FNO:C25750'].oi = 1_500_000; // positions cut
+      mockVersion.v++;
+      rerender(<NewDesk />);
+      expect(bar()?.getAttribute('data-flash')).toBe('down');
+    } finally {
+      TICKS['NSE_FNO:C25750'].oi = 1_500_000;
+      vi.useRealTimers();
+    }
   });
 
   it("falls back to the chain's yesterday close when the live feed lacks it", () => {
