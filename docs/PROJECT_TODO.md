@@ -71,8 +71,9 @@ Code: `shared/chainLadder.ts` (all rules, shared by screen + server), `server/br
   could skip its redraw. Now: index tick coalesced (250 ms), window moves only when the middle strike
   changes, subscription list keyed on leg IDs, unchanged lines reuse their old data, bar scale moves in
   coarse steps. After: ~53–60 fps, worst wait ~24 ms; real Edge 3 min steady at 25–55 MB.
-- New (decision 20): a bar **lights up for 1.2 s when its positions change** — green glow + "+20K"
-  tag when added, red when cut. First reading / expiry switch never flashes.
+- ~~Decision 20: bar lights up on every positions change~~ — replaced same day by decision 23:
+  attention goes to the **"who is acting" label**: it pulses 3× (~3 s) when it changes, then keeps a
+  light outline for its first minute. Bar no longer flashes. First reading after load never pulses.
 - Note: Playwright's headless shell crashes in its own GPU process (access violation) on this page;
   real Edge does not. Use `channel: 'msedge'` for long live probes.
 

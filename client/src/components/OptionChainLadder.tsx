@@ -161,28 +161,29 @@ const BUILD_TONE: Record<Buildup, string> = {
   buyers_leaving: 'bg-[#2d2209] text-[#fbbf24]',
 };
 
-/** How long a bar stays lit after its positions change. */
-export const FLASH_MS = 1200;
+/** How long a label pulses after "who is acting" changes (3 pulses). */
+export const PULSE_MS = 3000;
 
 /**
- * Lights the bar when this leg's positions (OI) change: returns the change
- * for FLASH_MS, then null. The first reading / a leg switch never flashes.
+ * Pulses the "who is acting" label when it changes on this line (Partha
+ * 2026-12-07: attention goes to the label, not the bar). The first reading
+ * after page load or a leg switch never pulses.
  */
-function usePositionsFlash(id: string | undefined, oi: number) {
-  const prev = useRef<{ id?: string; oi: number }>({ id, oi });
-  const [flash, setFlash] = useState<{ delta: number; n: number } | null>(null);
+function useLabelPulse(id: string | undefined, label: Buildup | null) {
+  const prev = useRef<{ id?: string; label: Buildup | null }>({ id, label });
+  const [pulse, setPulse] = useState<number | null>(null);
   useEffect(() => {
     const p = prev.current;
-    prev.current = { id, oi };
-    if (p.id !== id || p.oi <= 0 || oi <= 0 || p.oi === oi) return;
-    setFlash((f) => ({ delta: oi - p.oi, n: (f?.n ?? 0) + 1 }));
-  }, [id, oi]);
+    prev.current = { id, label };
+    if (p.id !== id || p.label === label || !label) return;
+    setPulse((n) => (n ?? 0) + 1);
+  }, [id, label]);
   useEffect(() => {
-    if (!flash) return;
-    const t = setTimeout(() => setFlash(null), FLASH_MS);
+    if (pulse == null) return;
+    const t = setTimeout(() => setPulse(null), PULSE_MS);
     return () => clearTimeout(t);
-  }, [flash]);
-  return flash;
+  }, [pulse]);
+  return pulse;
 }
 
 function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; scale: number }) {
@@ -193,15 +194,11 @@ function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; s
   const solid = side === 'ce' ? 'bg-bullish' : 'bg-bearish';
   const held = side === 'ce' ? 'bg-bullish/35' : 'bg-bearish/35';
   const nearEnd = scale > 0 && hi / scale > 0.78;
-  const flash = usePositionsFlash(leg.id, leg.oi);
+  const pulse = useLabelPulse(leg.id, leg.buildup);
+  // Just changed (< 1 min, per the server's clock) → keep a light outline.
+  const fresh = leg.actingMin === 0;
   return (
-    <div
-      data-flash={flash ? (flash.delta > 0 ? 'up' : 'down') : undefined}
-      className="relative h-[0.6875rem] mx-2.5 rounded-sm bg-secondary/40"
-    >
-      {flash && (
-        <span key={`g${flash.n}`} className={`pointer-events-none absolute inset-0 rounded-sm ${flash.delta > 0 ? 'oi-flash-up' : 'oi-flash-down'}`} />
-      )}
+    <div className="relative h-[0.6875rem] mx-2.5 rounded-sm bg-secondary/40">
       <div className={`absolute inset-y-0 left-0 rounded-sm ${held}`} style={{ width: pct(lo) }} />
       <div
         className={`absolute inset-y-0 rounded-sm ${added ? solid : 'oi-cut'}`}
@@ -212,21 +209,15 @@ function PositionsBar({ leg, side, scale }: { leg: LegView; side: 'ce' | 'pe'; s
       )}
       {leg.buildup && (
         <span
+          key={pulse != null ? `p${pulse}` : 'still'}
           data-buildup={leg.buildup}
-          className={`absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-1.5 text-[0.53rem] font-bold leading-[1.3] ${BUILD_TONE[leg.buildup]}`}
+          data-pulse={pulse != null || undefined}
+          data-fresh={fresh || undefined}
+          className={`absolute z-[1] top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-1.5 text-[0.53rem] font-bold leading-[1.3] ${BUILD_TONE[leg.buildup]} ${pulse != null ? 'acting-pulse' : fresh ? 'acting-fresh' : ''}`}
           style={nearEnd ? { right: `calc(${(100 - (hi / scale) * 100).toFixed(2)}% + 6px)` } : { left: `calc(${pct(hi)} + 8px)` }}
         >
           {BUILDUP_LABEL[leg.buildup]}
           {leg.actingMin != null && <span data-acting-for className="ml-1 font-normal opacity-80">· {fmtMins(leg.actingMin)}</span>}
-        </span>
-      )}
-      {flash && (
-        <span
-          key={`t${flash.n}`}
-          className={`oi-flash-tag pointer-events-none absolute -top-[0.7rem] rounded-sm px-1 text-[0.53rem] font-bold tabular-nums ${flash.delta > 0 ? 'bg-bullish text-black' : 'bg-bearish text-white'}`}
-          style={{ left: pct(leg.oi) }}
-        >
-          {fmtSigned(flash.delta)}
         </span>
       )}
     </div>
@@ -553,7 +544,7 @@ export function OptionChainLadder() {
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm bg-bullish" />new positions today</span>
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm oi-cut" />positions closed today</span>
         <span><i className="inline-block w-[2px] h-2.5 align-middle mr-1 bg-foreground/90" />where the day started</span>
-        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min · and for how long</span>
+        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min · and for how long · pulses when it changes</span>
         <span><b className="mr-1 rounded-sm bg-warning-amber px-1 text-[0.5rem] text-black">1</b>most added today</span>
         <span><b className="text-bearish">CEILING</b> price may struggle to go above</span>
         <span><b className="text-bullish">FLOOR</b> price may struggle to go below</span>

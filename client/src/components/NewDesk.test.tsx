@@ -13,7 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { SHOW_AI } from '@/lib/features';
 import { NewDesk } from './NewDesk';
-import { FLASH_MS } from './OptionChainLadder';
+import { PULSE_MS } from './OptionChainLadder';
 
 const EXPIRIES = [
   '2026-12-08', '2026-12-15', '2026-12-22', '2026-12-29', '2027-01-05',
@@ -127,28 +127,33 @@ describe('no-AI redesign', () => {
     expect(container.querySelectorAll('[data-buildup]')).toHaveLength(1);
   });
 
-  it('lights the bar when positions change, then lets it fade', () => {
+  it('pulses the who-is-acting label when it changes — not the bar', () => {
     vi.useFakeTimers();
     try {
       const { container, rerender } = render(<NewDesk />);
-      const bar = () => container.querySelector('[data-atm] [data-side="ce"] [data-flash]');
-      expect(bar()).toBeNull(); // first reading never flashes
+      const label = () => container.querySelector('[data-atm] [data-side="ce"] [data-buildup]');
+      expect(label()?.hasAttribute('data-pulse')).toBe(false); // first reading never pulses
 
-      TICKS['NSE_FNO:C25750'].oi = 1_520_000; // +20K positions
+      // Positions change, label does not → nothing pulses, bar has no flash.
+      TICKS['NSE_FNO:C25750'].oi = 1_520_000;
       mockVersion.v++;
       rerender(<NewDesk />);
-      expect(bar()?.getAttribute('data-flash')).toBe('up');
-      expect(bar()?.textContent).toContain('+20.0K');
+      expect(label()?.hasAttribute('data-pulse')).toBe(false);
+      expect(container.querySelector('[data-flash]')).toBeNull();
 
-      act(() => { vi.advanceTimersByTime(FLASH_MS + 50); });
-      expect(bar()).toBeNull();
-
-      TICKS['NSE_FNO:C25750'].oi = 1_500_000; // positions cut
+      // Label flips to sellers leaving (just now) → it pulses and is outlined.
+      MEMORY.C25750 = { ...MEMORY.C25750, acting: 'sellers_leaving', actingSince: Date.now() };
       mockVersion.v++;
       rerender(<NewDesk />);
-      expect(bar()?.getAttribute('data-flash')).toBe('down');
+      expect(label()?.textContent).toBe('Sellers leaving· <1m');
+      expect(label()?.hasAttribute('data-pulse')).toBe(true);
+
+      act(() => { vi.advanceTimersByTime(PULSE_MS + 50); });
+      expect(label()?.hasAttribute('data-pulse')).toBe(false);
+      expect(label()?.hasAttribute('data-fresh')).toBe(true); // still < 1 min old
     } finally {
       TICKS['NSE_FNO:C25750'].oi = 1_500_000;
+      MEMORY.C25750 = { ...MEMORY.C25750, acting: 'buyers_adding', actingSince: Date.now() - 7.5 * 60_000 };
       vi.useRealTimers();
     }
   });
