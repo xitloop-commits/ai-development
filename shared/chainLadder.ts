@@ -111,6 +111,25 @@ export function whoIsActing(oiChange: number, priceChange: number): Buildup | nu
   if (oiChange > 0) return priceChange > 0 ? 'buyers_adding' : 'sellers_adding';
   return priceChange > 0 ? 'sellers_leaving' : 'buyers_leaving';
 }
+/**
+ * "Who is acting" over the LAST 5 MINUTES (decided with Partha 2026-12-07):
+ * the whole-day view said "Sellers adding" on almost every line on an
+ * expiry eve (prices decay all day, positions up since yesterday), hiding
+ * sellers leaving right now. Positions moving < 0.5% in 5 min = no label.
+ */
+export const ACTING_MIN_PCT = 0.005;
+export function whoIsActingNow(
+  oiNow: number,
+  oi5: number | null | undefined,
+  ltpNow: number,
+  ltp5: number | null | undefined,
+): Buildup | null {
+  if (oi5 == null || ltp5 == null || !(oi5 > 0) || !(ltp5 > 0) || !(ltpNow > 0)) return null;
+  const d = oiNow - oi5;
+  if (Math.abs(d) < oi5 * ACTING_MIN_PCT) return null;
+  return whoIsActing(d, ltpNow - ltp5);
+}
+
 export const BUILDUP_LABEL: Record<Buildup, string> = {
   buyers_adding: 'Buyers adding',
   sellers_adding: 'Sellers adding',

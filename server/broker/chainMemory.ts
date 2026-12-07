@@ -4,7 +4,8 @@
  * The live feed only says what an option's positions (OI) are NOW. The new
  * screen also shows "added in the last 5 / 15 minutes" and whether the fear
  * level (IV) is up or down since the open, so the server keeps:
- *   - one OI sample per option leg per minute, last 20 minutes (from ticks)
+ *   - one OI + price sample per option leg per minute, last 20 minutes
+ *     (from ticks) — the price drives the "who is acting (last 5 min)" label
  *   - the first IV seen in today's session per leg (from chain fetches)
  *
  * In memory only: a restart starts the history over (the screen shows "—"
@@ -20,13 +21,15 @@ export interface LegMemory {
   /** Positions ~5 / ~15 minutes ago (null until that much history exists). */
   oi5: number | null;
   oi15: number | null;
+  /** Price ~5 minutes ago (null until that much history exists). */
+  ltp5: number | null;
   /** Fear level (IV, %) at the first chain read of today's session. */
   ivOpen: number | null;
 }
 
 export class ChainMemory {
-  private latestOi = new Map<string, number>();
-  private history = new Map<string, Array<{ t: number; oi: number }>>();
+  private latest = new Map<string, { oi: number; ltp: number }>();
+  private history = new Map<string, Array<{ t: number; oi: number; ltp: number }>>();
   private ivOpen = new Map<string, number>();
   private day = "";
 
@@ -34,7 +37,7 @@ export class ChainMemory {
     const d = istToday(now);
     if (d === this.day) return;
     this.day = d;
-    this.latestOi.clear();
+    this.latest.clear();
     this.history.clear();
     this.ivOpen.clear();
   }
@@ -43,16 +46,17 @@ export class ChainMemory {
   onTick(tick: TickData, now = new Date(tick.timestamp || Date.now())): void {
     if (tick.exchange !== "NSE_FNO" || !(tick.oi > 0)) return;
     this.rollDay(now);
-    this.latestOi.set(tick.securityId, tick.oi);
+    const prev = this.latest.get(tick.securityId);
+    this.latest.set(tick.securityId, { oi: tick.oi, ltp: tick.ltp > 0 ? tick.ltp : prev?.ltp ?? 0 });
   }
 
   /** Take the once-a-minute OI snapshot of every leg seen so far. */
   sample(now = new Date()): void {
     this.rollDay(now);
     const t = now.getTime();
-    this.latestOi.forEach((oi, id) => {
+    this.latest.forEach(({ oi, ltp }, id) => {
       const h = this.history.get(id) ?? [];
-      h.push({ t, oi });
+      h.push({ t, oi, ltp });
       while (h.length && h[0].t < t - KEEP_MS) h.shift();
       this.history.set(id, h);
     });
@@ -68,12 +72,12 @@ export class ChainMemory {
     }
   }
 
-  /** OI at the newest sample at least `minutes` old; null if history is shorter. */
-  private oiAgo(id: string, minutes: number, nowMs: number): number | null {
+  /** Newest sample at least `minutes` old; null if history is shorter. */
+  private ago(id: string, minutes: number, nowMs: number): { oi: number; ltp: number } | null {
     const h = this.history.get(id);
     if (!h) return null;
     const cutoff = nowMs - minutes * 60_000;
-    for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= cutoff) return h[i].oi;
+    for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= cutoff) return h[i];
     return null;
   }
 
@@ -82,9 +86,11 @@ export class ChainMemory {
     const nowMs = now.getTime();
     const out: Record<string, LegMemory> = {};
     for (const id of ids) {
+      const s5 = this.ago(id, 5, nowMs);
       out[id] = {
-        oi5: this.oiAgo(id, 5, nowMs),
-        oi15: this.oiAgo(id, 15, nowMs),
+        oi5: s5?.oi ?? null,
+        oi15: this.ago(id, 15, nowMs)?.oi ?? null,
+        ltp5: s5 && s5.ltp > 0 ? s5.ltp : null,
         ivOpen: this.ivOpen.get(id) ?? null,
       };
     }

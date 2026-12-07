@@ -36,7 +36,7 @@ import {
   maxPain,
   parityForward,
   pickExpiries,
-  whoIsActing,
+  whoIsActingNow,
   type Buildup,
 } from '@/lib/chainLadder';
 
@@ -85,7 +85,7 @@ interface ChainRow {
   putOI: number; putOIChange: number; putLTP: number; putVolume: number; putIV: number; putSecurityId?: string; putPrevClose?: number;
 }
 
-type Memory = Record<string, { oi5: number | null; oi15: number | null; ivOpen: number | null }>;
+type Memory = Record<string, { oi5: number | null; oi15: number | null; ltp5?: number | null; ivOpen: number | null }>;
 
 function buildLeg(r: ChainRow, side: 'ce' | 'pe', mem: Memory | undefined): LegView {
   const c = side === 'ce';
@@ -113,7 +113,8 @@ function buildLeg(r: ChainRow, side: 'ce' | 'pe', mem: Memory | undefined): LegV
     ivOpen: m?.ivOpen ?? null,
     oi5: m?.oi5 ?? null,
     oi15: m?.oi15 ?? null,
-    buildup: prevClose > 0 ? whoIsActing(oi - openOI, ltp - prevClose) : null,
+    // Last 5 minutes, not the whole day (Partha 2026-12-07).
+    buildup: whoIsActingNow(oi, m?.oi5, ltp, m?.ltp5),
     rank: 0,
   };
 }
@@ -269,7 +270,7 @@ function SummaryCell({ label, value, cls = '' }: { label: string; value: string;
   );
 }
 
-const HEADERS = ['Open positions · who is acting', 'Positions', 'Added today', 'Added %', 'Last 5 min', 'Last 15 min', 'Price', 'Price move', 'Traded today', 'Busy-ness', 'Fear level', 'Buy / Sell at'];
+const HEADERS = ['Open positions · who is acting (last 5 min)', 'Positions', 'Added today', 'Added %', 'Last 5 min', 'Last 15 min', 'Price', 'Price move', 'Traded today', 'Busy-ness', 'Fear level', 'Buy / Sell at'];
 
 export function OptionChainLadder() {
   const { dispatchAlert } = useAlerts();
@@ -539,6 +540,7 @@ export function OptionChainLadder() {
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm bg-bullish" />new positions today</span>
         <span><i className="inline-block w-4 h-2 align-middle mr-1 rounded-sm oi-cut" />positions closed today</span>
         <span><i className="inline-block w-[2px] h-2.5 align-middle mr-1 bg-foreground/90" />where the day started</span>
+        <span><b className="text-foreground">Who is acting</b> what changed in the last 5 min</span>
         <span><b className="mr-1 rounded-sm bg-warning-amber px-1 text-[0.5rem] text-black">1</b>most added today</span>
         <span><b className="text-bearish">CEILING</b> price may struggle to go above</span>
         <span><b className="text-bullish">FLOOR</b> price may struggle to go below</span>

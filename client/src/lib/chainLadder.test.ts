@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  whoIsActingNow,
   atmIndex,
   isNseSessionIST,
   isSuddenMove,
@@ -52,6 +53,21 @@ describe('whoIsActing', () => {
   it('gives no label when either side has not moved', () => {
     expect(whoIsActing(0, 5)).toBeNull();
     expect(whoIsActing(5, 0)).toBeNull();
+  });
+});
+
+describe('whoIsActingNow — last 5 minutes', () => {
+  it('shows sellers leaving when positions drop and price rises in 5 min', () => {
+    expect(whoIsActingNow(980_000, 1_000_000, 105, 100)).toBe('sellers_leaving');
+    expect(whoIsActingNow(980_000, 1_000_000, 95, 100)).toBe('buyers_leaving');
+    expect(whoIsActingNow(1_020_000, 1_000_000, 95, 100)).toBe('sellers_adding');
+    expect(whoIsActingNow(1_020_000, 1_000_000, 105, 100)).toBe('buyers_adding');
+  });
+  it('stays quiet on tiny changes (< 0.5%) and without 5-min history', () => {
+    expect(whoIsActingNow(1_004_000, 1_000_000, 105, 100)).toBeNull();
+    expect(whoIsActingNow(980_000, null, 105, 100)).toBeNull();
+    expect(whoIsActingNow(980_000, 1_000_000, 105, null)).toBeNull();
+    expect(whoIsActingNow(980_000, 1_000_000, 100, 100)).toBeNull();
   });
 });
 

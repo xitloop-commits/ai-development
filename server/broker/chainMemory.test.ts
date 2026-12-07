@@ -6,8 +6,8 @@ import type { OptionChainData, TickData } from "./types";
 const T0 = Date.parse("2026-12-07T04:30:00Z");
 const at = (min: number) => new Date(T0 + min * 60_000);
 
-function tick(id: string, oi: number, exchange = "NSE_FNO"): TickData {
-  return { securityId: id, exchange, oi } as unknown as TickData;
+function tick(id: string, oi: number, exchange = "NSE_FNO", ltp = 0): TickData {
+  return { securityId: id, exchange, oi, ltp } as unknown as TickData;
 }
 
 function chain(rows: Array<{ ce: string; ceIV: number; pe: string; peIV: number }>): OptionChainData {
@@ -36,6 +36,17 @@ describe("ChainMemory — positions 5 / 15 minutes ago", () => {
     expect(r.oi15).toBe(1_010_000);
   });
 
+  it("remembers the price 5 minutes ago (for the who-is-acting label)", () => {
+    const m = new ChainMemory();
+    for (let min = 0; min <= 6; min++) {
+      m.onTick(tick("A", 1_000_000, "NSE_FNO", 100 + min), at(min));
+      if (min === 3) m.onTick(tick("A", 1_000_000, "NSE_FNO", 0), at(min)); // OI-only tick keeps last price
+      m.sample(at(min));
+    }
+    expect(m.lookup(["A"], at(4)).A.ltp5).toBeNull();
+    expect(m.lookup(["A"], at(6)).A.ltp5).toBe(101); // minute 1
+  });
+
   it("ignores non-F&O ticks and ticks without OI", () => {
     const m = new ChainMemory();
     m.onTick(tick("IDX", 5, "IDX_I"), at(0));
@@ -43,8 +54,8 @@ describe("ChainMemory — positions 5 / 15 minutes ago", () => {
     m.sample(at(0));
     m.sample(at(6));
     expect(m.lookup(["IDX", "B"], at(6))).toEqual({
-      IDX: { oi5: null, oi15: null, ivOpen: null },
-      B: { oi5: null, oi15: null, ivOpen: null },
+      IDX: { oi5: null, oi15: null, ltp5: null, ivOpen: null },
+      B: { oi5: null, oi15: null, ltp5: null, ivOpen: null },
     });
   });
 

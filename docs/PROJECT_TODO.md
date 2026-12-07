@@ -76,6 +76,12 @@ Code: `shared/chainLadder.ts` (all rules, shared by screen + server), `server/br
 - Note: Playwright's headless shell crashes in its own GPU process (access violation) on this page;
   real Edge does not. Use `channel: 'msedge'` for long live probes.
 
+- Changed (decision 21, 2026-12-07): **"who is acting" now uses the last 5 minutes**, not the whole
+  day. On an expiry eve the day view said "Sellers adding" on 63 of 82 lines (prices decay all day,
+  positions up since yesterday) and hid sellers leaving right now (39 lines had positions falling in
+  5 min). Server memory now keeps the price 5 min ago too; moves < 0.5% of positions = no label;
+  no label for the first 5 min after a server start.
+
 **Not caused by this work, noted:** these fail on main without these changes too —
 `dhanAdapter.test.ts › validateToken › 401`, `seaControl.test.ts › syncCohortsFromAiConfig` (4),
 `higherTfSma.test.ts` (2), `PastTradeRow.test.tsx` (1).

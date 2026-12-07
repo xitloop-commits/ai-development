@@ -35,6 +35,8 @@ const CHAIN = {
 };
 // One live tick: the ATM call has moved on from the 5 s chain snapshot.
 const mockVersion = { v: 0 };
+// Server memory: ATM call had 14.0L positions at 140 five minutes ago.
+const MEMORY: Record<string, any> = { C25750: { oi5: 1_400_000, oi15: null, ltp5: 140, ivOpen: null } };
 const TICKS: Record<string, any> = {
   'NSE_FNO:C25750': { oi: 1_500_000, prevOI: 1_000_000, ltp: 150, prevClose: 100, volume: 6_000_000, bidPrice: 149.9, askPrice: 150.1 },
 };
@@ -44,7 +46,7 @@ vi.mock('@/lib/trpc', () => ({
     broker: {
       expiryList: { useQuery: () => ({ data: EXPIRIES, isError: false }) },
       optionChain: { useQuery: () => ({ data: CHAIN, isError: false }) },
-      chainMemory: { useQuery: () => ({ data: {} }) },
+      chainMemory: { useQuery: () => ({ data: MEMORY }) },
     },
   },
 }));
@@ -108,7 +110,7 @@ describe('no-AI redesign', () => {
     expect(screen.getByTestId('chain-ladder').className).toContain('overflow-y-scroll');
   });
 
-  it('live tick beats the chain snapshot and drives "who is acting"', () => {
+  it('live tick beats the chain snapshot; "who is acting" uses the last 5 min', () => {
     const { container } = render(<NewDesk />);
     const atmCe = container.querySelector('[data-atm] [data-side="ce"]')!;
     // Positions 15.0L (tick) not 10.0L (chain); +5.0L added; price 150.00, +50%.
@@ -117,8 +119,9 @@ describe('no-AI redesign', () => {
     expect(atmCe.textContent).toContain('150.00');
     expect(atmCe.textContent).toContain('+50.0%');
     expect(atmCe.textContent).toContain('149.90 / 150.10');
+    // 14.0L → 15.0L and 140 → 150 in 5 min = buyers adding.
     expect(atmCe.querySelector('[data-buildup]')?.textContent).toBe('Buyers adding');
-    // Legs without a live tick and without the chain's prev close → no guessed label.
+    // Legs without 5-min history → no guessed label (the whole-day view is NOT used).
     expect(container.querySelectorAll('[data-buildup]')).toHaveLength(1);
   });
 
@@ -148,13 +151,25 @@ describe('no-AI redesign', () => {
     }
   });
 
-  it("falls back to the chain's yesterday close when the live feed lacks it", () => {
-    const row = CHAIN.rows.find((r) => r.strike === 25800)! as any;
-    row.putPrevClose = 200; // put LTP ≈ 184 → price down; positions down → buyers leaving
+  it('shows SELLERS LEAVING when positions fall and price rises in 5 min, even if the day is up', () => {
+    // Put 25800: day positions +, but 5 min ago it had 21.0L at 170 → now 20.0L at ~184.
+    MEMORY.P25800 = { oi5: 2_100_000, oi15: null, ltp5: 170, ivOpen: null };
     try {
       const { container } = render(<NewDesk />);
       const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
-      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Buyers leaving');
+      expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Sellers leaving');
+    } finally {
+      delete MEMORY.P25800;
+    }
+  });
+
+  it("price move falls back to the chain's yesterday close when the live feed lacks it", () => {
+    const row = CHAIN.rows.find((r) => r.strike === 25800)! as any;
+    row.putPrevClose = 200; // put LTP 184 → −8.0%
+    try {
+      const { container } = render(<NewDesk />);
+      const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
+      expect(pe.textContent).toContain('-8.0%');
     } finally {
       delete row.putPrevClose;
     }
