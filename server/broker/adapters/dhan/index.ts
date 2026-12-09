@@ -772,6 +772,13 @@ export class DhanAdapter implements BrokerAdapter {
     }
 
     if (!result.ok || !result.data) {
+      // Was silent — the "My orders" screen saw empty reads with no reason (T200).
+      if (!result.ok) {
+        this.log.warn(
+          `getTradeBook failed HTTP ${result.status} ` +
+            `${(result.error as any)?.errorCode ?? ""} ${(result.error as any)?.errorMessage ?? ""}`.trim(),
+        );
+      }
       return [];
     }
 
@@ -788,7 +795,9 @@ export class DhanAdapter implements BrokerAdapter {
         expiry: parsed?.expiry ?? "",
         quantity: entry.tradedQuantity,
         price: entry.tradedPrice,
-        timestamp: entry.createTime ? new Date(entry.createTime).getTime() : Date.now(),
+        timestamp: dhanIstToMs(entry.exchangeTime) ?? dhanIstToMs(entry.createTime) ?? Date.now(),
+        securityId: entry.securityId ? String(entry.securityId) : undefined,
+        productType: entry.productType,
       };
     });
   }
@@ -1864,4 +1873,13 @@ export class DhanAdapter implements BrokerAdapter {
     if (state.tokenUpdatedAt !== undefined) this.tokenUpdatedAt = state.tokenUpdatedAt;
     if (state.killSwitchActive !== undefined) this.killSwitchActive = state.killSwitchActive;
   }
+}
+
+/** Dhan book times are IST wall-clock strings ("2026-12-07 09:25:50"). */
+export function dhanIstToMs(s?: string | null): number | null {
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(s);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, se] = m.map(Number);
+  return Date.UTC(y, mo - 1, d, h, mi, se) - 330 * 60_000;
 }

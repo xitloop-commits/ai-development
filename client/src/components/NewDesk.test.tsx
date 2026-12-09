@@ -13,6 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { SHOW_AI } from '@/lib/features';
 import { NewDesk } from './NewDesk';
+import { OptionChainLadder } from './OptionChainLadder';
 import { PULSE_MS } from './OptionChainLadder';
 
 const EXPIRIES = [
@@ -50,9 +51,14 @@ vi.mock('@/lib/trpc', () => ({
       optionChain: { useQuery: () => ({ data: CHAIN, isError: false }) },
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
     },
+    myOrders: {
+      ledger: { useQuery: () => ({ data: { lines: [], unmatchedSellQty: 0 }, isLoading: false, isError: false, refetch: () => {} }) },
+      exitLines: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
+    },
   },
 }));
 vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
+vi.mock('sonner', () => ({ toast: { success: () => {}, error: () => {}, message: () => {} } }));
 vi.mock('@/hooks/useTickStream', () => ({
   useInstrumentTick: () => undefined, // no index tick → ATM from option prices
   useTicksVersion: () => mockVersion.v,
@@ -83,9 +89,15 @@ describe('no-AI redesign', () => {
     expect(SHOW_AI).toBe(false);
   });
 
-  it('NewDesk does not scroll and shows the live NIFTY chain ladder', () => {
+  it('NewDesk does not scroll and shows ONLY the My orders screen (T200)', () => {
     const { container } = render(<NewDesk />);
     expect(screen.getByTestId('new-desk').className).toContain('overflow-hidden');
+    expect(screen.getByTestId('my-orders')).toBeInTheDocument();
+    expect(container.querySelector('[data-testid="chain-ladder"]')).toBeNull();
+  });
+
+  it('the option chain ladder (kept, not shown) still renders on its own', () => {
+    const { container } = render(<OptionChainLadder />);
 
     // 6 expiry tabs, current week marked and selected by default; ATM jump button.
     expect(screen.getByText('this week')).toBeInTheDocument();
@@ -113,7 +125,7 @@ describe('no-AI redesign', () => {
   });
 
   it('live tick beats the chain snapshot; "who is acting" uses the last 5 min', () => {
-    const { container } = render(<NewDesk />);
+    const { container } = render(<OptionChainLadder />);
     const atmCe = container.querySelector('[data-atm] [data-side="ce"]')!;
     // Positions 15.0L (tick) not 10.0L (chain); +5.0L added; price 150.00, +50%.
     expect(atmCe.textContent).toContain('15.0L');
@@ -130,21 +142,21 @@ describe('no-AI redesign', () => {
   it('pulses the who-is-acting label when it changes — not the bar', () => {
     vi.useFakeTimers();
     try {
-      const { container, rerender } = render(<NewDesk />);
+      const { container, rerender } = render(<OptionChainLadder />);
       const label = () => container.querySelector('[data-atm] [data-side="ce"] [data-buildup]');
       expect(label()?.hasAttribute('data-pulse')).toBe(false); // first reading never pulses
 
       // Positions change, label does not → nothing pulses, bar has no flash.
       TICKS['NSE_FNO:C25750'].oi = 1_520_000;
       mockVersion.v++;
-      rerender(<NewDesk />);
+      rerender(<OptionChainLadder />);
       expect(label()?.hasAttribute('data-pulse')).toBe(false);
       expect(container.querySelector('[data-flash]')).toBeNull();
 
       // Label flips to sellers leaving (just now) → it pulses and is outlined.
       MEMORY.C25750 = { ...MEMORY.C25750, acting: 'sellers_leaving', actingSince: Date.now() };
       mockVersion.v++;
-      rerender(<NewDesk />);
+      rerender(<OptionChainLadder />);
       expect(label()?.textContent).toBe('Sellers leaving· Up· <1m');
       expect(label()?.hasAttribute('data-pulse')).toBe(true);
 
@@ -162,7 +174,7 @@ describe('no-AI redesign', () => {
     // Put 25800: positions up on the day, but the last 5 min say sellers leaving (just started).
     MEMORY.P25800 = { oi5: 2_100_000, oi15: null, ivOpen: null, acting: 'sellers_leaving', actingSince: Date.now() - 20_000 };
     try {
-      const { container } = render(<NewDesk />);
+      const { container } = render(<OptionChainLadder />);
       const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
       expect(pe.querySelector('[data-buildup]')?.textContent).toBe('Sellers leaving· Down· <1m');
     } finally {
@@ -174,7 +186,7 @@ describe('no-AI redesign', () => {
     const row = CHAIN.rows.find((r) => r.strike === 25800)! as any;
     row.putPrevClose = 200; // put LTP 184 → −8.0%
     try {
-      const { container } = render(<NewDesk />);
+      const { container } = render(<OptionChainLadder />);
       const pe = container.querySelector('[data-strike="25800"] [data-side="pe"]')!;
       expect(pe.textContent).toContain('-8.0%');
     } finally {
@@ -183,7 +195,7 @@ describe('no-AI redesign', () => {
   });
 
   it('uses plain English labels', () => {
-    render(<NewDesk />);
+    render(<OptionChainLadder />);
     for (const label of ['Nifty now', 'Floor · most put sellers', 'Ceiling · most call sellers', 'Puts for every call', 'Expiry magnet', 'Fear level', 'Busy-ness']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }

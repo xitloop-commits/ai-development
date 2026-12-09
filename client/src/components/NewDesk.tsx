@@ -2,10 +2,10 @@
  * NewDesk — the brand-new centre screen (2026-12-05, no-AI redesign).
  *
  * Fills exactly the space between the watchlist and the alerts panel, with
- * no scrolling. Content is added one piece at a time as the design is
- * agreed — first piece: the NIFTY 50 option chain ladder.
+ * no scrolling. Shows ONLY the "My orders" screen (T200, Partha 2026-12-09);
+ * the NIFTY option chain (OptionChainLadder, T199) is kept but not shown.
  */
-import { OptionChainLadder } from '@/components/OptionChainLadder';
+import { MyOrders } from '@/components/MyOrders';
 
 export function NewDesk() {
   return (
@@ -13,7 +13,7 @@ export function NewDesk() {
       data-testid="new-desk"
       className="h-full w-full overflow-hidden bg-background"
     >
-      <OptionChainLadder />
+      <MyOrders />
     </div>
   );
 }

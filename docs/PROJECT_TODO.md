@@ -2,7 +2,7 @@
 
 Single source of truth for open project tasks. Top = highest priority. Add new items at the appropriate slot; mark closed items by deleting (git history of this file = audit trail).
 
-### T200 [UI/EXEC] — "My orders" main screen: every order on its own line — SPEC AGREED 2026-12-09, awaiting build OK 📋
+### T200 [UI/EXEC] — "My orders" main screen: every order on its own line — BUILT + LIVE 2026-12-09 🚧
 Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre screen (chain code kept, hidden).
 **Decisions:**
 1. One line per BUY order (an order filled in several pieces = one line at its average fill). Never
@@ -26,6 +26,15 @@ Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre
 Today the app adopts only *stock* fills placed outside it; option fills from the Dhan app are not tracked,
 so this screen keeps its own ledger built from Dhan's trade book + order stream, plus a saved
 "sell → which lines" record so a refresh / restart keeps the pairing.
+**Built 2026-12-09:** `shared/orderLedger.ts` (lines, FIFO, links, charge split, tick rules),
+`server/orders/orderLedgerService.ts` (follows Dhan's LIVE ORDER MESSAGES; trade book read once at start
++ every 5 min, 60 s back-off), `server/orders/sellLinkModel.ts` (Mongo `order_sell_links`),
+`server/executor/lineExit.ts` (TEA sell path: one market sell per contract; a line the engine tracks
+exits via `exitTrade`), `myOrders` tRPC router, `client/src/components/MyOrders.tsx` (centre screen).
+- Live lesson: polling Dhan's trade book every few seconds hit **HTTP 429 DH-904** (order rate limit —
+  the same budget real sells use). Now driven by the order WebSocket; trade book only at start / safety.
+- Verified live: orders placed in the Dhan app appear within a second; sells close lines; prices tick.
+- **Not yet tested live: Exit / Exit selected** (no sell sent from the screen yet) → first test = 1 lot.
 
 ### T199 [UI] — No-AI redesign: new main screen — FRAME BUILT 2026-12-05, centre screen in brainstorm 🚧
 Brainstorm with Partha, 2026-12-05. **Decisions:**

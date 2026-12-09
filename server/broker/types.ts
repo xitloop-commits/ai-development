@@ -97,6 +97,9 @@ export interface Trade {
   quantity: number;
   price: number;
   timestamp: number; // UTC ms
+  /** Broker's contract id + product (T200 "My orders" ledger). Optional: mock omits. */
+  securityId?: string;
+  productType?: string;
 }
 
 // ─── Position Types ─────────────────────────────────────────────
