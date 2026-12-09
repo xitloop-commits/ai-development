@@ -23,12 +23,13 @@ import { clickSelect, lineMoney, openAverages, winners, type LedgerLine, type Li
 const inr = (n: number, sign = true) =>
   `${sign && n > 0 ? '+' : n < 0 ? '−' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 const px = (n: number | null | undefined) => (n == null || !(n > 0) ? '—' : `₹${n.toFixed(2)}`);
+const pct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
 const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : 'text-muted-foreground');
 const istTime = (ms: number | null) =>
   ms == null ? '' : new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
 
-const COLS = '2rem 2.25rem 5.5rem minmax(13rem,1fr) 4.5rem 6rem 6.5rem 6rem 6.5rem 5.5rem 6.5rem 7rem 5rem';
-const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Now / Sold', 'Profit', 'Charges', 'Net', 'Status', ''];
+const COLS = '2rem 2.25rem 5.5rem minmax(12rem,1fr) 4rem 5.5rem 6rem 6.5rem 5.5rem 6rem 5rem 5rem 6rem 7rem 4.5rem';
+const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Invested', 'Now / Sold', 'Profit', 'Profit %', 'Charges', 'Net', 'Status', ''];
 
 export function MyOrders() {
   const ledgerQuery = trpc.myOrders.ledger.useQuery(undefined, { refetchInterval: 1000, refetchOnWindowFocus: false });
@@ -116,15 +117,17 @@ export function MyOrders() {
 
   // ── Totals ──
   const totals = useMemo(() => {
-    let booked = 0, running = 0, charges = 0;
+    let booked = 0, running = 0, charges = 0, openInvested = 0;
     for (const l of lines) {
       const m = money.get(l.id)!;
       const bookedPart = l.sellPrice != null ? (l.sellPrice - l.buyPrice) * l.soldQty : 0;
       booked += bookedPart;
       running += m.profit - bookedPart;
       charges += m.charges;
+      if (l.status === 'OPEN') openInvested += l.buyPrice * (l.qty - l.soldQty);
     }
-    return { booked, running, charges, net: booked + running - charges };
+    const runningPct = openInvested > 0 ? (running / openInvested) * 100 : 0;
+    return { booked, running, charges, net: booked + running - charges, openInvested, runningPct };
   }, [lines, money]);
   const selNow = selected.reduce((s, id) => s + (money.get(id)?.net ?? 0), 0);
 
@@ -138,7 +141,8 @@ export function MyOrders() {
         <span>Open <b>{openLines.length}</b></span>
         <span>Closed <b>{lines.length - openLines.length}</b></span>
         <span>Booked <b className={tone(totals.booked)}>{inr(totals.booked)}</b></span>
-        <span>Running <b className={tone(totals.running)}>{inr(totals.running)}</b></span>
+        <span>Invested (open) <b>{inr(totals.openInvested, false)}</b></span>
+        <span>Running <b className={tone(totals.running)}>{inr(totals.running)}</b> <b className={tone(totals.runningPct)}>{pct(totals.runningPct)}</b></span>
         <span>Charges <b>{inr(totals.charges, false)}</b></span>
         <span>NET <b className={`text-[0.875rem] ${tone(totals.net)}`}>{inr(totals.net)}</b></span>
         <div className="flex-1" />
@@ -173,7 +177,7 @@ export function MyOrders() {
           <input data-testid="tick-all" type="checkbox" checked={allTicked} disabled={!openLines.length} onChange={toggleAll} />
         </div>
         {HEAD.slice(1).map((h, i) => (
-          <div key={i} className={i >= 3 && i <= 9 ? 'text-right pr-3' : 'pl-1'}>{h}</div>
+          <div key={i} className={i >= 3 && i <= 11 ? 'text-right pr-3' : 'pl-1'}>{h}</div>
         ))}
       </div>
 
@@ -218,8 +222,10 @@ export function MyOrders() {
                 <div data-avg className={`${n} text-warning-amber`} title="Average buy price of the open lines of this strike">
                   {open ? px(avgs.get(l.securityId)) : '—'}
                 </div>
+                <div data-invested className={n}>{inr(m.invested, false)}</div>
                 <div className={n}>{open ? px(m.ltp) : px(l.sellPrice)}</div>
                 <div className={`${n} ${tone(m.profit)}`}>{inr(m.profit)}</div>
+                <div data-pct className={`${n} ${tone(m.profitPct)}`}>{pct(m.profitPct)}</div>
                 <div className={`${n} text-muted-foreground`} title={tip}>{inr(m.charges, false)}</div>
                 <div className={`${n} font-bold ${tone(m.net)}`}>{inr(m.net)}</div>
                 <div className="pl-1 text-[0.625rem] font-bold tracking-wider whitespace-nowrap">

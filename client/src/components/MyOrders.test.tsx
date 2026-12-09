@@ -65,6 +65,16 @@ describe('My orders screen', () => {
     expect(rows[5].querySelector('button')).toBeNull(); // no Exit on a closed line
   });
 
+  it('Invested = buy price × quantity; Profit % = profit ÷ invested, before charges', () => {
+    const { container } = render(<MyOrders />);
+    const row = container.querySelector('[data-line="L1"]')!;
+    expect(row.querySelector('[data-invested]')!.textContent).toBe('₹13,000'); // 100 × 130
+    expect(row.querySelector('[data-pct]')!.textContent).toBe('+10.00%');     // 1,300 ÷ 13,000
+    const bar = screen.getByTestId('my-orders').firstElementChild!.textContent!;
+    // Open: L1 13,000 + L2 14,950 + L3 12,350 + L4 13,650 + L5 12,350 = 66,300
+    expect(bar).toContain('Invested (open) ₹66,300');
+  });
+
   it('Avg (strike) = average buy of the OPEN lines of that strike; closed lines show —', () => {
     const { container } = render(<MyOrders />);
     const avg = (id: string) => container.querySelector(`[data-line="${id}"] [data-avg]`)!.textContent;

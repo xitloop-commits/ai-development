@@ -187,6 +187,10 @@ export interface LineMoney {
   profit: number;
   charges: number;
   net: number;
+  /** Buy price × quantity bought. */
+  invested: number;
+  /** profit ÷ invested × 100 — BEFORE charges (Partha 2026-12-09, option 2). */
+  profitPct: number;
 }
 
 export function lineMoney(line: LedgerLine, ltp: number | null | undefined): LineMoney {
@@ -196,7 +200,9 @@ export function lineMoney(line: LedgerLine, ltp: number | null | undefined): Lin
   const running = openQty > 0 ? (now - line.buyPrice) * openQty : 0;
   const profit = round2(booked + running);
   const charges = round2(line.buyCharges + line.sellCharges);
-  return { profit, charges, net: round2(profit - charges) };
+  const invested = round2(line.buyPrice * line.qty);
+  const profitPct = invested > 0 ? round2((profit / invested) * 100) : 0;
+  return { profit, charges, net: round2(profit - charges), invested, profitPct };
 }
 
 /**
