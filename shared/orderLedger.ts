@@ -199,6 +199,26 @@ export function lineMoney(line: LedgerLine, ltp: number | null | undefined): Lin
   return { profit, charges, net: round2(profit - charges) };
 }
 
+/**
+ * Average buy price of what is still OPEN per contract (Partha 2026-12-09,
+ * option A): weighted by each open line's remaining quantity — the break-even
+ * of what you hold on that strike. Contracts with nothing open are absent.
+ */
+export function openAverages(lines: LedgerLine[]): Map<string, number> {
+  const acc = new Map<string, { value: number; qty: number }>();
+  for (const l of lines) {
+    const q = l.qty - l.soldQty;
+    if (l.status !== "OPEN" || q <= 0) continue;
+    const a = acc.get(l.securityId) ?? { value: 0, qty: 0 };
+    a.value += l.buyPrice * q;
+    a.qty += q;
+    acc.set(l.securityId, a);
+  }
+  const out = new Map<string, number>();
+  acc.forEach((a, k) => out.set(k, round2(a.value / a.qty)));
+  return out;
+}
+
 // ─── Tick rules ────────────────────────────────────────────────────
 
 /**

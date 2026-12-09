@@ -6,6 +6,7 @@ import {
   buildLedger,
   clickSelect,
   lineMoney,
+  openAverages,
   ordersFromFills,
   sellGroups,
   winners,
@@ -110,6 +111,17 @@ describe("buildLedger — every order its own line, never averaged", () => {
   it("a fill on a contract we can't name (stock / future) is left off the screen", () => {
     const { lines } = buildLedger([fill("X", "RELIANCE", "BUY", 1, 1000)], [], contractOf, DEFAULT_CHARGES);
     expect(lines).toHaveLength(0);
+  });
+});
+
+describe("openAverages", () => {
+  it("weights by what is still open and skips closed lines", () => {
+    const { lines } = buildLedger(
+      [fill("B1", "CE25000", "BUY", 10, 100), fill("B2", "CE25000", "BUY", 5, 120), fill("S1", "CE25000", "SELL", 5, 130)],
+      [], contractOf, DEFAULT_CHARGES,
+    );
+    // FIFO closed 5 of B1 → open: 5 @100 + 5 @120 = 110.
+    expect(openAverages(lines).get("CE25000")).toBe(110);
   });
 });
 

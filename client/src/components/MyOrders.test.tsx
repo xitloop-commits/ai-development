@@ -65,6 +65,16 @@ describe('My orders screen', () => {
     expect(rows[5].querySelector('button')).toBeNull(); // no Exit on a closed line
   });
 
+  it('Avg (strike) = average buy of the OPEN lines of that strike; closed lines show —', () => {
+    const { container } = render(<MyOrders />);
+    const avg = (id: string) => container.querySelector(`[data-line="${id}"] [data-avg]`)!.textContent;
+    // CE 25000 open: L1 100, L2 115, L4 105 (2 lots each) → 106.67; L6 is closed.
+    expect(avg('L1')).toBe('₹106.67');
+    expect(avg('L4')).toBe('₹106.67');
+    expect(avg('L3')).toBe('₹95.00'); // only open PE line
+    expect(avg('L6')).toBe('—');
+  });
+
   it('clicking a line ticks it + later same-side lines not in loss', () => {
     const { container } = render(<MyOrders />);
     fireEvent.click(container.querySelector('[data-line="L2"]')!);

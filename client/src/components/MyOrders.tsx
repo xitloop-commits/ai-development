@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
-import { clickSelect, lineMoney, winners, type LedgerLine, type LineMoney } from '@shared/orderLedger';
+import { clickSelect, lineMoney, openAverages, winners, type LedgerLine, type LineMoney } from '@shared/orderLedger';
 
 const inr = (n: number, sign = true) =>
   `${sign && n > 0 ? '+' : n < 0 ? '−' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -27,14 +27,15 @@ const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : '
 const istTime = (ms: number | null) =>
   ms == null ? '' : new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
 
-const COLS = '2rem 2.25rem 5.5rem minmax(13rem,1fr) 4.5rem 6rem 6rem 6.5rem 5.5rem 6.5rem 7rem 5rem';
-const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Now / Sold', 'Profit', 'Charges', 'Net', 'Status', ''];
+const COLS = '2rem 2.25rem 5.5rem minmax(13rem,1fr) 4.5rem 6rem 6.5rem 6rem 6.5rem 5.5rem 6.5rem 7rem 5rem';
+const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Now / Sold', 'Profit', 'Charges', 'Net', 'Status', ''];
 
 export function MyOrders() {
   const ledgerQuery = trpc.myOrders.ledger.useQuery(undefined, { refetchInterval: 1000, refetchOnWindowFocus: false });
   const exitMutation = trpc.myOrders.exitLines.useMutation();
   const lines = (ledgerQuery.data?.lines ?? []) as LedgerLine[];
   const openLines = useMemo(() => lines.filter((l) => l.status === 'OPEN'), [lines]);
+  const avgs = useMemo(() => openAverages(lines), [lines]);
 
   // ── Live prices for open lines ──
   const openSig = Array.from(new Set(openLines.map((l) => `${l.exchange}:${l.securityId}`))).sort().join(',');
@@ -172,7 +173,7 @@ export function MyOrders() {
           <input data-testid="tick-all" type="checkbox" checked={allTicked} disabled={!openLines.length} onChange={toggleAll} />
         </div>
         {HEAD.slice(1).map((h, i) => (
-          <div key={i} className={i >= 3 && i <= 8 ? 'text-right pr-3' : 'pl-1'}>{h}</div>
+          <div key={i} className={i >= 3 && i <= 9 ? 'text-right pr-3' : 'pl-1'}>{h}</div>
         ))}
       </div>
 
@@ -214,6 +215,9 @@ export function MyOrders() {
                 </div>
                 <div className={n}>{open && left !== lots ? `${left} of ${lots}` : lots}</div>
                 <div className={n}>{px(l.buyPrice)}</div>
+                <div data-avg className={`${n} text-warning-amber`} title="Average buy price of the open lines of this strike">
+                  {open ? px(avgs.get(l.securityId)) : '—'}
+                </div>
                 <div className={n}>{open ? px(m.ltp) : px(l.sellPrice)}</div>
                 <div className={`${n} ${tone(m.profit)}`}>{inr(m.profit)}</div>
                 <div className={`${n} text-muted-foreground`} title={tip}>{inr(m.charges, false)}</div>
