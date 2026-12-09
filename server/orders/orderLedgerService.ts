@@ -214,7 +214,10 @@ class OrderLedgerService {
     this.wire();
     this.rollDay();
     const now = Date.now();
-    const backedOff = now - this.bookFailedAt < BOOK_BACKOFF_MS;
+    // Long back-off only when Dhan pushed back (429 / short read); anything else
+    // (e.g. adapter not connected yet at startup) retries quickly.
+    const pushedBack = /429|DH-904|short|empty/i.test(this.lastBookError ?? "");
+    const backedOff = now - this.bookFailedAt < (pushedBack ? BOOK_BACKOFF_MS : 3000);
     const bookDue = !this.bookLoaded || now - this.bookAt > BOOK_REFRESH_MS;
     if (bookDue && !backedOff) {
       // First load must finish before we answer; safety re-reads run in the background.
