@@ -2,6 +2,31 @@
 
 Single source of truth for open project tasks. Top = highest priority. Add new items at the appropriate slot; mark closed items by deleting (git history of this file = audit trail).
 
+### T200 [UI/EXEC] — "My orders" main screen: every order on its own line — SPEC AGREED 2026-12-09, awaiting build OK 📋
+Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre screen (chain code kept, hidden).
+**Decisions:**
+1. One line per BUY order (an order filled in several pieces = one line at its average fill). Never
+   averaged with other orders of the same strike. Lines in the order placed; closed lines stay in place, greyed.
+2. Scope: main Dhan account (`dhan-primary-ac`) only, **today only** — orders from this screen AND from
+   the Dhan app / web. Spouse account (TFA) never touched.
+3. Each line: time, contract, lots, bought at, now / sold at, profit, charges, net (profit − charges), status.
+   Open line charges = its buy charges; closed = buy + its share of the sell. Hover = breakdown.
+   Top line: open / closed counts, booked, running, charges, NET for the day.
+4. Which buy a sell closes is the screen's own bookkeeping (Dhan only keeps one averaged position):
+   sells sent from this screen close exactly the lines chosen; sells placed outside (Dhan app) close the
+   **oldest open line of that contract first (FIFO)**. Totals match Dhan once a strike is fully closed.
+5. Exit = **market** order, **one click, no confirm**, always the **whole** line (no part-exit).
+6. Multi-select: tick boxes + "Exit selected (N) · ₹ now". Clicking a line ticks it (even in loss) plus every
+   LATER line on the **same side (CE or PE, any strike)** whose net (after charges) is not a loss.
+   "Auto-tick winners" switch at the top, **off** by default (ticks lines whose net > 0, unticks on loss;
+   a hand-unticked line stays unticked).
+7. Ticked lines of the **same contract go to Dhan as ONE sell**; each line gets its share of price + the one
+   brokerage. Different contracts = separate sells sent together.
+**Build notes:** sells must go through the trade engine (TEA invariant — no direct broker.placeOrder).
+Today the app adopts only *stock* fills placed outside it; option fills from the Dhan app are not tracked,
+so this screen keeps its own ledger built from Dhan's trade book + order stream, plus a saved
+"sell → which lines" record so a refresh / restart keeps the pairing.
+
 ### T199 [UI] — No-AI redesign: new main screen — FRAME BUILT 2026-12-05, centre screen in brainstorm 🚧
 Brainstorm with Partha, 2026-12-05. **Decisions:**
 1. The existing main screen (trading desk) is not used going forward.
