@@ -38,6 +38,10 @@ Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre
 13. *(2026-12-10)* Columns **Bought, Charges, Status removed**; "Now / Sold" renamed **Price**. Bought price (and
    sold time) show on hover over Price; the charges breakdown on hover over Net; day charges stay in the top bar.
    Past tabs mark a carried-over open line "STILL OPEN" in the last column.
+14. *(2026-12-10)* **OI bar behind each contract's summary row** (today's tab, live feed in 'full' mode): calls green
+   from the LEFT, puts red from the RIGHT; light = OI held since the open, solid = added today, grey stripes = left
+   today, tick = opening OI. One scale = biggest OI on screen. Hover = "OI x · ±y today (±z%)". Shown for fully-sold
+   contracts too — there only the numbers are greyed, the bar keeps its colours.
 **Build notes:** sells must go through the trade engine (TEA invariant — no direct broker.placeOrder).
 Today the app adopts only *stock* fills placed outside it; option fills from the Dhan app are not tracked,
 so this screen keeps its own ledger built from Dhan's trade book + order stream, plus a saved

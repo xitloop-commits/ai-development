@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * No-AI redesign (2026-12-05) — locked behaviours.
  *

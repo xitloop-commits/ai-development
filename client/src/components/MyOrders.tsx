@@ -54,6 +54,44 @@ const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : '
 const istTime = (ms: number | null) =>
   ms == null ? '' : new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
 
+// ── OI bar behind each contract's summary row (Partha 2026-12-10) ──
+// Calls green from the LEFT, puts red from the RIGHT. Light = OI held since the
+// open, solid = added today, grey stripes = left today, white tick = opening OI.
+const fmtOI = (n: number) => {
+  const a = Math.abs(n);
+  const s = a >= 1e7 ? `${(a / 1e7).toFixed(2)} Cr` : a >= 1e5 ? `${(a / 1e5).toFixed(1)} L` : a >= 1e3 ? `${(a / 1e3).toFixed(1)} K` : `${a}`;
+  return n < 0 ? `−${s}` : s;
+};
+function oiTitle(v: { oi: number; openOI: number } | undefined): string | undefined {
+  if (!v) return undefined;
+  const chg = v.oi - v.openOI;
+  const p = v.openOI > 0 ? ` (${chg >= 0 ? '+' : '−'}${Math.abs((chg / v.openOI) * 100).toFixed(0)}%)` : '';
+  return `OI ${fmtOI(v.oi)} · ${chg >= 0 ? '+' : ''}${fmtOI(chg)} today${p}`;
+}
+function OiBar({ side, oi, scale }: { side: 'ce' | 'pe'; oi?: { oi: number; openOI: number }; scale: number }) {
+  if (!oi || !(scale > 0)) return null;
+  const w = (n: number) => `${Math.max(0, Math.min(100, (n / scale) * 100)).toFixed(2)}%`;
+  const lo = Math.min(oi.oi, oi.openOI);
+  const hi = Math.max(oi.oi, oi.openOI);
+  const added = oi.oi > oi.openOI;
+  const from = side === 'ce' ? 'left' : 'right';
+  const held = side === 'ce' ? 'bg-bullish/20' : 'bg-bearish/20';
+  const solid = side === 'ce' ? 'bg-bullish/45' : 'bg-bearish/45';
+  return (
+    <div data-oi-bar={side} className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
+      <div data-oi-held className={`absolute inset-y-0 ${held}`} style={{ [from]: 0, width: w(lo) }} />
+      {hi > lo && (
+        <div
+          data-oi-change={added ? 'added' : 'left'}
+          className={`absolute inset-y-0 ${added ? solid : 'oi-cut opacity-70'}`}
+          style={{ [from]: w(lo), width: w(hi - lo) }}
+        />
+      )}
+      {oi.openOI > 0 && <div className="absolute inset-y-0 w-[2px] bg-foreground/60" style={{ [from]: w(oi.openOI) }} />}
+    </div>
+  );
+}
+
 // Partha 2026-12-10: Bought, Charges and Status columns removed; "Now / Sold" renamed "Price".
 // Bought shows on hover over Price; the charges breakdown on hover over Net.
 const COLS = '2rem 2.25rem 5rem minmax(11rem,1fr) 4.5rem 6rem 6.5rem 6rem 5rem 6.5rem 5.5rem 7rem 5.5rem';
@@ -75,17 +113,36 @@ export function MyOrders() {
   const openLines = useMemo(() => lines.filter((l) => l.status === 'OPEN'), [lines]);
   const avgs = useMemo(() => openAverages(lines), [lines]);
 
-  // ── Live prices for open lines ──
-  const openSig = live ? Array.from(new Set(openLines.map((l) => `${l.exchange}:${l.securityId}`))).sort().join(',') : '';
+  // ── Live feed for today's contracts: price (open lines) + OI (summary bars) ──
+  // 'full' mode carries OI and yesterday's OI (Partha 2026-12-10: OI bar per contract).
+  const feedSig = live ? Array.from(new Set(lines.map((l) => `${l.exchange}:${l.securityId}`))).sort().join(',') : '';
   const contracts = useMemo<SubscribeInstrument[]>(
-    () => (openSig ? openSig.split(',') : []).map((k) => {
+    () => (feedSig ? feedSig.split(',') : []).map((k) => {
       const [exchange, securityId] = k.split(':');
-      return { exchange, securityId, mode: 'ticker' as const };
+      return { exchange, securityId, mode: 'full' as const };
     }),
-    [openSig],
+    [feedSig],
   );
   useFeedSubscriptions(contracts);
-  const tickVersion = useTicksVersion(useMemo(() => (openSig ? openSig.split(',') : []), [openSig]), 250);
+  const tickVersion = useTicksVersion(useMemo(() => (feedSig ? feedSig.split(',') : []), [feedSig]), 250);
+
+  // OI now vs at the open, per contract; bars share one scale = biggest OI on screen.
+  const oiByContract = useMemo(() => {
+    const m = new Map<string, { oi: number; openOI: number }>();
+    if (!live) return m;
+    for (const l of lines) {
+      if (m.has(l.securityId)) continue;
+      const t = getTickFromStore(l.exchange, l.securityId);
+      if (t && t.oi > 0) m.set(l.securityId, { oi: t.oi, openOI: t.prevOI > 0 ? t.prevOI : t.oi });
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, tickVersion, live]);
+  const oiScale = useMemo(() => {
+    let mx = 0;
+    oiByContract.forEach((v) => { mx = Math.max(mx, v.oi, v.openOI); });
+    return mx;
+  }, [oiByContract]);
 
   const money = useMemo(() => {
     const m = new Map<string, LineMoney & { ltp: number | null }>();
@@ -280,11 +337,14 @@ export function MyOrders() {
                 <div
                   data-summary={g.securityId}
                   data-sold={gOpen.length ? undefined : true}
-                  className={`grid items-center h-8 border-b border-border bg-secondary/40 text-[0.75rem] font-semibold ${
-                    gOpen.length ? '' : 'opacity-50 grayscale'
+                  className={`relative isolate grid items-center h-8 border-b border-border bg-secondary/40 text-[0.75rem] font-semibold ${
+                    // fully sold: dim + grey the numbers only — the OI bar keeps its colours (Partha 2026-12-10)
+                    gOpen.length ? '' : '[&>*:not([data-oi-bar])]:opacity-50 [&>*:not([data-oi-bar])]:grayscale'
                   }`}
                   style={{ gridTemplateColumns: COLS }}
+                  title={oiTitle(oiByContract.get(g.securityId))}
                 >
+                  <OiBar side={c.optionType === 'PE' ? 'pe' : 'ce'} oi={oiByContract.get(g.securityId)} scale={oiScale} />
                   <div className="flex justify-center">
                     {live && gOpen.length > 0 && (
                       <input data-testid={`tick-group-${g.securityId}`} type="checkbox" checked={gTicked} onChange={() => toggleGroup(g.lines)} />

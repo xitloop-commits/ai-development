@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * T200 — "My orders" screen behaviours agreed with Partha 2026-12-09.
  */
@@ -15,6 +16,8 @@ const mk = (id: string, sec: string, opt: 'CE' | 'PE', buy: number, extra: any =
 });
 // Live price: CE 25000 = 110, CE 25100 = 90, PE = 100.
 const LTP: Record<string, number> = { 'NSE_FNO:25000': 110, 'NSE_FNO:25100': 90, 'NSE_FNO:24900': 100 };
+// OI now / at the open: CE 25000 added (80k → 100k), PE 24900 left (200k → 150k); 25100 none.
+const OI: Record<string, { oi: number; prevOI: number }> = { '25000': { oi: 100_000, prevOI: 80_000 }, '24900': { oi: 150_000, prevOI: 200_000 } };
 const LINES = [
   mk('L1', '25000', 'CE', 100),                     // +1,300 − 25
   mk('L2', '25000', 'CE', 115),                     // −650 (loss)
@@ -28,6 +31,7 @@ const PAST = [
   mk('P1', '25000', 'CE', 100, { status: 'CLOSED', soldQty: 2 * LOT, sellPrice: 120, closedAt: Date.UTC(2026, 11, 8, 5, 0), sellCharges: 30 }),
   mk('P2', '24900', 'PE', 95),
 ];
+const ORIGINAL = [...LINES];
 const sent: string[][] = [];
 
 vi.mock('@/lib/trpc', () => ({
@@ -54,7 +58,8 @@ vi.mock('@/lib/trpc', () => ({
 vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
 vi.mock('@/hooks/useTickStream', () => ({
   useTicksVersion: () => 0,
-  getTickFromStore: (ex: string, id: string) => (LTP[`${ex}:${id}`] ? { ltp: LTP[`${ex}:${id}`] } : undefined),
+  getTickFromStore: (ex: string, id: string) =>
+    LTP[`${ex}:${id}`] ? { ltp: LTP[`${ex}:${id}`], ...(OI[id] ?? { oi: 0, prevOI: 0 }) } : undefined,
 }));
 vi.mock('sonner', () => ({ toast: { success: () => {}, error: () => {}, message: () => {} } }));
 
@@ -163,7 +168,7 @@ describe('My orders screen', () => {
     fireEvent.click(container.querySelector('[data-day="2026-12-09"]')!);
     // P1's contract is fully sold → starts collapsed (summary row only, dimmed)
     expect(Array.from(container.querySelectorAll('[data-line]')).map((r) => r.getAttribute('data-line'))).toEqual(['P2']);
-    expect(container.querySelector('[data-summary="25000"]')!.className).toContain('grayscale');
+    expect(container.querySelector('[data-summary="25000"]')!.className).toContain(':grayscale'); // numbers greyed, not the OI bar
     fireEvent.click(screen.getByTestId('collapse-25000')); // user opens it
     expect(Array.from(container.querySelectorAll('[data-line]')).map((r) => r.getAttribute('data-line'))).toEqual(['P1', 'P2']);
     const p2 = container.querySelector('[data-line="P2"]')!;
@@ -202,5 +207,42 @@ describe('My orders screen', () => {
     for (const gone of ['Bought', 'Status', 'Now / Sold']) expect(screen.queryByText(gone)).toBeNull();
     // "Charges" survives only as the day total in the top bar, not as a column heading
     expect(screen.getAllByText('Charges')).toHaveLength(1);
+  });
+
+  it('OI bar behind each contract summary: calls from the left, puts from the right, scaled to the biggest OI', () => {
+    const { container } = render(<MyOrders />);
+    const ce = container.querySelector('[data-summary="25000"] [data-oi-bar]') as HTMLElement;
+    const pe = container.querySelector('[data-summary="24900"] [data-oi-bar]') as HTMLElement;
+    expect(ce.getAttribute('data-oi-bar')).toBe('ce');
+    expect(pe.getAttribute('data-oi-bar')).toBe('pe');
+    // scale = 200k (PE opening OI). CE: held 80k = 40%, added 20k = 10% from the left.
+    const ceHeld = ce.querySelector('[data-oi-held]') as HTMLElement;
+    expect(ceHeld.style.left).toBe('0px');
+    expect(ceHeld.style.width).toBe('40%');
+    const ceChg = ce.querySelector('[data-oi-change]') as HTMLElement;
+    expect(ceChg.getAttribute('data-oi-change')).toBe('added');
+    expect(ceChg.style.left).toBe('40%');
+    expect(ceChg.style.width).toBe('10%');
+    // PE: held 150k = 75% from the RIGHT, 50k left today = 25%.
+    const peHeld = pe.querySelector('[data-oi-held]') as HTMLElement;
+    expect(peHeld.style.right).toBe('0px');
+    expect(peHeld.style.width).toBe('75%');
+    expect((pe.querySelector('[data-oi-change]') as HTMLElement).getAttribute('data-oi-change')).toBe('left');
+    // no OI → no bar; hover shows the numbers
+    expect(container.querySelector('[data-summary="25100"] [data-oi-bar]')).toBeNull();
+    expect(container.querySelector('[data-summary="25000"]')!.getAttribute('title')).toBe('OI 1.0 L · +20.0 K today (+25%)');
+  });
+
+  it('OI bar also shows for a fully-sold contract (bar not greyed)', () => {
+    const sold = LINES.map((l) => (l.securityId === '24900' ? { ...l, status: 'CLOSED', soldQty: l.qty, sellPrice: 100, closedAt: Date.UTC(2026, 11, 9, 5) } : l));
+    LINES.splice(0, LINES.length, ...sold);
+    try {
+      const { container } = render(<MyOrders />);
+      const row = container.querySelector('[data-summary="24900"]')!;
+      expect(row.querySelector('[data-oi-bar="pe"]')).not.toBeNull();
+      expect(row.className).not.toMatch(/(^|\s)grayscale/); // only the numbers are greyed
+    } finally {
+      LINES.splice(0, LINES.length, ...ORIGINAL);
+    }
   });
 });
