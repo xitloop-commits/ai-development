@@ -9,8 +9,13 @@ import { orderLedgerService } from "./orderLedgerService";
 import { exitLines } from "../executor/lineExit";
 
 export const myOrdersRouter = router({
-  /** Today's lines on the main account (one per buy order). */
-  ledger: publicProcedure.query(() => orderLedgerService.get()),
+  /** One day's lines on the main account (one per buy order). No day = today (live). */
+  ledger: publicProcedure
+    .input(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional())
+    .query(({ input }) => orderLedgerService.getDay(input?.day)),
+
+  /** Day tabs: today first, then earlier days with saved orders. */
+  days: publicProcedure.query(() => orderLedgerService.days()),
 
   /** Market-sell the whole of each chosen line; same contract = one sell. */
   exitLines: protectedProcedure

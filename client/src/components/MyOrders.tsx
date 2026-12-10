@@ -23,6 +23,29 @@ import { clickSelect, lineMoney, openAverages, winners, type LedgerLine, type Li
 const inr = (n: number, sign = true) =>
   `${sign && n > 0 ? '+' : n < 0 ? '−' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 const px = (n: number | null | undefined) => (n == null || !(n > 0) ? '—' : `₹${n.toFixed(2)}`);
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayLabel = (d: string) => { const [, m, dd] = d.split('-'); return `${dd} ${MON[Number(m) - 1]}`; };
+
+/** Summary row of one contract: totals of its lines (live money). */
+function groupMoney(ls: LedgerLine[], money: Map<string, LineMoney>) {
+  let qty = 0, openQty = 0, invested = 0, profit = 0, charges = 0, buyValue = 0;
+  for (const l of ls) {
+    const m = money.get(l.id)!;
+    qty += l.qty;
+    if (l.status === 'OPEN') openQty += l.qty - l.soldQty;
+    invested += m.invested;
+    profit += m.profit;
+    charges += m.charges;
+    buyValue += l.buyPrice * l.qty;
+  }
+  return {
+    qty, openQty, invested, profit, charges,
+    net: profit - charges,
+    profitPct: invested > 0 ? (profit / invested) * 100 : 0,
+    avgBuy: qty > 0 ? buyValue / qty : 0,
+  };
+}
+
 const pct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
 const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : 'text-muted-foreground');
 const istTime = (ms: number | null) =>
@@ -32,14 +55,23 @@ const COLS = '2rem 2.25rem 5.5rem minmax(12rem,1fr) 4rem 5.5rem 6rem 6.5rem 5.5r
 const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Invested', 'Now / Sold', 'Profit', 'Profit %', 'Charges', 'Net', 'Status', ''];
 
 export function MyOrders() {
-  const ledgerQuery = trpc.myOrders.ledger.useQuery(undefined, { refetchInterval: 1000, refetchOnWindowFocus: false });
+  // ── Day tabs (Partha 2026-12-10): today is live; earlier days are a record ──
+  const daysQuery = trpc.myOrders.days.useQuery(undefined, { refetchInterval: 60_000, refetchOnWindowFocus: false });
+  const days = daysQuery.data ?? [];
+  const today = days[0];
+  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const live = !pickedDay || pickedDay === today;
+  const ledgerQuery = trpc.myOrders.ledger.useQuery(live ? undefined : { day: pickedDay! }, {
+    refetchInterval: live ? 1000 : false,
+    refetchOnWindowFocus: false,
+  });
   const exitMutation = trpc.myOrders.exitLines.useMutation();
   const lines = (ledgerQuery.data?.lines ?? []) as LedgerLine[];
   const openLines = useMemo(() => lines.filter((l) => l.status === 'OPEN'), [lines]);
   const avgs = useMemo(() => openAverages(lines), [lines]);
 
   // ── Live prices for open lines ──
-  const openSig = Array.from(new Set(openLines.map((l) => `${l.exchange}:${l.securityId}`))).sort().join(',');
+  const openSig = live ? Array.from(new Set(openLines.map((l) => `${l.exchange}:${l.securityId}`))).sort().join(',') : '';
   const contracts = useMemo<SubscribeInstrument[]>(
     () => (openSig ? openSig.split(',') : []).map((k) => {
       const [exchange, securityId] = k.split(':');
@@ -53,12 +85,12 @@ export function MyOrders() {
   const money = useMemo(() => {
     const m = new Map<string, LineMoney & { ltp: number | null }>();
     for (const l of lines) {
-      const ltp = l.status === 'OPEN' ? getTickFromStore(l.exchange, l.securityId)?.ltp ?? null : null;
+      const ltp = live && l.status === 'OPEN' ? getTickFromStore(l.exchange, l.securityId)?.ltp ?? null : null;
       m.set(l.id, { ...lineMoney(l, ltp), ltp });
     }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, tickVersion]);
+  }, [lines, tickVersion, live]);
   const netOf = useCallback((l: LedgerLine) => money.get(l.id)?.net ?? 0, [money]);
 
   // ── Selection: hand ticks, hand unticks, optional auto-tick winners ──
@@ -66,12 +98,13 @@ export function MyOrders() {
   const [manualOn, setManualOn] = useState<Set<string>>(new Set());
   const [manualOff, setManualOff] = useState<Set<string>>(new Set());
   const selected = useMemo(() => {
+    if (!live) return [] as string[];
     const openIds = new Set(openLines.map((l) => l.id));
     const s = new Set<string>();
     if (autoTick) for (const id of winners(openLines, netOf)) if (!manualOff.has(id)) s.add(id);
     manualOn.forEach((id) => s.add(id));
     return Array.from(s).filter((id) => openIds.has(id));
-  }, [openLines, autoTick, manualOn, manualOff, netOf]);
+  }, [openLines, autoTick, manualOn, manualOff, netOf, live]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
 
   const toggleLine = (id: string) => {
@@ -131,13 +164,49 @@ export function MyOrders() {
   }, [lines, money]);
   const selNow = selected.reduce((s, id) => s + (money.get(id)?.net ?? 0), 0);
 
+  // ── Groups: one per contract, ordered by its first order (Partha 2026-12-10) ──
+  const groups = useMemo(() => {
+    const by = new Map<string, LedgerLine[]>();
+    for (const l of lines) by.set(l.securityId, [...(by.get(l.securityId) ?? []), l]);
+    return Array.from(by.entries()).map(([securityId, ls]) => ({ securityId, lines: ls }));
+  }, [lines]);
+  const seq = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggleGroup = (ls: LedgerLine[]) => {
+    const open = ls.filter((l) => l.status === 'OPEN').map((l) => l.id);
+    if (!open.length) return;
+    const all = open.every((id) => selectedSet.has(id));
+    setManualOn((p) => { const n = new Set(p); open.forEach((id) => (all ? n.delete(id) : n.add(id))); return n; });
+    setManualOff((p) => { const n = new Set(p); open.forEach((id) => (all ? n.add(id) : n.delete(id))); return n; });
+  };
+
   const err = ledgerQuery.data?.error ?? (ledgerQuery.isError ? 'server not reachable' : null);
 
   return (
     <div data-testid="my-orders" className="h-full w-full flex flex-col overflow-hidden bg-background">
-      {/* Today's totals + controls */}
+      {/* Day tabs */}
+      <div className="flex items-stretch h-8 shrink-0 border-b border-border overflow-x-auto">
+        {days.map((d, i) => {
+          const active = (pickedDay ?? today) === d;
+          return (
+            <button
+              key={d}
+              data-day={d}
+              onClick={() => setPickedDay(i === 0 ? null : d)}
+              className={`px-3 flex items-center gap-1 text-[0.6875rem] tabular-nums border-r border-border whitespace-nowrap ${
+                active ? 'bg-secondary/60 text-foreground font-bold' : 'text-muted-foreground hover:text-foreground hover:bg-secondary/30'
+              }`}
+            >
+              {dayLabel(d)}
+              {i === 0 && <span className="text-[0.5625rem] text-warning-amber uppercase">today</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Day totals + controls */}
       <div className="flex items-center gap-5 shrink-0 border-b border-border bg-secondary/20 px-3 py-2 text-[0.75rem] tabular-nums">
-        <span className="font-bold tracking-wider text-info-cyan uppercase text-[0.625rem]">Today</span>
+        <span className="font-bold tracking-wider text-info-cyan uppercase text-[0.625rem]">{live ? 'Today' : dayLabel(pickedDay!)}</span>
         <span>Open <b>{openLines.length}</b></span>
         <span>Closed <b>{lines.length - openLines.length}</b></span>
         <span>Booked <b className={tone(totals.booked)}>{inr(totals.booked)}</b></span>
@@ -146,6 +215,7 @@ export function MyOrders() {
         <span>Charges <b>{inr(totals.charges, false)}</b></span>
         <span>NET <b className={`text-[0.875rem] ${tone(totals.net)}`}>{inr(totals.net)}</b></span>
         <div className="flex-1" />
+        {live && (<>
         <label className="flex items-center gap-1.5 cursor-pointer select-none text-[0.6875rem]">
           <input data-testid="auto-tick" type="checkbox" checked={autoTick} onChange={(e) => setAutoTick(e.target.checked)} />
           Auto-tick winners
@@ -158,6 +228,7 @@ export function MyOrders() {
         >
           Exit selected ({selected.length}) · <span className="tabular-nums">{inr(selNow)}</span> now
         </button>
+        </>)}
       </div>
       {err && (
         <div className="shrink-0 bg-bearish/15 text-bearish px-3 py-1 text-[0.6875rem]">Can't read today's orders from Dhan: {err}</div>
@@ -174,7 +245,7 @@ export function MyOrders() {
         style={{ gridTemplateColumns: COLS }}
       >
         <div className="flex justify-center">
-          <input data-testid="tick-all" type="checkbox" checked={allTicked} disabled={!openLines.length} onChange={toggleAll} />
+          {live && <input data-testid="tick-all" type="checkbox" checked={allTicked} disabled={!openLines.length} onChange={toggleAll} />}
         </div>
         {HEAD.slice(1).map((h, i) => (
           <div key={i} className={i >= 3 && i <= 11 ? 'text-right pr-3' : 'pl-1'}>{h}</div>
@@ -185,10 +256,53 @@ export function MyOrders() {
       <div data-testid="order-lines" className="flex-1 min-h-0 overflow-y-scroll">
         {lines.length === 0 ? (
           <div className="h-full flex items-center justify-center text-[0.75rem] text-muted-foreground">
-            {ledgerQuery.isLoading ? 'Loading today’s orders…' : 'No option orders today yet.'}
+            {ledgerQuery.isLoading ? 'Loading orders…' : live ? 'No option orders today yet.' : 'No orders saved for this day.'}
           </div>
         ) : (
-          lines.map((l, i) => {
+          groups.map((g) => {
+            const gm = groupMoney(g.lines, money);
+            const lot = g.lines[0].contract.lotSize || 1;
+            const gOpen = g.lines.filter((l) => l.status === 'OPEN');
+            const gTicked = gOpen.length > 0 && gOpen.every((l) => selectedSet.has(l.id));
+            const isCollapsed = collapsed.has(g.securityId);
+            const avg = avgs.get(g.securityId) ?? gm.avgBuy;
+            const n = 'text-right pr-3 tabular-nums whitespace-nowrap';
+            const c = g.lines[0].contract;
+            return (
+              <div key={g.securityId} data-group={g.securityId}>
+                <div
+                  data-summary={g.securityId}
+                  className="grid items-center h-8 border-b border-border bg-secondary/40 text-[0.75rem] font-semibold"
+                  style={{ gridTemplateColumns: COLS }}
+                >
+                  <div className="flex justify-center">
+                    {live && gOpen.length > 0 && (
+                      <input data-testid={`tick-group-${g.securityId}`} type="checkbox" checked={gTicked} onChange={() => toggleGroup(g.lines)} />
+                    )}
+                  </div>
+                  <button
+                    className="pl-1 text-muted-foreground text-left"
+                    title={isCollapsed ? 'Show orders' : 'Hide orders'}
+                    onClick={() => setCollapsed((p) => { const x = new Set(p); x.has(g.securityId) ? x.delete(g.securityId) : x.add(g.securityId); return x; })}
+                  >
+                    {isCollapsed ? '▶' : '▼'}
+                  </button>
+                  <div className="pl-1 text-[0.625rem] text-muted-foreground">{g.lines.length} order{g.lines.length > 1 ? 's' : ''}</div>
+                  <div className={`pl-1 whitespace-nowrap ${c.optionType === 'CE' ? 'text-bullish' : 'text-bearish'}`}>{c.label}</div>
+                  <div className={n}>{gm.qty / lot}{gOpen.length ? <span className="text-[0.625rem] text-info-cyan"> · {gm.openQty / lot} open</span> : null}</div>
+                  <div className={n} />
+                  <div data-group-avg className={`${n} text-warning-amber`}>{px(avg)}</div>
+                  <div data-group-invested className={n}>{inr(gm.invested, false)}</div>
+                  <div className={n} />
+                  <div className={`${n} ${tone(gm.profit)}`}>{inr(gm.profit)}</div>
+                  <div data-group-pct className={`${n} ${tone(gm.profitPct)}`}>{pct(gm.profitPct)}</div>
+                  <div className={`${n} text-muted-foreground`}>{inr(gm.charges, false)}</div>
+                  <div data-group-net className={`${n} font-bold ${tone(gm.net)}`}>{inr(gm.net)}</div>
+                  <div className="pl-1 text-[0.625rem] tracking-wider text-muted-foreground">{gOpen.length ? `${gOpen.length} OPEN` : 'ALL CLOSED'}</div>
+                  <div />
+                </div>
+                {!isCollapsed && g.lines.map((l) => {
+            const i = (seq.get(l.id) ?? 1) - 1;
             const m = money.get(l.id)!;
             const open = l.status === 'OPEN';
             const lot = l.contract.lotSize || 1;
@@ -203,14 +317,14 @@ export function MyOrders() {
                 data-line={l.id}
                 data-status={l.status}
                 data-ticked={ticked || undefined}
-                onClick={() => open && toggleLine(l.id)}
+                onClick={() => open && live && toggleLine(l.id)}
                 className={`grid items-center h-8 border-b border-border/40 text-[0.75rem] ${
-                  open ? 'cursor-pointer hover:bg-secondary/30' : 'opacity-45'
+                  open ? (live ? 'cursor-pointer hover:bg-secondary/30' : '') : 'opacity-45'
                 } ${ticked ? 'bg-info-cyan/[0.08]' : ''}`}
                 style={{ gridTemplateColumns: COLS }}
               >
                 <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
-                  {open && <input type="checkbox" checked={ticked} onChange={() => toggleLine(l.id)} />}
+                  {open && live && <input type="checkbox" checked={ticked} onChange={() => toggleLine(l.id)} />}
                 </div>
                 <div className="pl-1 text-muted-foreground tabular-nums">{i + 1}</div>
                 <div className="pl-1 tabular-nums text-muted-foreground">{istTime(l.buyTime)}</div>
@@ -229,10 +343,12 @@ export function MyOrders() {
                 <div className={`${n} text-muted-foreground`} title={tip}>{inr(m.charges, false)}</div>
                 <div className={`${n} font-bold ${tone(m.net)}`}>{inr(m.net)}</div>
                 <div className="pl-1 text-[0.625rem] font-bold tracking-wider whitespace-nowrap">
-                  {open ? <span className="text-info-cyan">OPEN</span> : <span>CLOSED {istTime(l.closedAt).slice(0, 5)}</span>}
+                  {open
+                    ? <span className="text-info-cyan">{live ? 'OPEN' : 'STILL OPEN'}</span>
+                    : <span>CLOSED {istTime(l.closedAt).slice(0, 5)}</span>}
                 </div>
                 <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
-                  {open && (
+                  {open && live && (
                     <button
                       data-testid={`exit-${l.id}`}
                       disabled={busy.has(l.id)}
@@ -243,6 +359,9 @@ export function MyOrders() {
                     </button>
                   )}
                 </div>
+              </div>
+            );
+          })}
               </div>
             );
           })

@@ -52,6 +52,7 @@ vi.mock('@/lib/trpc', () => ({
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
     },
     myOrders: {
+      days: { useQuery: () => ({ data: [] }) },
       ledger: { useQuery: () => ({ data: { lines: [], unmatchedSellQty: 0 }, isLoading: false, isError: false, refetch: () => {} }) },
       exitLines: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
     },

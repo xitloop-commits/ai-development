@@ -23,12 +23,23 @@ const LINES = [
   mk('L5', '25100', 'CE', 95),                      // loss
   mk('L6', '25000', 'CE', 90, { status: 'CLOSED', soldQty: 2 * LOT, sellPrice: 100, closedAt: Date.UTC(2026, 11, 9, 4, 30), sellCharges: 30 }),
 ];
+// A past day: one line sold that day, one still open (carried over).
+const PAST = [
+  mk('P1', '25000', 'CE', 100, { status: 'CLOSED', soldQty: 2 * LOT, sellPrice: 120, closedAt: Date.UTC(2026, 11, 8, 5, 0), sellCharges: 30 }),
+  mk('P2', '24900', 'PE', 95),
+];
 const sent: string[][] = [];
 
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     myOrders: {
-      ledger: { useQuery: () => ({ data: { lines: LINES, unmatchedSellQty: 0 }, isLoading: false, isError: false, refetch: () => {} }) },
+      days: { useQuery: () => ({ data: ['2026-12-10', '2026-12-09'] }) },
+      ledger: {
+        useQuery: (input?: { day?: string }) => ({
+          data: { lines: input?.day ? PAST : LINES, unmatchedSellQty: 0 },
+          isLoading: false, isError: false, refetch: () => {},
+        }),
+      },
       exitLines: {
         useMutation: () => ({
           mutateAsync: async ({ lineIds }: { lineIds: string[] }) => {
@@ -52,17 +63,19 @@ const ticked = (c: HTMLElement) => Array.from(c.querySelectorAll('[data-ticked]'
 beforeEach(() => { sent.length = 0; });
 
 describe('My orders screen', () => {
-  it('shows every order on its own line, in order, with its own numbers; closed lines stay', () => {
+  it('shows every order on its own line, grouped by contract (groups in first-order order), lines in the order placed; closed lines stay', () => {
     const { container } = render(<MyOrders />);
     const rows = Array.from(container.querySelectorAll('[data-line]'));
-    expect(rows.map((r) => r.getAttribute('data-line'))).toEqual(['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
+    expect(Array.from(container.querySelectorAll('[data-summary]')).map((r) => r.getAttribute('data-summary'))).toEqual(['25000', '24900', '25100']);
+    expect(rows.map((r) => r.getAttribute('data-line'))).toEqual(['L1', 'L2', 'L4', 'L6', 'L3', 'L5']);
     expect(rows[0].textContent).toContain('₹100.00'); // bought
     expect(rows[0].textContent).toContain('₹110.00'); // now
     expect(rows[0].textContent).toContain('+₹1,300'); // profit
     expect(rows[0].textContent).toContain('+₹1,275'); // net after ₹25 charges
-    expect(rows[5].getAttribute('data-status')).toBe('CLOSED');
-    expect(rows[5].textContent).toContain('CLOSED');
-    expect(rows[5].querySelector('button')).toBeNull(); // no Exit on a closed line
+    const l6 = container.querySelector('[data-line="L6"]')!;
+    expect(l6.getAttribute('data-status')).toBe('CLOSED');
+    expect(l6.textContent).toContain('CLOSED');
+    expect(l6.querySelector('button')).toBeNull(); // no Exit on a closed line
   });
 
   it('Invested = buy price × quantity; Profit % = profit ÷ invested, before charges', () => {
@@ -70,7 +83,7 @@ describe('My orders screen', () => {
     const row = container.querySelector('[data-line="L1"]')!;
     expect(row.querySelector('[data-invested]')!.textContent).toBe('₹13,000'); // 100 × 130
     expect(row.querySelector('[data-pct]')!.textContent).toBe('+10.00%');     // 1,300 ÷ 13,000
-    const bar = screen.getByTestId('my-orders').firstElementChild!.textContent!;
+    const bar = screen.getByTestId('my-orders').children[1].textContent!;
     // Open: L1 13,000 + L2 14,950 + L3 12,350 + L4 13,650 + L5 12,350 = 66,300
     expect(bar).toContain('Invested (open) ₹66,300');
   });
@@ -97,7 +110,7 @@ describe('My orders screen', () => {
     const { container } = render(<MyOrders />);
     expect(ticked(container)).toEqual([]);
     fireEvent.click(screen.getByTestId('auto-tick'));
-    expect(ticked(container)).toEqual(['L1', 'L3', 'L4']);
+    expect(ticked(container)).toEqual(['L1', 'L4', 'L3']); // screen order: CE 25000 group, then PE
     fireEvent.click(container.querySelector('[data-line="L3"]')!);
     expect(ticked(container)).toEqual(['L1', 'L4']);
   });
@@ -118,9 +131,44 @@ describe('My orders screen', () => {
 
   it("top line shows today's totals", () => {
     render(<MyOrders />);
-    const bar = screen.getByTestId('my-orders').firstElementChild!.textContent!;
+    const bar = screen.getByTestId('my-orders').children[1].textContent!;
     expect(bar).toContain('Open 5');
     expect(bar).toContain('Closed 1');
     expect(bar).toContain('Booked +₹1,300'); // L6: (100 − 90) × 130
+  });
+
+  it('group summary row: invested, profit % (before charges) and net across all lines of the contract', () => {
+    const { container } = render(<MyOrders />);
+    const sum = container.querySelector('[data-summary="25000"]')!;
+    // L1 13,000 + L2 14,950 + L4 13,650 + L6 11,700 = 53,300
+    expect(sum.querySelector('[data-group-invested]')!.textContent).toBe('₹53,300');
+    // profit 1,300 − 650 + 650 + 1,300 = 2,600 → 4.88%; charges 25×3 + 55 = 130 → net 2,470
+    expect(sum.querySelector('[data-group-pct]')!.textContent).toBe('+4.88%');
+    expect(sum.querySelector('[data-group-net]')!.textContent).toBe('+₹2,470');
+  });
+
+  it('group tick box ticks / unticks every OPEN line of that contract', () => {
+    const { container } = render(<MyOrders />);
+    fireEvent.click(screen.getByTestId('tick-group-25000'));
+    expect(ticked(container)).toEqual(['L1', 'L2', 'L4']); // not L6 (closed)
+    fireEvent.click(screen.getByTestId('tick-group-25000'));
+    expect(ticked(container)).toEqual([]);
+  });
+
+  it('day tabs: today first and live; a past day is read-only and shows STILL OPEN', () => {
+    const { container } = render(<MyOrders />);
+    const tabs = Array.from(container.querySelectorAll('[data-day]')).map((t) => t.getAttribute('data-day'));
+    expect(tabs).toEqual(['2026-12-10', '2026-12-09']);
+    expect(screen.getByTestId('auto-tick')).toBeTruthy();
+    fireEvent.click(container.querySelector('[data-day="2026-12-09"]')!);
+    expect(Array.from(container.querySelectorAll('[data-line]')).map((r) => r.getAttribute('data-line'))).toEqual(['P1', 'P2']);
+    const p2 = container.querySelector('[data-line="P2"]')!;
+    expect(p2.textContent).toContain('STILL OPEN');
+    expect(p2.querySelector('button')).toBeNull();          // no Exit on a past day
+    expect(container.querySelector('input[type="checkbox"]')).toBeNull(); // no ticks
+    expect(screen.queryByTestId('exit-selected')).toBeNull();
+    expect(screen.queryByTestId('auto-tick')).toBeNull();
+    fireEvent.click(container.querySelector('[data-day="2026-12-10"]')!); // back to today = live again
+    expect(screen.getByTestId('exit-L4')).toBeTruthy();
   });
 });

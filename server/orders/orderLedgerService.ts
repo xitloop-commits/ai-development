@@ -30,6 +30,7 @@ import {
   type SellLink,
 } from "../../shared/orderLedger";
 import { sellLinksForDay } from "./sellLinkModel";
+import { daysWithFills, fillsForDay, saveOrderFill } from "./orderFillModel";
 
 const log = createLogger("BSA", "OrderLedger");
 const PRIMARY = "dhan-primary-ac";
@@ -130,6 +131,8 @@ class OrderLedgerService {
   private links: SellLink[] = [];
   private rates: ChargeRate[] = DEFAULT_CHARGES;
   private wired = false;
+  /** Today's saved orders read back from the database (once per day). */
+  private restored = false;
 
   private rollDay(): void {
     const d = istToday();
@@ -138,6 +141,31 @@ class OrderLedgerService {
     this.orders.clear();
     this.bookLoaded = false;
     this.bookAt = 0;
+    this.restored = false;
+  }
+
+  /** Keep the order under its day (day tabs). Options only; never blocks the screen. */
+  private persist(o: LedgerFill): void {
+    const contract = contractFromScrip(o.securityId);
+    if (!contract) return;
+    saveOrderFill({ ...o, day: this.day, contract }).catch((e) =>
+      log.warn(`save order ${o.orderId} failed: ${e?.message ?? e}`),
+    );
+  }
+
+  /** After a restart: today's orders already saved, so the screen has them even if Dhan is slow. */
+  private async restore(): Promise<void> {
+    if (this.restored) return;
+    this.restored = true;
+    try {
+      for (const d of await fillsForDay(this.day)) {
+        const { day: _day, contract: _c, ...o } = d;
+        const had = this.orders.get(o.orderId);
+        if (!had || o.qty > had.qty) this.orders.set(o.orderId, o);
+      }
+    } catch (e: any) {
+      log.warn(`restore today's orders failed: ${e?.message ?? e}`);
+    }
   }
 
   private wire(): void {
@@ -146,7 +174,7 @@ class OrderLedgerService {
     tickBus.on("orderUpdate", (u: any) => {
       if (u?.brokerId !== PRIMARY) return;
       this.rollDay();
-      applyOrderUpdate(this.orders, u);
+      if (applyOrderUpdate(this.orders, u)) this.persist(this.orders.get(String(u.orderId))!);
     });
   }
 
@@ -184,6 +212,7 @@ class OrderLedgerService {
           // book's time is the real exchange time.
           if (!had || o.qty >= had.qty) this.orders.set(o.orderId, { ...o, exchange: o.exchange ?? had?.exchange });
           else had.time = Math.min(had.time, o.time);
+          this.persist(this.orders.get(o.orderId)!);
         }
         this.bookLoaded = true;
         this.bookAt = Date.now();
@@ -213,6 +242,7 @@ class OrderLedgerService {
   async get(opts: { force?: boolean } = {}): Promise<LedgerSnapshot> {
     this.wire();
     this.rollDay();
+    await this.restore();
     const now = Date.now();
     // Long back-off only when Dhan pushed back (429 / short read); anything else
     // (e.g. adapter not connected yet at startup) retries quickly.
@@ -233,6 +263,31 @@ class OrderLedgerService {
       // Only an error when we have nothing to show; otherwise the live messages carry on.
       error: !this.bookLoaded && this.orders.size === 0 && this.lastBookError ? this.lastBookError : undefined,
     };
+  }
+
+  /** Any day: today = live ledger; an earlier day = rebuilt from saved orders. */
+  async getDay(day?: string): Promise<LedgerSnapshot> {
+    const today = istToday();
+    if (!day || day === today) return this.get();
+    const [docs, saved, engine, rates] = await Promise.all([
+      fillsForDay(day),
+      sellLinksForDay(day).catch(() => [] as SellLink[]),
+      engineLinks(day),
+      chargeRates(),
+    ]);
+    const contracts = new Map(docs.map((d) => [d.securityId, d.contract]));
+    const seen = new Set(saved.map((l) => l.sellOrderId));
+    const links = [...saved, ...engine.filter((l) => !seen.has(l.sellOrderId))];
+    const fills = docs.map(({ day: _d, contract: _c, ...o }) => o);
+    const ledger = buildLedger(fills, links, (id) => contracts.get(id) ?? contractFromScrip(id), rates);
+    return { ...ledger, day, updatedAt: Date.now() };
+  }
+
+  /** Tabs: today first, then earlier days that have saved orders. */
+  async days(): Promise<string[]> {
+    const today = istToday();
+    const saved = await daysWithFills().catch(() => [] as string[]);
+    return [today, ...saved.filter((d) => d !== today)];
   }
 }
 

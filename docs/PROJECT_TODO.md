@@ -8,7 +8,8 @@ Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre
 1. One line per BUY order (an order filled in several pieces = one line at its average fill). Never
    averaged with other orders of the same strike. Lines in the order placed; closed lines stay in place, greyed.
 2. Scope: main Dhan account (`dhan-primary-ac`) only, **today only** — orders from this screen AND from
-   the Dhan app / web. Spouse account (TFA) never touched.
+   the Dhan app / web. Spouse account (TFA) never touched. *(Changed 2026-12-10: a tab per trading day —
+   see 8.)*
 3. Each line: time, contract, lots, bought at, now / sold at, profit, charges, net (profit − charges), status.
    Open line charges = its buy charges; closed = buy + its share of the sell. Hover = breakdown.
    Top line: open / closed counts, booked, running, charges, NET for the day.
@@ -22,6 +23,14 @@ Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre
    a hand-unticked line stays unticked).
 7. Ticked lines of the **same contract go to Dhan as ONE sell**; each line gets its share of price + the one
    brokerage. Different contracts = separate sells sent together.
+8. *(2026-12-10)* Extra columns: **Avg (strike)** = average buy of the OPEN lines of that contract;
+   **Invested** = buy price × qty; **Profit %** = profit ÷ invested, **before** charges.
+9. *(2026-12-10)* **A tab per trading day.** Today is live; earlier tabs are a read-only record (no Exit,
+   no ticks; a line still open from that day shows "STILL OPEN"). Every fill is saved (Mongo `order_fills`)
+   **from 2026-12-10 onward** — earlier days are not back-filled (follow-up below).
+10. *(2026-12-10)* Lines **grouped by contract**, a summary row on top of each group: lots (open lots), avg,
+   invested, profit, %, charges, net + a group tick box (ticks all its open lines). Groups ordered by their
+   first order; inside, lines in the order placed; # stays the global order number.
 **Build notes:** sells must go through the trade engine (TEA invariant — no direct broker.placeOrder).
 Today the app adopts only *stock* fills placed outside it; option fills from the Dhan app are not tracked,
 so this screen keeps its own ledger built from Dhan's trade book + order stream, plus a saved
@@ -35,6 +44,10 @@ exits via `exitTrade`), `myOrders` tRPC router, `client/src/components/MyOrders.
   the same budget real sells use). Now driven by the order WebSocket; trade book only at start / safety.
 - Verified live: orders placed in the Dhan app appear within a second; sells close lines; prices tick.
 - **Not yet tested live: Exit / Exit selected** (no sell sent from the screen yet) → first test = 1 lot.
+- **Built 2026-12-10:** day tabs + contract groups — `server/orders/orderFillModel.ts`, `getDay`/`days` in the
+  ledger service, `myOrders.days` route; tests in `MyOrders.test.tsx` (tabs, summary maths, group tick, past day).
+- 📋 **Follow-up: back-fill past days** from Dhan's trade history API (so tabs exist before 2026-12-10).
+- Open idea (not decided): "Prices ● live / Orders ● live" connection lights on the top bar.
 
 ### T199 [UI] — No-AI redesign: new main screen — FRAME BUILT 2026-12-05, centre screen in brainstorm 🚧
 Brainstorm with Partha, 2026-12-05. **Decisions:**
