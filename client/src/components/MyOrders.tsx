@@ -42,17 +42,20 @@ function groupMoney(ls: LedgerLine[], money: Map<string, LineMoney>) {
     qty, openQty, invested, profit, charges,
     net: profit - charges,
     profitPct: invested > 0 ? (profit / invested) * 100 : 0,
+    // Points per unit across the group = profit ÷ qty (bigger lines weigh more).
+    points: qty > 0 ? profit / qty : 0,
     avgBuy: qty > 0 ? buyValue / qty : 0,
   };
 }
 
+const pts = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}`;
 const pct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`;
 const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : 'text-muted-foreground');
 const istTime = (ms: number | null) =>
   ms == null ? '' : new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
 
-const COLS = '2rem 2.25rem 5.5rem minmax(12rem,1fr) 4rem 5.5rem 6rem 6.5rem 5.5rem 6rem 5rem 5rem 6rem 7rem 4.5rem';
-const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Invested', 'Now / Sold', 'Profit', 'Profit %', 'Charges', 'Net', 'Status', ''];
+const COLS = '2rem 2.25rem 5rem minmax(11rem,1fr) 4rem 5.5rem 5.5rem 6.5rem 5.5rem 4.5rem 6rem 5rem 5rem 6rem 6.5rem 4.5rem';
+const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Invested', 'Now / Sold', 'Points', 'Profit', 'Profit %', 'Charges', 'Net', 'Status', ''];
 
 export function MyOrders() {
   // ── Day tabs (Partha 2026-12-10): today is live; earlier days are a record ──
@@ -294,6 +297,7 @@ export function MyOrders() {
                   <div data-group-avg className={`${n} text-warning-amber`}>{px(avg)}</div>
                   <div data-group-invested className={n}>{inr(gm.invested, false)}</div>
                   <div className={n} />
+                  <div data-group-points className={`${n} ${tone(gm.points)}`} title="Average points per unit across this contract">{pts(gm.points)}</div>
                   <div className={`${n} ${tone(gm.profit)}`}>{inr(gm.profit)}</div>
                   <div data-group-pct className={`${n} ${tone(gm.profitPct)}`}>{pct(gm.profitPct)}</div>
                   <div className={`${n} text-muted-foreground`}>{inr(gm.charges, false)}</div>
@@ -338,6 +342,7 @@ export function MyOrders() {
                 </div>
                 <div data-invested className={n}>{inr(m.invested, false)}</div>
                 <div className={n}>{open ? px(m.ltp) : px(l.sellPrice)}</div>
+                <div data-points className={`${n} ${tone(m.points)}`} title="Points gained / lost per unit (before charges)">{pts(m.points)}</div>
                 <div className={`${n} ${tone(m.profit)}`}>{inr(m.profit)}</div>
                 <div data-pct className={`${n} ${tone(m.profitPct)}`}>{pct(m.profitPct)}</div>
                 <div className={`${n} text-muted-foreground`} title={tip}>{inr(m.charges, false)}</div>

@@ -171,4 +171,14 @@ describe('My orders screen', () => {
     fireEvent.click(container.querySelector('[data-day="2026-12-10"]')!); // back to today = live again
     expect(screen.getByTestId('exit-L4')).toBeTruthy();
   });
+
+  it('Points = price move per unit (now or sold − bought); group shows average points weighted by qty', () => {
+    const { container } = render(<MyOrders />);
+    const p = (id: string) => container.querySelector(`[data-line="${id}"] [data-points]`)!.textContent;
+    expect(p('L1')).toBe('+10.00');  // 110 − 100
+    expect(p('L2')).toBe('−5.00');   // 110 − 115
+    expect(p('L6')).toBe('+10.00');  // sold 100 − 90
+    // CE 25000: profit 2,600 ÷ 520 units = +5.00
+    expect(container.querySelector('[data-summary="25000"] [data-group-points]')!.textContent).toBe('+5.00');
+  });
 });

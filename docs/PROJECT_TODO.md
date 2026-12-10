@@ -31,6 +31,8 @@ Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre
 10. *(2026-12-10)* Lines **grouped by contract**, a summary row on top of each group: lots (open lots), avg,
    invested, profit, %, charges, net + a group tick box (ticks all its open lines). Groups ordered by their
    first order; inside, lines in the order placed; # stays the global order number.
+11. *(2026-12-10)* **Points** column: price move per unit = (now or sold − bought), before charges, green/red.
+   Summary row = average points of the group, weighted by qty (group profit ÷ group qty).
 **Build notes:** sells must go through the trade engine (TEA invariant — no direct broker.placeOrder).
 Today the app adopts only *stock* fills placed outside it; option fills from the Dhan app are not tracked,
 so this screen keeps its own ledger built from Dhan's trade book + order stream, plus a saved
