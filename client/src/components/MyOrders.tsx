@@ -174,7 +174,9 @@ export function MyOrders() {
     return Array.from(by.entries()).map(([securityId, ls]) => ({ securityId, lines: ls }));
   }, [lines]);
   const seq = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Collapse per contract: a fully-sold contract starts collapsed (Partha 2026-12-10);
+  // once the user clicks ▼/▶ their choice sticks for that contract.
+  const [collapsed, setCollapsed] = useState<Map<string, boolean>>(new Map());
   const toggleGroup = (ls: LedgerLine[]) => {
     const open = ls.filter((l) => l.status === 'OPEN').map((l) => l.id);
     if (!open.length) return;
@@ -267,7 +269,7 @@ export function MyOrders() {
             const lot = g.lines[0].contract.lotSize || 1;
             const gOpen = g.lines.filter((l) => l.status === 'OPEN');
             const gTicked = gOpen.length > 0 && gOpen.every((l) => selectedSet.has(l.id));
-            const isCollapsed = collapsed.has(g.securityId);
+            const isCollapsed = collapsed.get(g.securityId) ?? gOpen.length === 0;
             const avg = avgs.get(g.securityId) ?? gm.avgBuy;
             const n = 'text-right pr-3 tabular-nums whitespace-nowrap';
             const c = g.lines[0].contract;
@@ -275,7 +277,10 @@ export function MyOrders() {
               <div key={g.securityId} data-group={g.securityId}>
                 <div
                   data-summary={g.securityId}
-                  className="grid items-center h-8 border-b border-border bg-secondary/40 text-[0.75rem] font-semibold"
+                  data-sold={gOpen.length ? undefined : true}
+                  className={`grid items-center h-8 border-b border-border bg-secondary/40 text-[0.75rem] font-semibold ${
+                    gOpen.length ? '' : 'opacity-50 grayscale'
+                  }`}
                   style={{ gridTemplateColumns: COLS }}
                 >
                   <div className="flex justify-center">
@@ -285,8 +290,9 @@ export function MyOrders() {
                   </div>
                   <button
                     className="pl-1 text-muted-foreground text-left"
+                    data-testid={`collapse-${g.securityId}`}
                     title={isCollapsed ? 'Show orders' : 'Hide orders'}
-                    onClick={() => setCollapsed((p) => { const x = new Set(p); x.has(g.securityId) ? x.delete(g.securityId) : x.add(g.securityId); return x; })}
+                    onClick={() => setCollapsed((p) => new Map(p).set(g.securityId, !isCollapsed))}
                   >
                     {isCollapsed ? '▶' : '▼'}
                   </button>
@@ -321,9 +327,10 @@ export function MyOrders() {
                 data-line={l.id}
                 data-status={l.status}
                 data-ticked={ticked || undefined}
+                data-sold={open ? undefined : true}
                 onClick={() => open && live && toggleLine(l.id)}
                 className={`grid items-center h-8 border-b border-border/40 text-[0.75rem] ${
-                  open ? (live ? 'cursor-pointer hover:bg-secondary/30' : '') : 'opacity-45'
+                  open ? (live ? 'cursor-pointer hover:bg-secondary/30' : '') : 'opacity-35 grayscale' /* sold: dimmed + colours greyed (Partha 2026-12-10) */
                 } ${ticked ? 'bg-info-cyan/[0.08]' : ''}`}
                 style={{ gridTemplateColumns: COLS }}
               >

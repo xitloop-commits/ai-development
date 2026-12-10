@@ -161,6 +161,10 @@ describe('My orders screen', () => {
     expect(tabs).toEqual(['2026-12-10', '2026-12-09']);
     expect(screen.getByTestId('auto-tick')).toBeTruthy();
     fireEvent.click(container.querySelector('[data-day="2026-12-09"]')!);
+    // P1's contract is fully sold → starts collapsed (summary row only, dimmed)
+    expect(Array.from(container.querySelectorAll('[data-line]')).map((r) => r.getAttribute('data-line'))).toEqual(['P2']);
+    expect(container.querySelector('[data-summary="25000"]')!.className).toContain('grayscale');
+    fireEvent.click(screen.getByTestId('collapse-25000')); // user opens it
     expect(Array.from(container.querySelectorAll('[data-line]')).map((r) => r.getAttribute('data-line'))).toEqual(['P1', 'P2']);
     const p2 = container.querySelector('[data-line="P2"]')!;
     expect(p2.textContent).toContain('STILL OPEN');
@@ -180,5 +184,15 @@ describe('My orders screen', () => {
     expect(p('L6')).toBe('+10.00');  // sold 100 − 90
     // CE 25000: profit 2,600 ÷ 520 units = +5.00
     expect(container.querySelector('[data-summary="25000"] [data-group-points]')!.textContent).toBe('+5.00');
+  });
+
+  it('sold lines are dimmed and greyed; open lines are not', () => {
+    const { container } = render(<MyOrders />);
+    const cls = (id: string) => container.querySelector(`[data-line="${id}"]`)!.className;
+    expect(cls('L6')).toContain('opacity-35');
+    expect(cls('L6')).toContain('grayscale');
+    expect(cls('L1')).not.toContain('opacity-35');
+    // CE 25000 still has open lines → its summary row is not dimmed
+    expect(container.querySelector('[data-summary="25000"]')!.className).not.toContain('grayscale');
   });
 });
