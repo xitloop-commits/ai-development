@@ -68,13 +68,13 @@ describe('My orders screen', () => {
     const rows = Array.from(container.querySelectorAll('[data-line]'));
     expect(Array.from(container.querySelectorAll('[data-summary]')).map((r) => r.getAttribute('data-summary'))).toEqual(['25000', '24900', '25100']);
     expect(rows.map((r) => r.getAttribute('data-line'))).toEqual(['L1', 'L2', 'L4', 'L6', 'L3', 'L5']);
-    expect(rows[0].textContent).toContain('₹100.00'); // bought
-    expect(rows[0].textContent).toContain('₹110.00'); // now
+    expect(rows[0].querySelector('[data-price]')!.textContent).toBe('₹110.00'); // live price
+    expect(rows[0].querySelector('[data-price]')!.getAttribute('title')).toContain('Bought ₹100.00'); // bought on hover
     expect(rows[0].textContent).toContain('+₹1,300'); // profit
     expect(rows[0].textContent).toContain('+₹1,275'); // net after ₹25 charges
     const l6 = container.querySelector('[data-line="L6"]')!;
     expect(l6.getAttribute('data-status')).toBe('CLOSED');
-    expect(l6.textContent).toContain('CLOSED');
+    expect(l6.querySelector('[data-price]')!.textContent).toBe('₹100.00'); // sold price
     expect(l6.querySelector('button')).toBeNull(); // no Exit on a closed line
   });
 
@@ -194,5 +194,13 @@ describe('My orders screen', () => {
     expect(cls('L1')).not.toContain('opacity-35');
     // CE 25000 still has open lines → its summary row is not dimmed
     expect(container.querySelector('[data-summary="25000"]')!.className).not.toContain('grayscale');
+  });
+
+  it('columns: no Bought / Charges / Status; "Now / Sold" is called Price', () => {
+    render(<MyOrders />);
+    expect(screen.getByText('Price')).toBeTruthy();
+    for (const gone of ['Bought', 'Status', 'Now / Sold']) expect(screen.queryByText(gone)).toBeNull();
+    // "Charges" survives only as the day total in the top bar, not as a column heading
+    expect(screen.getAllByText('Charges')).toHaveLength(1);
   });
 });

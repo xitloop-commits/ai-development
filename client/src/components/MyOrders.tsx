@@ -54,8 +54,10 @@ const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : '
 const istTime = (ms: number | null) =>
   ms == null ? '' : new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
 
-const COLS = '2rem 2.25rem 5rem minmax(11rem,1fr) 4rem 5.5rem 5.5rem 6.5rem 5.5rem 4.5rem 6rem 5rem 5rem 6rem 6.5rem 4.5rem';
-const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Bought', 'Avg (strike)', 'Invested', 'Now / Sold', 'Points', 'Profit', 'Profit %', 'Charges', 'Net', 'Status', ''];
+// Partha 2026-12-10: Bought, Charges and Status columns removed; "Now / Sold" renamed "Price".
+// Bought shows on hover over Price; the charges breakdown on hover over Net.
+const COLS = '2rem 2.25rem 5rem minmax(11rem,1fr) 4.5rem 6rem 6.5rem 6rem 5rem 6.5rem 5.5rem 7rem 5.5rem';
+const HEAD = ['', '#', 'Time', 'Contract', 'Lots', 'Avg (strike)', 'Invested', 'Price', 'Points', 'Profit', 'Profit %', 'Net', ''];
 
 export function MyOrders() {
   // ── Day tabs (Partha 2026-12-10): today is live; earlier days are a record ──
@@ -299,16 +301,13 @@ export function MyOrders() {
                   <div className="pl-1 text-[0.625rem] text-muted-foreground">{g.lines.length} order{g.lines.length > 1 ? 's' : ''}</div>
                   <div className={`pl-1 whitespace-nowrap ${c.optionType === 'CE' ? 'text-bullish' : 'text-bearish'}`}>{c.label}</div>
                   <div className={n}>{gm.qty / lot}{gOpen.length ? <span className="text-[0.625rem] text-info-cyan"> · {gm.openQty / lot} open</span> : null}</div>
-                  <div className={n} />
                   <div data-group-avg className={`${n} text-warning-amber`}>{px(avg)}</div>
                   <div data-group-invested className={n}>{inr(gm.invested, false)}</div>
                   <div className={n} />
                   <div data-group-points className={`${n} ${tone(gm.points)}`} title="Average points per unit across this contract">{pts(gm.points)}</div>
                   <div className={`${n} ${tone(gm.profit)}`}>{inr(gm.profit)}</div>
                   <div data-group-pct className={`${n} ${tone(gm.profitPct)}`}>{pct(gm.profitPct)}</div>
-                  <div className={`${n} text-muted-foreground`}>{inr(gm.charges, false)}</div>
-                  <div data-group-net className={`${n} font-bold ${tone(gm.net)}`}>{inr(gm.net)}</div>
-                  <div className="pl-1 text-[0.625rem] tracking-wider text-muted-foreground">{gOpen.length ? `${gOpen.length} OPEN` : 'ALL CLOSED'}</div>
+                  <div data-group-net className={`${n} font-bold ${tone(gm.net)}`} title={`Charges ${inr(gm.charges, false)}`}>{inr(gm.net)}</div>
                   <div />
                 </div>
                 {!isCollapsed && g.lines.map((l) => {
@@ -343,23 +342,23 @@ export function MyOrders() {
                   {l.contract.label}
                 </div>
                 <div className={n}>{open && left !== lots ? `${left} of ${lots}` : lots}</div>
-                <div className={n}>{px(l.buyPrice)}</div>
                 <div data-avg className={`${n} text-warning-amber`} title="Average buy price of the open lines of this strike">
                   {open ? px(avgs.get(l.securityId)) : '—'}
                 </div>
                 <div data-invested className={n}>{inr(m.invested, false)}</div>
-                <div className={n}>{open ? px(m.ltp) : px(l.sellPrice)}</div>
+                <div
+                  data-price
+                  className={n}
+                  title={`Bought ${px(l.buyPrice)}${open ? '' : ` · sold ${istTime(l.closedAt).slice(0, 5)}`}`}
+                >
+                  {open ? px(m.ltp) : px(l.sellPrice)}
+                </div>
                 <div data-points className={`${n} ${tone(m.points)}`} title="Points gained / lost per unit (before charges)">{pts(m.points)}</div>
                 <div className={`${n} ${tone(m.profit)}`}>{inr(m.profit)}</div>
                 <div data-pct className={`${n} ${tone(m.profitPct)}`}>{pct(m.profitPct)}</div>
-                <div className={`${n} text-muted-foreground`} title={tip}>{inr(m.charges, false)}</div>
-                <div className={`${n} font-bold ${tone(m.net)}`}>{inr(m.net)}</div>
-                <div className="pl-1 text-[0.625rem] font-bold tracking-wider whitespace-nowrap">
-                  {open
-                    ? <span className="text-info-cyan">{live ? 'OPEN' : 'STILL OPEN'}</span>
-                    : <span>CLOSED {istTime(l.closedAt).slice(0, 5)}</span>}
-                </div>
+                <div data-net className={`${n} font-bold ${tone(m.net)}`} title={tip}>{inr(m.net)}</div>
                 <div className="flex justify-center" onClick={(e) => e.stopPropagation()}>
+                  {open && !live && <span className="text-[0.5625rem] font-bold tracking-wider text-info-cyan whitespace-nowrap">STILL OPEN</span>}
                   {open && live && (
                     <button
                       data-testid={`exit-${l.id}`}
