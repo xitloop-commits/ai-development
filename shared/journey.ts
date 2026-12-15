@@ -16,8 +16,9 @@
  *     earlier days, newest first. A fully eaten day is undone (the journey
  *     rewinds to it); a part-eaten day reopens with what is left as its profit.
  *     Loss beyond everything banked stays as the current day's (negative) profit.
- *   - Target % / reserve % changes apply from the date they were made on (the
- *     current day picks them up; completed days keep theirs).
+ *   - Target % / reserve % changes apply from the cycle DAY they were made on
+ *     (`fromDay`) — the current day picks them up; every completed day keeps its
+ *     own, even days completed earlier on the same date (Partha 2026-12-15).
  */
 
 export const JOURNEY_DAYS = 250;
@@ -25,6 +26,9 @@ export const JOURNEY_DAYS = 250;
 export interface JourneyRates {
   /** First date (YYYY-MM-DD) these rates apply from. */
   from: string;
+  /** First cycle day (on `from`) they apply from — days done earlier that date keep
+   *  the older rates. Missing = the whole date (older entries / Settings page). */
+  fromDay?: number;
   targetPct: number;
   reservePct: number;
 }
@@ -126,16 +130,27 @@ export function istDate(ms: number): string {
   return new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
-/** Rates in force on `date` (the latest entry whose `from` ≤ date). */
-export function ratesOn(cfg: JourneyConfig, date: string): { targetPct: number; reservePct: number } {
-  const sorted = [...cfg.rates].sort((a, b) => a.from.localeCompare(b.from));
-  let pick = sorted[0] ?? { targetPct: 5, reservePct: 0 };
-  for (const r of sorted) if (r.from <= date) pick = r;
+/** Entries in time order: by date, then by cycle day (whole-date entries first). */
+export function sortRates(rates: JourneyRates[]): JourneyRates[] {
+  return [...rates].sort((a, b) => a.from.localeCompare(b.from) || (a.fromDay ?? 0) - (b.fromDay ?? 0));
+}
+
+/**
+ * Rates in force for cycle `day` on `date`: the latest entry that started on an
+ * earlier date, or on this date at or before this day. No `day` = the latest
+ * rates of that date (what is in force now).
+ */
+export function ratesOn(cfg: JourneyConfig, date: string, day?: number): { targetPct: number; reservePct: number } {
+  const sorted = sortRates(cfg.rates);
+  let pick = sorted[0] ?? { targetPct: 5, reservePct: 0, from: '' };
+  for (const r of sorted) {
+    if (r.from < date || (r.from === date && (day == null || r.fromDay == null || day >= r.fromDay))) pick = r;
+  }
   return { targetPct: pick.targetPct, reservePct: pick.reservePct };
 }
 
 function startDay(s: JourneyState, cfg: JourneyConfig, date: string) {
-  const { targetPct, reservePct } = ratesOn(cfg, date);
+  const { targetPct, reservePct } = ratesOn(cfg, date, s.day);
   s.dayCapital = s.capital;
   s.targetPct = targetPct;
   s.reservePct = reservePct;
@@ -160,7 +175,7 @@ function bank(s: JourneyState, date: string, gift: boolean, earned = 0) {
 /** Completion / clawback check at a moment when no trade is open. */
 function settle(s: JourneyState, cfg: JourneyConfig, date: string) {
   // Re-read the rates: a change made today applies to the current day.
-  const { targetPct, reservePct } = ratesOn(cfg, date);
+  const { targetPct, reservePct } = ratesOn(cfg, date, s.day);
   if (targetPct !== s.targetPct || reservePct !== s.reservePct) {
     s.targetPct = targetPct;
     s.reservePct = reservePct;
@@ -276,7 +291,7 @@ export function journeyToday(
 ): JourneyToday {
   const state = replayJourney(cfg, closes);
   // Rates changed today apply to the current day even before a trade settles.
-  const { targetPct, reservePct } = ratesOn(cfg, today);
+  const { targetPct, reservePct } = ratesOn(cfg, today, state.day);
   if (targetPct !== state.targetPct || reservePct !== state.reservePct) {
     state.targetPct = targetPct;
     state.reservePct = reservePct;

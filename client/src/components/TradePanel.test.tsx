@@ -171,9 +171,9 @@ describe('trade panel — screen', () => {
     expect(Array.from(t.options).map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
     expect(Array.from(r.options).map((o) => o.value)).toEqual(['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50']);
     fireEvent.change(t, { target: { value: '4' } });
-    await waitFor(() => expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 25 }));
+    await waitFor(() => expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 25, fromDay: 1 }));   // from the current day only
     fireEvent.change(r, { target: { value: '0' } });
-    await waitFor(() => expect(setRates).toHaveBeenLastCalledWith({ targetPct: 5, reservePct: 0 }));
+    await waitFor(() => expect(setRates).toHaveBeenLastCalledWith({ targetPct: 5, reservePct: 0, fromDay: 1 }));
   });
 
   it('auto exit at target + show all trades live in the strip', () => {

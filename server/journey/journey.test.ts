@@ -115,6 +115,25 @@ describe("journey — settings, funds, today, grid", () => {
     expect(withRates(c, "2026-12-16", { targetPct: 4, reservePct: 10 })).toHaveLength(2);
   });
 
+  it("a change applies from the CURRENT day only — days done earlier the same date keep their %", () => {
+    // 3 × the 5% target booked on 15/12 → Days 1–3 done, Day 4 current (all dated 15/12)
+    const base = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 0 }] });
+    const closes = [trade("2026-12-15", 2_700 + 2_835 + 2_976.75)];
+    const before = replayJourney(base, closes);
+    expect(before.day).toBe(4);
+    const changed = cfg({ rates: withRates(base, "2026-12-15", { targetPct: 2, reservePct: 0 }, 4) });
+    const after = replayJourney(changed, closes);
+    expect(after.banked.map((b) => b.targetPct)).toEqual([5, 5, 5]);           // old days unchanged
+    expect(after.banked.map((b) => b.target)).toEqual(before.banked.map((b) => b.target));
+    expect(after.day).toBe(4);
+    expect(after.targetPct).toBe(2);                                             // current day picks it up
+    expect(ratesOn(changed, "2026-12-15", 3).targetPct).toBe(5);
+    expect(ratesOn(changed, "2026-12-15", 4).targetPct).toBe(2);
+    expect(ratesOn(changed, "2026-12-15").targetPct).toBe(2);                   // no day = in force now
+    // same day changed again → replaces, doesn't stack
+    expect(withRates(changed, "2026-12-15", { targetPct: 3, reservePct: 0 }, 4)).toHaveLength(2);
+  });
+
   it("added funds raise the capital from their date", () => {
     const s = replayJourney(cfg({ fundAdds: [{ date: "2026-12-16", amount: 6_000 }] }), [trade("2026-12-16", 100)]);
     expect(s.capital).toBe(60_000);

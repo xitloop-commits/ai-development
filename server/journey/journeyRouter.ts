@@ -18,7 +18,7 @@ import { getUserSettings, updateUserSettings } from "../userSettings";
 import { setReserveSplitPercent } from "../portfolio/compounding";
 import { istToday } from "../../shared/chainLadder";
 import { lineMoney } from "../../shared/orderLedger";
-import { ratesOn, type JourneyClose, type JourneyConfig } from "../../shared/journey";
+import { ratesOn, sortRates, type JourneyClose, type JourneyConfig } from "../../shared/journey";
 
 /** Partha 2026-12-15: the journey starts fresh today with ₹54,000. */
 export const JOURNEY_START = { startDate: "2026-12-15", startCapital: 54_000 };
@@ -30,7 +30,7 @@ const journeySchema = new Schema<JourneyDoc>(
     key: { type: String, required: true, unique: true },
     startDate: { type: String, required: true },
     startCapital: { type: Number, required: true },
-    rates: [{ _id: false, from: String, targetPct: Number, reservePct: Number }],
+    rates: [{ _id: false, from: String, fromDay: Number, targetPct: Number, reservePct: Number }],
     fundAdds: [{ _id: false, date: String, amount: Number }],
     /** Sell all open trades once the day's target is reached. OFF by default (Partha 2026-12-15). */
     autoExitAtTarget: { type: Boolean, default: false },
@@ -50,9 +50,16 @@ async function settingsRates(): Promise<{ targetPct: number; reservePct: number 
   };
 }
 
-/** Put a rates entry for `date` (replaces one already made that day). */
-export function withRates(cfg: JourneyConfig, date: string, r: { targetPct: number; reservePct: number }): JourneyConfig["rates"] {
-  return [...cfg.rates.filter((x) => x.from !== date), { from: date, ...r }].sort((a, b) => a.from.localeCompare(b.from));
+/**
+ * Put a rates entry starting at cycle day `fromDay` on `date` (replaces one made
+ * for the same date + day). No `fromDay` = the whole date. (Partha 2026-12-15:
+ * a change applies to the current day and on — never to days already done.)
+ */
+export function withRates(
+  cfg: JourneyConfig, date: string, r: { targetPct: number; reservePct: number }, fromDay?: number,
+): JourneyConfig["rates"] {
+  const same = (x: JourneyConfig["rates"][number]) => x.from === date && (x.fromDay ?? null) === (fromDay ?? null);
+  return sortRates([...cfg.rates.filter((x) => !same(x)), { from: date, ...(fromDay != null ? { fromDay } : {}), ...r }]);
 }
 
 export async function loadConfig(): Promise<JourneyConfig> {
@@ -67,13 +74,16 @@ export async function loadConfig(): Promise<JourneyConfig> {
   }
   const cfg: JourneyConfig = {
     startDate: doc.startDate, startCapital: doc.startCapital,
-    rates: (doc.rates ?? []).map(({ from, targetPct, reservePct }) => ({ from, targetPct, reservePct })),
+    rates: (doc.rates ?? []).map(({ from, fromDay, targetPct, reservePct }) =>
+      ({ from, ...(fromDay != null ? { fromDay } : {}), targetPct, reservePct })),
     fundAdds: (doc.fundAdds ?? []).map(({ date, amount }) => ({ date, amount })),
   };
   // Settings changed elsewhere (the Settings page) → applies from today.
   const inForce = ratesOn(cfg, today);
   if (inForce.targetPct !== now.targetPct || inForce.reservePct !== now.reservePct) {
-    cfg.rates = withRates(cfg, today, now);
+    // replaces today's latest entry (keeps its start day) so days already done keep theirs
+    const lastToday = sortRates(cfg.rates).filter((x) => x.from === today).pop();
+    cfg.rates = withRates(cfg, today, now, lastToday?.fromDay);
     await JourneyModel.updateOne({ key: "live" }, { $set: { rates: cfg.rates } });
   }
   return cfg;
@@ -127,11 +137,16 @@ export const journeyRouter = router({
 
   /** ⚙ — change daily target % / reserve % from today on; also saved to Settings. */
   setRates: protectedProcedure
-    .input(z.object({ targetPct: z.number().min(0.5).max(20), reservePct: z.number().min(0).max(90) }))
+    .input(z.object({
+      targetPct: z.number().min(0.5).max(20),
+      reservePct: z.number().min(0).max(90),
+      /** Current cycle day — the change starts here; days already done keep theirs. */
+      fromDay: z.number().int().min(1).max(250).optional(),
+    }))
     .mutation(async ({ input }) => {
       const today = istToday();
       const cfg = await loadConfig();
-      const rates = withRates(cfg, today, input);
+      const rates = withRates(cfg, today, { targetPct: input.targetPct, reservePct: input.reservePct }, input.fromDay);
       await JourneyModel.updateOne({ key: "live" }, { $set: { rates } });
       const broker = await getActiveBrokerConfig();
       if (broker) await updateBrokerSettings(broker.brokerId, { dailyTargetPercent: input.targetPct } as any);
