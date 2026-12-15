@@ -19,7 +19,12 @@ import {
   type JourneyRating,
 } from '@shared/journey';
 
-const rs = (n: number) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
+/** ₹ amount; ₹1 crore and above → short form ₹1.23Cr (Partha 2026-12-15). */
+export const rs = (n: number) => {
+  const a = Math.abs(n), sign = n < 0 ? '−' : '';
+  if (a >= 1e7) return `${sign}₹${(a / 1e7).toFixed(2)}Cr`;
+  return `${sign}₹${Math.round(a).toLocaleString('en-IN')}`;
+};
 const signedRs = (n: number) => `${n > 0 ? '+' : ''}${rs(n)}`;
 const tone = (n: number) => (n > 0 ? 'text-bullish' : n < 0 ? 'text-bearish' : 'text-muted-foreground');
 const dmy = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '—');

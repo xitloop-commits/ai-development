@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { JourneyPanel, todayFromLines, dateSummaries } from './JourneyPanel';
+import { JourneyPanel, todayFromLines, dateSummaries, rs } from './JourneyPanel';
 import type { JourneyRow } from '@shared/journey';
 import type { LedgerLine } from '@shared/orderLedger';
 
@@ -154,6 +154,12 @@ describe('journey column', () => {
     expect(Array.from(m.keys())).toEqual([1, 2]);                          // after Day 2 (15/12) and Day 3 (today); none for future
     expect(m.get(1)).toMatchObject({ date: '2026-12-15', profit: 5_400, pct: 10, reserve: 200 });
     expect(m.get(2)).toMatchObject({ date: '2026-12-16', profit: 580, pct: 1, reserve: 200 });   // −580 closed + 1,160 open
+  });
+
+  it('amounts of ₹1 crore and above use the short form ₹1.23Cr', () => {
+    expect(rs(99_99_999)).toBe('₹99,99,999');
+    expect(rs(1_23_45_678)).toBe('₹1.23Cr');
+    expect(rs(-2_50_00_000)).toBe('−₹2.50Cr');
   });
 
   it('the table shows each date only once', () => {
