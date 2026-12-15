@@ -293,7 +293,7 @@ export function StrikeLine({
             style={{ top: y(prevClose) }}
           />
         )}
-        {prevClose > 0 && <LevelLabel mark="prev-close" name="Prev close" level={prevClose} spot={spot} top={y(prevClose)} />}
+        {prevClose > 0 && <LevelLabel mark="prev-close" level={prevClose} spot={spot} top={y(prevClose)} />}
         {dayOpen > 0 && (
           <div
             data-mark="day-open"
@@ -303,7 +303,7 @@ export function StrikeLine({
             style={{ top: y(dayOpen) }}
           />
         )}
-        {dayOpen > 0 && <LevelLabel mark="day-open" name="Open" level={dayOpen} spot={spot} top={y(dayOpen)} />}
+        {dayOpen > 0 && <LevelLabel mark="day-open" level={dayOpen} spot={spot} top={y(dayOpen)} />}
 
         {/* day high ▲ / day low ▼ (Partha 2026-12-15) */}
         {dayHigh > 0 && (
@@ -323,23 +323,29 @@ export function StrikeLine({
           >▼</div>
         )}
 
-        {/* Nifty now */}
+        {/* Nifty now — same style as the open / close markers (Partha 2026-12-15):
+            move since the LAST EXIT, points left of the dot and % right, then the
+            level itself, small and dim. Before the first exit: dot + level only. */}
         {spot > 0 && (
-          <div data-testid="nifty-now" className="absolute z-[3] left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center" style={{ top: y(spot) }}>
-            {/* small + see-through so it doesn't hide the strikes (Partha 2026-12-15) */}
-            <div className="whitespace-nowrap rounded bg-background/50 px-1 text-[0.5625rem] tabular-nums opacity-75">
-              <span className={up ? 'text-bullish' : 'text-bearish'}>●</span> {fmtNum(spot)}
-              {fromOpen != null && (
-                <span data-from-open className={`ml-1 ${fromOpen >= 0 ? 'text-bullish' : 'text-bearish'}`}>
-                  {signed(fromOpen)} pts from open
-                </span>
-              )}
-              {since && (
-                <span data-since className={`ml-1 ${since.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}>
-                  {signed(since.pts)} pts · {signed(since.pct, 2)}% since last exit
-                </span>
-              )}
-            </div>
+          <div data-testid="nifty-now" title={`Nifty ${fmtNum(spot)}${fromOpen != null ? ` · ${signed(fromOpen)} pts from open` : ''}`}>
+            <span
+              className={`absolute z-[3] left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-background ${up ? 'bg-bullish' : 'bg-bearish'}`}
+              style={{ top: y(spot) }}
+            />
+            {since && (
+              <span
+                data-since="pts"
+                className={`absolute z-[3] -translate-y-1/2 whitespace-nowrap text-[0.5625rem] leading-none tabular-nums ${since.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}
+                style={{ top: y(spot), right: 'calc(50% + 0.45rem)' }}
+              >{signed(since.pts)}</span>
+            )}
+            <span
+              className="absolute z-[3] -translate-y-1/2 whitespace-nowrap text-[0.5625rem] leading-none tabular-nums"
+              style={{ top: y(spot), left: 'calc(50% + 0.45rem)' }}
+            >
+              {since && <span data-since="pct" className={since.pts >= 0 ? 'text-bullish' : 'text-bearish'}>{signed(since.pct, 2)}% </span>}
+              <span data-level className="text-muted-foreground/70">{fmtNum(spot)}</span>
+            </span>
           </div>
         )}
       </div>
@@ -347,22 +353,19 @@ export function StrikeLine({
   );
 }
 
-/** Small see-through label beside a level marker: "Open 26,017 · +12 pts · +0.05%". */
-function LevelLabel({ mark, name, level, spot, top }: { mark: string; name: string; level: number; spot: number; top: string }) {
+/**
+ * Distance of Nifty now from a level, around its marker (Partha 2026-12-15):
+ * points just LEFT of the marker, % just RIGHT — "−116 ◆ −0.44%".
+ */
+function LevelLabel({ mark, level, spot, top }: { mark: string; level: number; spot: number; top: string }) {
   const d = distance(spot, level);
+  if (!d) return null;
+  const cls = `absolute z-[2] -translate-y-1/2 whitespace-nowrap text-[0.5625rem] leading-none tabular-nums ${d.pts >= 0 ? 'text-bullish' : 'text-bearish'}`;
   return (
-    <div
-      data-level-label={mark}
-      className="absolute z-[1] left-1/2 ml-[3.25rem] -translate-y-1/2 whitespace-nowrap rounded bg-background/50 px-1 text-[0.5rem] tabular-nums text-muted-foreground opacity-80"
-      style={{ top }}
-    >
-      {name} {fmtNum(level)}
-      {d && (
-        <span className={`ml-1 ${d.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}>
-          {signed(d.pts)} pts · {signed(d.pct, 2)}%
-        </span>
-      )}
-    </div>
+    <>
+      <span data-level-label={mark} data-part="pts" className={cls} style={{ top, right: 'calc(50% + 0.45rem)' }}>{signed(d.pts)}</span>
+      <span data-level-label={mark} data-part="pct" className={cls} style={{ top, left: 'calc(50% + 0.45rem)' }}>{signed(d.pct, 2)}%</span>
+    </>
   );
 }
 

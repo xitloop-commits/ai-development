@@ -109,11 +109,12 @@ describe('strike line — screen', () => {
   it('red when Nifty is below yesterday\'s close; shows the level, then the move since the last exit', () => {
     const { container, rerender } = render(<StrikeLine lines={[]} />);
     expect(container.querySelector('[data-move]')!.getAttribute('data-move')).toBe('down');
-    expect(screen.getByTestId('nifty-now').textContent).toBe('● 25,853.8−46 pts from open');
+    expect(screen.getByTestId('nifty-now').textContent).toBe('25,853.8'); // no exit yet → level only
     rerender(
       <StrikeLine lines={[line('A', { buyNifty: 25_900, sellNifty: 25_880, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 5 })]} />,
     );
-    expect(container.querySelector('[data-since]')!.textContent).toBe('−26 pts · −0.10% since last exit');
+    expect(container.querySelector('[data-since="pts"]')!.textContent).toBe('−26');
+    expect(container.querySelector('[data-since="pct"]')!.textContent).toBe('−0.10% ');
     const exit = container.querySelector('[data-marker="exit-1"]')!;
     expect(exit.getAttribute('data-tone')).toBe('red');
     expect(exit.getAttribute('data-side')).toBe('ce');
@@ -129,8 +130,9 @@ describe('strike line — screen', () => {
     expect(container.querySelector('[data-mark="day-high"]')!.getAttribute('title')).toBe("Today's high 25,960");
     expect(container.querySelector('[data-mark="day-low"]')!.getAttribute('title')).toBe("Today's low 25,820");
     // how far Nifty now (25,853.8) is from each level
-    expect(container.querySelector('[data-level-label="day-open"]')!.textContent).toBe('Open 25,900−46 pts · −0.18%');
-    expect(container.querySelector('[data-level-label="prev-close"]')!.textContent).toBe('Prev close 25,940−86 pts · −0.33%');
+    const part = (mark: string, p: string) => container.querySelector(`[data-level-label="${mark}"][data-part="${p}"]`)!.textContent;
+    expect([part('day-open', 'pts'), part('day-open', 'pct')]).toEqual(['−46', '−0.18%']);
+    expect([part('prev-close', 'pts'), part('prev-close', 'pct')]).toEqual(['−86', '−0.33%']);
   });
 
   it('clicking the call / put OI picks that strike for the trade panel', () => {
