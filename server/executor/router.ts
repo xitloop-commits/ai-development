@@ -427,7 +427,16 @@ export const executorRouter = router({
         resolvedStopLoss = aiLevels.stopLoss;
       }
 
-      // ── 5b. T201 panel Super Order: Dhan needs BOTH legs. A switched-off stop /
+      // ── 5a. T201 trade panel buys MUST carry a stop loss — no stop, no order
+      //     (Partha 2026-12-15). Panel buys are the manualExitOnly ones.
+      if (input.manualExitOnly && isBuy && !(resolvedStopLoss != null && resolvedStopLoss > 0)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Stop loss is required for trade panel buys — turn on SL and try again.",
+        });
+      }
+
+      // ── 5b. T201 panel Super Order: Dhan needs BOTH legs. A switched-off
       //     target goes out as a far level that never triggers (Partha 2026-12-15).
       //     Trailing: Dhan keeps the stop gap (buy × stop%) and lifts it by
       //     `trailingJump` ₹ each time the price rises that much — 1% of the buy.
@@ -760,8 +769,9 @@ export const executorRouter = router({
 
 /**
  * T201 trade panel — levels for a Dhan Super Order (Partha 2026-12-15). Dhan
- * needs both a stop and a target: a switched-off one becomes a far level that
- * never triggers (stop −90%, target +400% of the buy). TSL → `trailingJump` =
+ * needs both a stop and a target: the stop is always the user's (panel buys
+ * require one — step 5a); a switched-off target becomes a far level that never
+ * triggers (+400% of the buy). TSL → `trailingJump` =
  * 1% of the buy (min ₹0.05). Not a Super Order → levels pass through unchanged.
  */
 export function panelSuperLevels(p: {
@@ -777,7 +787,7 @@ export function panelSuperLevels(p: {
   const r2 = (n: number) => Math.round(n * 100) / 100;
   return {
     superOrder: true,
-    stopLoss: p.stopLoss != null && p.stopLoss > 0 ? p.stopLoss : Math.max(0.05, r2(p.entryPrice * 0.1)),
+    stopLoss: p.stopLoss,
     takeProfit: p.takeProfit != null && p.takeProfit > 0 ? p.takeProfit : r2(p.entryPrice * 5),
     trailingJump: p.trailPercent && p.trailPercent > 0 ? Math.max(0.05, r2(p.entryPrice * 0.01)) : undefined,
   };

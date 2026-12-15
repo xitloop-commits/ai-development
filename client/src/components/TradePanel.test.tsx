@@ -140,16 +140,14 @@ describe('trade panel — screen', () => {
     expect(getByTestId('expiry-near').getAttribute('data-active')).toBeNull();
   });
 
-  it('size %, stop loss on/off and stop-loss % are remembered after a restart; expiry is not', () => {
+  it('size % and stop-loss % are remembered after a restart; expiry is not', () => {
     const first = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     fireEvent.click(first.getByTestId('pct-10'));
-    fireEvent.click(first.getByTestId('sl'));
     fireEvent.change(first.getByTestId('sl-pct'), { target: { value: '30' } });
     fireEvent.click(first.getByTestId('expiry-next'));
     first.unmount();
     const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect(again.getByTestId('pct-10').getAttribute('data-active')).toBe('true');
-    expect((again.getByTestId('sl') as HTMLInputElement).checked).toBe(true);
     expect((again.getByTestId('sl-pct') as HTMLInputElement).value).toBe('30');
     expect(again.getByTestId('expiry-near').getAttribute('data-active')).toBe('true');
   });
@@ -193,10 +191,10 @@ describe('trade panel — screen', () => {
     expect(onStrike).toHaveBeenCalledWith('pe', 25_850);
   });
 
-  it('stop loss is off by default', () => {
-    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect((getByTestId('sl') as HTMLInputElement).checked).toBe(false);
-    expect((getByTestId('sl-pct') as HTMLInputElement).disabled).toBe(true);
+  it('stop loss is always on: no on/off box, % box always usable', () => {
+    const { getByTestId, queryByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(queryByTestId('sl')).toBeNull();
+    expect((getByTestId('sl-pct') as HTMLInputElement).disabled).toBe(false);
   });
 
   it('Buy: plain click only hints; Ctrl+click sends a MARKET, manual-exit order', async () => {
@@ -208,7 +206,7 @@ describe('trade panel — screen', () => {
     fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
     expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'live', type: 'CALL_BUY', strike: 25_900, qty: 7, contractSecurityId: 'C1',
-      orderType: 'MARKET', manualExitOnly: true, targetPrice: null, stopLossPrice: null,
+      orderType: 'MARKET', manualExitOnly: true, targetPrice: null, stopLossPrice: expect.any(Number), // stop always sent
       superOrder: true,   // Super order is ON by default
     }));
   });
@@ -218,7 +216,6 @@ describe('trade panel — screen', () => {
     expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);
     expect((getByTestId('tgt') as HTMLInputElement).checked).toBe(false);
     expect(getByTestId('sl-mode').textContent).toBe('SL ⇄');
-    fireEvent.click(getByTestId('sl'));                                      // stop on, 20%
     fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
     expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄');
     fireEvent.click(getByTestId('tgt'));
@@ -242,14 +239,12 @@ describe('trade panel — screen', () => {
 
   it('fixed SL sends no trailPercent', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    fireEvent.click(getByTestId('sl'));
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
     expect((placeMutate.mock.calls.at(-1) as any)[0].trailPercent).toBeUndefined();
   });
 
-  it('stop loss ticked → sent as a price that % below the buy', () => {
+  it('stop loss always sent as a price that % below the buy', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    fireEvent.click(getByTestId('sl'));
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
     expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({ type: 'PUT_BUY', stopLossPrice: 64 })); // 80 − 20%
   });
@@ -442,44 +437,35 @@ describe('trade panel — stop loss on trades already open', () => {
   });
   const panel = () => render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
 
+  const setPct = (g: (id: string) => HTMLElement, v: string) => fireEvent.change(g('sl-pct'), { target: { value: v } });
+
   it('no open panel trades → setting just changes, no popup', async () => {
     const { getByTestId, queryByTestId } = panel();
-    fireEvent.click(getByTestId('sl'));
-    await waitFor(() => expect(planSl).toHaveBeenCalledWith({ slPct: 20 }), { timeout: 2000 });
+    setPct(getByTestId, '25');
+    await waitFor(() => expect(planSl).toHaveBeenCalledWith({ slPct: 25 }), { timeout: 2000 });
     expect(queryByTestId('sl-confirm')).toBeNull();
     expect(applySl).not.toHaveBeenCalled();
   });
 
-  it('ticking stop loss with open trades asks first; Confirm applies it; a trade already below is flagged', async () => {
+  it('changing the % with open trades asks first; Confirm applies it; a trade already below is flagged', async () => {
     slPlan = [row('T1'), row('T2', true)];
     const { getByTestId } = panel();
-    fireEvent.click(getByTestId('sl'));
+    setPct(getByTestId, '25');
     await waitFor(() => getByTestId('sl-confirm'), { timeout: 2000 });
-    expect(getByTestId('sl-confirm').textContent).toContain('Set 20% stop loss on 2 open trades?');
+    expect(getByTestId('sl-confirm').textContent).toContain('Set 25% stop loss on 2 open trades?');
     expect(getByTestId('sl-exits-now').textContent).toContain('1 trade is already below');
     fireEvent.click(getByTestId('sl-ok'));
-    await waitFor(() => expect(applySl).toHaveBeenCalledWith({ slPct: 20 }));
-    expect((getByTestId('sl') as HTMLInputElement).checked).toBe(true);
+    await waitFor(() => expect(applySl).toHaveBeenCalledWith({ slPct: 25 }));
   });
 
-  it('Cancel keeps the old stop loss and puts the setting back', async () => {
+  it('Cancel keeps the old stop loss and puts the % back', async () => {
     slPlan = [row('T1')];
     const { getByTestId, queryByTestId } = panel();
-    fireEvent.click(getByTestId('sl'));
+    setPct(getByTestId, '25');
     await waitFor(() => getByTestId('sl-confirm'), { timeout: 2000 });
     fireEvent.click(getByTestId('sl-cancel'));
     expect(queryByTestId('sl-confirm')).toBeNull();
-    expect((getByTestId('sl') as HTMLInputElement).checked).toBe(false);
+    expect((getByTestId('sl-pct') as HTMLInputElement).value).toBe('20');
     expect(applySl).not.toHaveBeenCalled();
-  });
-
-  it('unticking asks to REMOVE the stop loss from open trades', async () => {
-    window.localStorage.setItem('t201.trade.slOn', 'true');
-    slPlan = [row('T1')];
-    const { getByTestId } = panel();
-    fireEvent.click(getByTestId('sl'));
-    await waitFor(() => getByTestId('sl-confirm'), { timeout: 2000 });
-    expect(planSl).toHaveBeenCalledWith({ slPct: null });
-    expect(getByTestId('sl-confirm').textContent).toContain('Remove stop loss from 1 open trade?');
   });
 });

@@ -148,7 +148,7 @@ export function TradePanel({
     (v) => !!v && typeof v === 'object' && ['open', 'closed', 'gained', 'lost'].every((k) => typeof (v as any)[k] === 'boolean')
       && (v as RowFilter).open !== (v as RowFilter).closed      // Open ⇄ Closed is one toggle: exactly one on
       && ((v as RowFilter).gained || (v as RowFilter).lost));  // result button: All / Gained / Lost
-  const [slOn, setSlOn] = useSaved<boolean>('t201.trade.slOn', false, (v) => typeof v === 'boolean');
+  // Stop loss is ALWAYS on — no stop, no order (Partha 2026-12-15). Only SL ⇄ TSL and the % are chosen.
   const [slPct, setSlPct] = useSaved<number>('t201.trade.slPct', DEFAULT_SL_PCT,
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
   // SL ⇄ TSL, Target, Super order (Partha 2026-12-15) — remembered.
@@ -206,17 +206,16 @@ export function TradePanel({
   // offered to every open panel trade behind a confirm; Cancel puts the setting back.
   const planSl = trpc.executor.planPanelStopLoss.useMutation();
   const applySl = trpc.executor.applyPanelStopLoss.useMutation();
-  const appliedSl = useRef({ slOn, slPct });
+  const appliedSl = useRef(slPct);
   const [slAsk, setSlAsk] = useState<{ slPct: number | null; changes: PanelSlRow[] } | null>(null);
   useEffect(() => {
-    const done = appliedSl.current;
-    if (done.slOn === slOn && (!slOn || done.slPct === slPct)) return;
+    if (appliedSl.current === slPct) return;
     // wait for typing in the % box to settle
     const t = setTimeout(async () => {
-      const want = slOn ? slPct : null;
+      const want = slPct;
       try {
         const changes = (await planSl.mutateAsync({ slPct: want })) as PanelSlRow[];
-        if (!changes.length) { appliedSl.current = { slOn, slPct }; return; }
+        if (!changes.length) { appliedSl.current = slPct; return; }
         setSlAsk({ slPct: want, changes });
       } catch (e: any) {
         toast.error(`Could not check open trades: ${e?.message ?? e}`);
@@ -224,12 +223,12 @@ export function TradePanel({
     }, 700);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slOn, slPct]);
+  }, [slPct]);
   const confirmSl = async () => {
     if (!slAsk) return;
     try {
       const r = await applySl.mutateAsync({ slPct: slAsk.slPct });
-      appliedSl.current = { slOn, slPct };
+      appliedSl.current = slPct;
       toast.success(`Stop loss updated on ${r.updated.length} open trade${r.updated.length > 1 ? 's' : ''}`);
     } catch (e: any) {
       toast.error(`Stop loss not changed: ${e?.message ?? e}`);
@@ -237,8 +236,7 @@ export function TradePanel({
     setSlAsk(null);
   };
   const cancelSl = () => {
-    setSlOn(appliedSl.current.slOn);
-    setSlPct(appliedSl.current.slPct);
+    setSlPct(appliedSl.current);
     setSlAsk(null);
   };
 
@@ -248,7 +246,7 @@ export function TradePanel({
   const dayGainPct = dayOpenBalance && dayOpenBalance > 0 ? (dayNet / dayOpenBalance) * 100 : null;
 
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
-  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, exits, show, setShow };
+  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* balance strip at the very TOP, above the settings (Partha 2026-12-15): values only, words in
@@ -277,7 +275,7 @@ export function TradePanel({
       <TradeSettings
         pct={pct} setPct={setPct}
         expiries={expiries} nextWeek={nextWeek} setNextWeek={setNextWeek}
-        slOn={slOn} setSlOn={setSlOn} slPct={slPct} setSlPct={setSlPct}
+        slPct={slPct} setSlPct={setSlPct}
         exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
       />
@@ -341,7 +339,7 @@ function SlConfirm({ ask, busy, onConfirm, onCancel }: {
 }
 
 function Half({
-  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, exits, show, setShow,
+  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow,
 }: {
   side: Side;
   strike: number | null;
@@ -354,7 +352,6 @@ function Half({
   exit: (ids: string[]) => void;
   busy: Set<string>;
   pct: number;
-  slOn: boolean;
   slPct: number;
   exits: ExitSettings;
   show: RowFilter;
@@ -422,7 +419,7 @@ function Half({
         qty: lots,
         lotSize,
         // Stop (SL or TSL) / target from the settings strip (Partha 2026-12-15).
-        ...buyLevels(price, slOn, slPct, exits),
+        ...buyLevels(price, slPct, exits),
         orderType: 'MARKET',
         // No master target / trailing / age exits — only this trade's own levels
         // (held at Dhan when Super order is on) and the 3:25 pm close.
@@ -514,7 +511,8 @@ function Half({
             data-testid={`${side}-buy`}
             disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
             onClick={buy}
-            title={BUY_ENABLED ? 'Hold Ctrl and click to buy (market order)' : 'Buying is switched off until the server side is finished'}
+            title={!BUY_ENABLED ? 'Buying is switched off until the server side is finished'
+              : 'Hold Ctrl and click to buy (market order)'}
             className={`rounded px-3 py-0.5 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
           >
             {sending ? '…' : `Buy ${label}`}
@@ -600,11 +598,11 @@ export function validExits(v: unknown): boolean {
 }
 /** What a panel Buy sends for its exits: stop = buy × (1 − SL%), target = buy × (1 + T%),
  *  TSL → trailPercent = SL%; superOrder → held at Dhan. */
-export function buyLevels(price: number, slOn: boolean, slPct: number, x: ExitSettings) {
+export function buyLevels(price: number, slPct: number, x: ExitSettings) {
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  const tsl = slOn && x.slMode === 'TSL';
+  const tsl = x.slMode === 'TSL';
   return {
-    stopLossPrice: slOn ? r2(price * (1 - slPct / 100)) : null,
+    stopLossPrice: r2(price * (1 - slPct / 100)),   // always — no stop, no order
     targetPrice: x.tgtOn ? r2(price * (1 + x.tgtPct / 100)) : null,
     trailingStopEnabled: false,
     ...(tsl ? { trailPercent: slPct } : {}),
@@ -642,11 +640,11 @@ export function rowVisible(f: RowFilter, isOpen: boolean, net: number): boolean 
  * % of balance, stop loss, expiry, auto exit at target (server), show all trades.
  */
 function TradeSettings({
-  pct, setPct, expiries, nextWeek, setNextWeek, slOn, setSlOn, slPct, setSlPct, exits, setExits, showAll, onShowAll,
+  pct, setPct, expiries, nextWeek, setNextWeek, slPct, setSlPct, exits, setExits, showAll, onShowAll,
 }: {
   pct: number; setPct: (p: number) => void;
   expiries: string[]; nextWeek: boolean; setNextWeek: (v: boolean) => void;
-  slOn: boolean; setSlOn: (v: boolean) => void; slPct: number; setSlPct: (v: number) => void;
+  slPct: number; setSlPct: (v: number) => void;
   exits: ExitSettings; setExits: (e: ExitSettings) => void;
   showAll: boolean; onShowAll?: (v: boolean) => void;
 }) {
@@ -705,8 +703,7 @@ function TradeSettings({
       </div>
       <div className="flex items-center gap-3 flex-wrap">
         <label className="flex items-center gap-1 text-muted-foreground">
-          <input data-testid="sl" type="checkbox" checked={slOn} onChange={(e) => setSlOn(e.target.checked)} />
-          {/* SL ⇄ TSL: fixed stop or trailing stop (stays % below the highest price) */}
+          {/* no on/off box: a stop is always required (Partha 2026-12-15). SL ⇄ TSL: fixed stop or trailing stop (stays % below the highest price) */}
           <button
             type="button"
             data-testid="sl-mode"
@@ -720,7 +717,6 @@ function TradeSettings({
             type="number"
             min={1}
             max={90}
-            disabled={!slOn}
             value={slPct}
             onChange={(e) => setSlPct(Math.max(1, Math.min(90, Number(e.target.value) || DEFAULT_SL_PCT)))}
             className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"
