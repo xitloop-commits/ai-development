@@ -144,7 +144,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
 
 // money columns may shrink (minmax 0) so the table always fits its column — no sideways scroll (Partha 2026-12-15)
 const M = 'minmax(0,1fr)';
-const GRID_COLS = `1.75rem 3.25rem ${M} 2rem ${M} ${M} 2.5rem ${M} ${M} 2.25rem`;
+const GRID_COLS = `1.75rem 3.75rem ${M} 2rem ${M} ${M} 2.5rem ${M} ${M} 2.25rem`;
 /** Softer text for completed days + today (not as bright as plain white). */
 const SOFT_TEXT = 'text-foreground/60 [&_.text-bullish]:text-bullish/60 [&_.text-bearish]:text-bearish/60';
 /** Very light cell borders across the whole table (Partha 2026-12-15) — every column + row. */
