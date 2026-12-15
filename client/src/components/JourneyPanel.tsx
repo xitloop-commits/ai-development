@@ -143,6 +143,8 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
 }
 
 const GRID_COLS = '2rem 4rem 1fr 2.25rem 1fr 1fr 2.75rem 1fr 1fr 3.5rem';
+/** Softer text for completed days + today (not as bright as plain white). */
+const SOFT_TEXT = 'text-foreground/60 [&_.text-bullish]:text-bullish/60 [&_.text-bearish]:text-bearish/60';
 /** Very light cell borders across the whole table (Partha 2026-12-15) — every column + row. */
 const CELL_LINES = '[&>span]:border-r [&>span]:border-white/[0.06] [&>span:first-child]:border-l [&>span]:px-1 [&>span]:py-0.5';
 /** Columns: a % after Target = that day's target %; a % after Profit = profit ÷ capital (Partha 2026-12-15). */
@@ -199,8 +201,10 @@ function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSumma
             ref={r.status === 'current' ? cur : undefined}
             data-grid-row={r.day}
             data-row-status={r.status}
+            // completed days, today and the date totals use softer text (Partha 2026-12-15)
             className={`grid px-2 text-[0.625rem] tabular-nums border-b border-white/[0.06] ${CELL_LINES} ${
-              r.status === 'current' ? 'bg-yellow-400/25 font-semibold' : r.status === 'future' ? 'text-muted-foreground' : ''}`}
+              r.status === 'future' ? 'text-muted-foreground'
+                : `${SOFT_TEXT} ${r.status === 'current' ? 'bg-yellow-400/25 font-semibold' : ''}`}`}
             style={{ gridTemplateColumns: GRID_COLS }}
           >
             <span>{r.day}</span>
@@ -242,7 +246,7 @@ function SummaryRow({ s }: { s: DateSummary }) {
   ];
   return (
     <div data-date-summary={s.date} title={`${dmy(s.date)} total`} data-tone={s.profit < 0 ? 'loss' : 'profit'}
-      className={`grid px-2 text-[0.625rem] tabular-nums font-semibold text-white border-y border-white/15 ${s.profit < 0 ? 'bg-red-950' : 'bg-green-950'}`}
+      className={`grid px-2 text-[0.625rem] tabular-nums font-semibold text-white/60 border-y border-white/15 ${s.profit < 0 ? 'bg-red-950' : 'bg-green-950'}`}
       style={{ gridTemplateColumns: GRID_COLS }}>
       {cells.map(([attr, txt], k) => (
         <span key={k} {...(attr ? { [attr]: '' } : {})} data-sum-cell

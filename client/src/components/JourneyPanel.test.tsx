@@ -86,6 +86,7 @@ describe('journey column', () => {
     expect(rows).toHaveLength(250);
     expect(rows[0].getAttribute('data-row-status')).toBe('current');
     expect(rows[0].className).toContain('bg-yellow-400');
+    expect(rows[0].className).toContain('text-foreground/60');           // today softer too
     expect(rows[0].className).toContain('[&>span]:border-white/[0.06]');   // very light cell borders everywhere
     expect(container.querySelector('[data-grid-head]')!.className).toContain('[&>span]:border-r');
   });
@@ -105,6 +106,7 @@ describe('journey column', () => {
     expect(first.getAttribute('title')).toBeTruthy();
     expect(container.querySelector('[data-grid-row="2"] [data-rating]')!.textContent).toBe('🎁');
     expect(container.querySelector('[data-grid-row="250"] [data-rating]')!.textContent).toBe('🏁');
+    expect(container.querySelector('[data-grid-row="1"]')!.className).toContain('text-foreground/60');   // completed days dimmed
   });
 
   it('table has a target % column and a profit % (of capital) column', () => {
@@ -128,6 +130,7 @@ describe('journey column', () => {
     expect(sum.textContent).not.toContain('total');                // no left label (Partha 2026-12-15); date on hover
     expect(sum.getAttribute('title')).toBe('15/12/26 total');
     expect(sum.className).toContain(sum.getAttribute('data-tone') === 'loss' ? 'bg-red-950' : 'bg-green-950');   // dark green / red
+    expect(sum.className).toContain('text-white/60');                  // softer text
     expect(sum.className).toContain('border-y');                       // row border
     expect(sum.querySelectorAll('[data-sum-cell]')).toHaveLength(10);  // one bordered cell per column
     const bordered = Array.from(sum.querySelectorAll('[data-sum-cell]')).map((c) => c.className.includes('border-r'));
