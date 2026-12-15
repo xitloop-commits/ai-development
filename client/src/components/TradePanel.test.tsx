@@ -134,8 +134,6 @@ describe('trade panel — screen', () => {
     fireEvent.click(getByTestId('expiry-next'));
     expect(getByTestId('expiry-next').getAttribute('data-active')).toBe('true');
     expect(getByTestId('expiry-near').getAttribute('data-active')).toBeNull();
-    expect(container.querySelector('[data-half="ce"]')!.textContent).toContain('exp 29/12');
-    expect(container.querySelector('[data-half="pe"]')!.textContent).toContain('exp 29/12');
   });
 
   it('size %, stop loss on/off and stop-loss % are remembered after a restart; expiry is not', () => {
@@ -283,6 +281,16 @@ describe('trade panel — screen', () => {
     expect(container.querySelector('[data-half="ce"] [data-total-count]')!.textContent).toBe('Total (1)');
     // remembered after a restart
     expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: true, closed: true, gained: true, lost: false });
+  });
+
+  it('price sits on the header line (with the strike), at its right end; no expiry date there', () => {
+    const { container } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const price = container.querySelector('[data-half="ce"] [data-price]')!;
+    expect(price.textContent).toBe('₹100.00');
+    const header = price.parentElement!;
+    expect(header.textContent).not.toContain('exp');
+    expect(header.querySelector('[data-strike-pick]')).not.toBeNull();
+    expect(header.lastElementChild).toBe(price);
   });
 
   it('Exit all CALLs takes every open call, Ctrl only', () => {

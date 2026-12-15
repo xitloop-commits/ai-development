@@ -463,13 +463,12 @@ function Half({
             <button className="ml-1 text-[0.5625rem] text-info-cyan hover:underline" onClick={() => onStrike(null)}>ATM</button>
           )}
         </div>
-        <span className="ml-auto text-[0.625rem] text-muted-foreground">{expiry ? `exp ${expiry.slice(8, 10)}/${expiry.slice(5, 7)}` : ''}</span>
+        {/* price on the header line, right end; no expiry date here — it's picked in the settings strip (Partha 2026-12-15) */}
+        <span data-price className="ml-auto text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
       </div>
 
-      {/* price · lots · Buy (settings are in the strip at the top) */}
+      {/* lots · Buy (price is on the header line; settings in the strip at the top) */}
       <div className="flex items-center gap-2">
-        <span className="text-[0.6875rem] text-muted-foreground">Price</span>
-        <span data-price className="text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
         <span className="text-[0.6875rem]">
           <b data-lots className="tabular-nums">{lots}</b> lot{lots === 1 ? '' : 's'}
           <span className="text-muted-foreground"> · ₹{Math.round(lots * lotSize * price).toLocaleString('en-IN')}</span>
