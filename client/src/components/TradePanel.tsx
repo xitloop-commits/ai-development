@@ -450,8 +450,9 @@ function Half({
 
   return (
     <section data-half={side} className="flex-1 min-h-0 flex flex-col px-3 py-2 gap-2">
-      {/* header: side · strike ▲▼ · expiry */}
-      <div className="flex items-center gap-2">
+      {/* header: side · strike ▲▼ (left) | lots · ₹cost (centre) | price (right) — Partha 2026-12-15 */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
         <span className={`text-[0.8125rem] font-bold tracking-wider ${isCall ? 'text-bullish' : 'text-bearish'}`}>{label}</span>
         <div className="flex items-center gap-1">
           <span data-strike-pick className="text-[0.875rem] font-bold tabular-nums">{k ? k.toLocaleString('en-IN') : '—'}</span>
@@ -463,16 +464,18 @@ function Half({
             <button className="ml-1 text-[0.5625rem] text-info-cyan hover:underline" onClick={() => onStrike(null)}>ATM</button>
           )}
         </div>
-        {/* price on the header line, right end; no expiry date here — it's picked in the settings strip (Partha 2026-12-15) */}
-        <span data-price className="ml-auto text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
-      </div>
-
-      {/* lots · Buy (price is on the header line; settings in the strip at the top) */}
-      <div className="flex items-center gap-2">
-        <span className="text-[0.6875rem]">
+        </div>
+        {/* lots · ₹cost, centred on the header line */}
+        <span data-lots-box className="text-[0.6875rem] whitespace-nowrap text-center">
           <b data-lots className="tabular-nums">{lots}</b> lot{lots === 1 ? '' : 's'}
           <span className="text-muted-foreground"> · ₹{Math.round(lots * lotSize * price).toLocaleString('en-IN')}</span>
         </span>
+        {/* price at the right end; no expiry date here — it's picked in the settings strip */}
+        <span data-price className="justify-self-end text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
+      </div>
+
+      {/* Buy (lots + price are on the header line; settings in the strip at the top) */}
+      <div className="flex items-center gap-2">
         <button
           data-testid={`${side}-buy`}
           disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}

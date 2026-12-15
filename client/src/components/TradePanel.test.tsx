@@ -283,7 +283,7 @@ describe('trade panel — screen', () => {
     expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: true, closed: true, gained: true, lost: false });
   });
 
-  it('price sits on the header line (with the strike), at its right end; no expiry date there', () => {
+  it('header line: strike left, lots · cost centre, price right; no expiry date there', () => {
     const { container } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     const price = container.querySelector('[data-half="ce"] [data-price]')!;
     expect(price.textContent).toBe('₹100.00');
@@ -291,6 +291,11 @@ describe('trade panel — screen', () => {
     expect(header.textContent).not.toContain('exp');
     expect(header.querySelector('[data-strike-pick]')).not.toBeNull();
     expect(header.lastElementChild).toBe(price);
+    // lots · ₹cost in the centre of the same line (strike left, price right)
+    const kids = Array.from(header.children);
+    expect(kids).toHaveLength(3);
+    expect(kids[1].hasAttribute('data-lots-box')).toBe(true);
+    expect(kids[1].textContent).toContain('7 lots');
   });
 
   it('Exit all CALLs takes every open call, Ctrl only', () => {
