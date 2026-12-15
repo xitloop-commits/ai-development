@@ -233,9 +233,9 @@ describe('trade panel — screen', () => {
     const { getByTestId, queryByTestId, unmount } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);
     expect(queryByTestId('tgt')).toBeNull();                                   // target always on
-    expect(getByTestId('sl-mode').textContent).toBe('SL ⇄');
+    expect(getByTestId('sl-mode').textContent).toBe('SL ⇄T');
     fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
-    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄');
+    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
     fireEvent.change(getByTestId('tgt-pct'), { target: { value: '50' } });
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });              // PUT at 80
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -250,7 +250,7 @@ describe('trade panel — screen', () => {
     // remembered after a restart
     const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect((again.getByTestId('super') as HTMLInputElement).checked).toBe(false);
-    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄');
+    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
     expect((again.getByTestId('tgt-pct') as HTMLInputElement).value).toBe('50');
   });
 
@@ -561,6 +561,27 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ superOrder: false }));
     key('s', { shiftKey: false });
     expect(sup.checked).toBe(true);
+  });
+
+  it('X flips auto exit at target (not while typing)', async () => {
+    setAutoExit.mockClear();
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.keyDown(getByTestId('sl-pct'), { key: 'x' });                    // typing: nothing
+    expect(setAutoExit).not.toHaveBeenCalled();
+    key('x', { shiftKey: false });
+    await waitFor(() => expect(setAutoExit).toHaveBeenCalledWith({ on: true }));   // it was off
+    expect(getByTestId('auto-exit').parentElement!.textContent).toContain('X');
+  });
+
+  it('T switches SL ⇄ TSL; the buy follows it', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('sl-mode').textContent).toContain('SL ⇄');
+    key('t', { shiftKey: false });
+    expect(getByTestId('sl-mode').textContent).toContain('TSL ⇄');
+    key('ArrowUp');
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20 }));
+    key('t', { shiftKey: false });
+    expect(getByTestId('sl-mode').getAttribute('data-mode')).toBe('SL');
   });
 
   it('plain ↑ / ↓ switch the active side (tint) — never an order', () => {

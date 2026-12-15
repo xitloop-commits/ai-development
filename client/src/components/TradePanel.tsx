@@ -51,7 +51,7 @@ export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'e
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'super' } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'super' | 'autoExit' | 'tsl' } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
@@ -60,6 +60,8 @@ export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; 
     if (e.key === 'ArrowUp') return { side: 'ce', act: 'select' };
     if (e.key === 'ArrowDown') return { side: 'pe', act: 'select' };
     if (e.key === 's' || e.key === 'S') return { side: 'active', act: 'super' };   // S = Super order on / off (Caps Lock too; Partha 2026-12-15)
+    if (e.key === 'x' || e.key === 'X') return { side: 'active', act: 'autoExit' }; // X = auto exit at target on / off
+    if (e.key === 't' || e.key === 'T') return { side: 'active', act: 'tsl' };      // T = SL ⇄ TSL
     return null;
   }
   return TRADE_KEYS[e.key] ?? null;
@@ -292,6 +294,7 @@ export function TradePanel({
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
   const [picked, setPicked] = useState<Side | null>(null);
   const activeRef = useRef<Side>('ce');
+  const autoExitToggle = useRef<(() => void) | null>(null);   // set by the settings strip
   const exitsRef = useRef(exits);
   exitsRef.current = exits;
   const setExitsRef = useRef(setExits);
@@ -304,6 +307,17 @@ export function TradePanel({
       if (!k) return;
       e.preventDefault();
       if (k.act === 'select') { setPicked(k.side as Side); return; }
+      if (k.act === 'autoExit') {
+        if (!e.repeat) autoExitToggle.current?.();
+        return;
+      }
+      if (k.act === 'tsl') {
+        if (e.repeat) return;
+        const mode = exitsRef.current.slMode === 'SL' ? 'TSL' : 'SL';
+        setExitsRef.current({ ...exitsRef.current, slMode: mode });
+        toast.message(mode === 'TSL' ? 'Trailing stop (TSL)' : 'Fixed stop (SL)');
+        return;
+      }
       if (k.act === 'super') {
         if (e.repeat) return;
         const on = !exitsRef.current.superOn;
@@ -331,6 +345,7 @@ export function TradePanel({
         slPct={slPct} setSlPct={setSlPct}
         exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
+        autoExitToggle={autoExitToggle}
       />
       <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} active={activeSide === 'ce'} {...common} />
       <div className="h-px bg-border shrink-0" />
@@ -743,7 +758,7 @@ function PctPick({ testId, value, onPick, list = EXIT_PCTS, disabled }: {
  * % of balance, stop loss, expiry, auto exit at target (server), show all trades.
  */
 function TradeSettings({
-  pct, setPct, expiries, nextWeek, setNextWeek, slPct, setSlPct, exits, setExits, showAll, onShowAll, lines,
+  pct, setPct, expiries, nextWeek, setNextWeek, slPct, setSlPct, exits, setExits, showAll, onShowAll, lines, autoExitToggle,
 }: {
   pct: number; setPct: (p: number) => void;
   expiries: string[]; nextWeek: boolean; setNextWeek: (v: boolean) => void;
@@ -751,6 +766,8 @@ function TradeSettings({
   exits: ExitSettings; setExits: (e: ExitSettings) => void;
   showAll: boolean; onShowAll?: (v: boolean) => void;
   lines: LedgerLine[];
+  /** The panel's X key calls this. */
+  autoExitToggle?: React.MutableRefObject<(() => void) | null>;
 }) {
   const journey = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
   const jd = journey.data as { autoExitAtTarget?: boolean; config?: JourneyConfig; today?: string; closes?: JourneyClose[] } | undefined;
@@ -783,6 +800,8 @@ function TradeSettings({
     }
     void journey.refetch();
   };
+  // X key → flip it (ignored while a change is still being saved)
+  if (autoExitToggle) autoExitToggle.current = () => { if (!setAuto.isPending) void toggleAuto(!autoOn); };
   return (
     <div data-testid="trade-settings" className="shrink-0 border-b border-border bg-secondary/20 px-3 py-1.5 flex flex-col gap-1.5 text-[0.6875rem]">
       <div className="flex items-center gap-2 flex-wrap">
@@ -831,7 +850,7 @@ function TradeSettings({
             title={exits.slMode === 'TSL' ? 'Trailing stop: stays % below the highest price — click for a fixed stop' : 'Fixed stop: % below the buy — click for a trailing stop'}
             onClick={(e) => { e.preventDefault(); setExits({ ...exits, slMode: exits.slMode === 'SL' ? 'TSL' : 'SL' }); }}
             className={`px-1.5 font-semibold border-r border-border ${exits.slMode === 'TSL' ? 'bg-warning-amber/20 text-warning-amber' : 'bg-secondary text-foreground'}`}
-          >{exits.slMode} ⇄</button>
+          >{exits.slMode} ⇄<kbd data-key-hint className="ml-1 text-[0.5625rem] font-normal opacity-60">T</kbd></button>
           <PctPick testId="sl-pct" value={slPct} onPick={setSlPct} />
         </div>
         <div data-testid="tgt-group" className="flex items-stretch rounded border border-border overflow-hidden" title="Sell when the option is up this % from the buy price">
@@ -847,11 +866,12 @@ function TradeSettings({
           <kbd data-key-hint className="text-[0.5625rem] font-normal opacity-60">S</kbd>
         </label>
         <label
-          title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed"
+          title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed. Key: X"
           className={`flex items-center gap-1 ${autoOn ? 'text-bullish font-semibold' : 'text-muted-foreground'}`}
         >
           <input data-testid="auto-exit" type="checkbox" checked={autoOn} disabled={setAuto.isPending} onChange={(e) => void toggleAuto(e.target.checked)} />
           Auto exit at target
+          <kbd data-key-hint className="text-[0.5625rem] font-normal opacity-60">X</kbd>
         </label>
         <label className="flex items-center gap-1 text-muted-foreground" title="Strike line: off = only open trades + the last trade">
           <input data-testid="show-all-trades" type="checkbox" checked={showAll} onChange={(e) => onShowAll?.(e.target.checked)} />
