@@ -44,6 +44,18 @@ export type Side = 'ce' | 'pe';
  * Keyboard trading (Partha 2026-12-15): Shift + arrow. ONE listener (the panel's) —
  * the old hotkey system broke on several competing listeners.
  */
+/**
+ * Use Capital keys = first digit of each % (Partha 2026-12-15). Two share a digit, so the key
+ * toggles: 1 → 100% ⇄ 10%, 5 → 50% ⇄ 5%; 7 → 75%, 2 → 25%.
+ */
+export const PCT_KEYS: Record<string, number[]> = { '1': [100, 10], '7': [75], '5': [50, 5], '2': [25] };
+/** The % a digit key picks: first of its list, or the next one if already on a % of that key. */
+export function pctForKey(digit: string, cur: number): number | null {
+  const list = PCT_KEYS[digit];
+  if (!list) return null;
+  const i = list.indexOf(cur);
+  return i < 0 ? list[0] : list[(i + 1) % list.length];
+}
 export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'exit' }> = {
   ArrowUp: { side: 'active', act: 'buy' },   // Shift+↑ buys the ACTIVE side (Partha 2026-12-15)
   ArrowLeft: { side: 'ce', act: 'exit' },
@@ -51,7 +63,7 @@ export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'e
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'super' | 'tsl' | 'help' | 'close' } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'super' | 'tsl' | 'help' | 'close' | 'pct'; digit?: string } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
@@ -62,6 +74,7 @@ export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; 
     if (e.key === 'ArrowUp') return { side: 'ce', act: 'select' };
     if (e.key === 'ArrowDown') return { side: 'pe', act: 'select' };
     // (letters work with Caps Lock too; Partha 2026-12-15)
+    if (e.key in PCT_KEYS) return { side: 'active', act: 'pct', digit: e.key };   // 1 / 7 / 5 / 2 = Use Capital %
     if (e.key === 's' || e.key === 'S') return { side: 'active', act: 'super' };    // S = Super order on / off
     if (e.key === 't' || e.key === 'T') return { side: 'active', act: 'tsl' };      // T = SL ⇄ TSL
     if (e.key === 'x' || e.key === 'X') return { side: 'active', act: 'autoExit' }; // X = auto exit at target on / off
@@ -301,6 +314,10 @@ export function TradePanel({
   helpRef.current = help;
   const activeRef = useRef<Side>('ce');
   const autoExitToggle = useRef<(() => void) | null>(null);   // set by the settings strip
+  const pctRef = useRef(pct);
+  pctRef.current = pct;
+  const setPctRef = useRef(setPct);
+  setPctRef.current = setPct;
   const exitsRef = useRef(exits);
   exitsRef.current = exits;
   const setExitsRef = useRef(setExits);
@@ -316,6 +333,12 @@ export function TradePanel({
       if (k.act === 'help') { setHelp((h) => !h); return; }
       if (k.act === 'close') { setHelp(false); return; }
       if (k.act === 'select') { setPicked(k.side as Side); return; }
+      if (k.act === 'pct') {
+        if (e.repeat) return;
+        const next = pctForKey(k.digit!, pctRef.current);
+        if (next != null) { setPctRef.current(next); toast.message(`Use Capital ${next}%`); }
+        return;
+      }
       if (k.act === 'autoExit') {
         if (!e.repeat) autoExitToggle.current?.();
         return;
@@ -371,6 +394,7 @@ export const KEY_HELP: Array<[string, string]> = [
   ['Shift + ↑', 'Buy the active side (market, with the settings shown)'],
   ['Shift + ←', 'Exit all open CALL trades'],
   ['Shift + →', 'Exit all open PUT trades'],
+  ['1 / 7 / 5 / 2', 'Use Capital: 1 = 100% ⇄ 10% · 7 = 75% · 5 = 50% ⇄ 5% · 2 = 25%'],
   ['S', 'Super order on / off'],
   ['T', 'Stop loss ⇄ trailing stop loss'],
   ['X', 'Auto exit at target on / off'],
@@ -856,6 +880,7 @@ function TradeSettings({
               data-active={pct === p || undefined}
               className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${pct === p ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
               onClick={() => setPct(p)}
+              title={`Key: ${String(p)[0]}`}
             >
               {p}%
             </button>

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
-import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf } from './TradePanel';
+import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 import { AppBarBalance } from './BalanceStrip';
 
@@ -584,12 +584,37 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(toastMessage).toHaveBeenLastCalledWith('Super order activated');
   });
 
+  it('Use Capital keys: first digit; 1 toggles 100 ⇄ 10, 5 toggles 50 ⇄ 5', () => {
+    expect(pctForKey('1', 50)).toBe(100);
+    expect(pctForKey('1', 100)).toBe(10);
+    expect(pctForKey('1', 10)).toBe(100);
+    expect(pctForKey('5', 25)).toBe(50);
+    expect(pctForKey('5', 50)).toBe(5);
+    expect(pctForKey('5', 5)).toBe(50);
+    expect(pctForKey('7', 5)).toBe(75);
+    expect(pctForKey('2', 75)).toBe(25);
+    expect(pctForKey('9', 50)).toBeNull();
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const on = (p: number) => getByTestId(`pct-${p}`).hasAttribute('data-active');
+    key('1', { shiftKey: false });
+    expect(on(100)).toBe(true);
+    key('1', { shiftKey: false });
+    expect(on(10)).toBe(true);
+    key('5', { shiftKey: false });
+    expect(on(50)).toBe(true);
+    key('5', { shiftKey: false });
+    expect(on(5)).toBe(true);
+    expect(toastMessage).toHaveBeenLastCalledWith('Use Capital 5%');
+    fireEvent.keyDown(getByTestId('sl-pct'), { key: '7' });                    // typing: nothing
+    expect(on(5)).toBe(true);
+  });
+
   it('? shows / hides the key help; Esc closes it', () => {
     const { queryByTestId, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect(queryByTestId('key-help')).toBeNull();
     key('?');
     const keys = Array.from(getByTestId('key-help').querySelectorAll('[data-help-key]')).map((k) => k.textContent);
-    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ←', 'Shift + →', 'S', 'T', 'X', '?', 'Esc']);
+    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ←', 'Shift + →', '1 / 7 / 5 / 2', 'S', 'T', 'X', '?', 'Esc']);
     key('?');
     expect(queryByTestId('key-help')).toBeNull();
     key('?');
