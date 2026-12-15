@@ -86,7 +86,7 @@ describe('journey column', () => {
     expect(rows).toHaveLength(250);
     expect(rows[0].getAttribute('data-row-status')).toBe('current');
     expect(rows[0].className).toContain('bg-yellow-400');
-    expect(rows[0].className).toContain('[&>span]:border-white/10');   // very light cell borders everywhere
+    expect(rows[0].className).toContain('[&>span]:border-white/[0.06]');   // very light cell borders everywhere
     expect(container.querySelector('[data-grid-head]')!.className).toContain('[&>span]:border-r');
   });
 
