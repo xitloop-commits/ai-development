@@ -56,7 +56,7 @@ Dhan caps each account at **5 concurrent WebSocket connections**. Lubas spreads 
 | Account | Client ID | WS subscriptions | Used by |
 |---|---|---|---|
 | `dhan-primary-ac` (primary) | `1101615161` | 1 UI tick feed + 1 order-update = **2 / 5** | Manual trading (my-live / my-paper channels) |
-| `dhan-secondary-ac` (spouse) | `1111388877` | 4 TFA processes + 1 order-update = **5 / 5** | AI Live / AI Paper channels |
+| `dhan-secondary-ac` (spouse) | `1111388877` | 4 TFA processes + 1 order-update = **5 / 5** | AI Live / AI Paper channels — **TURNED OFF 2026-12-15** (TFA / AI not used): the server no longer logs in to this account (`SECONDARY_AC_ON = false` in `server/broker/brokerService.ts`); flip to `true` to bring it back. |
 
 **Headroom:** zero on `dhan-secondary-ac`. Any concurrent TFA on the `ui-refactoring` worktree (or a second instance on the same account) hits the cap and gets refused. The order-routing implications of dual-account live in [05 Execution](05_execution.md).
 

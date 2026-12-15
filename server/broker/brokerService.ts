@@ -50,6 +50,9 @@ export type Channel =
 /** Per-trade attribution / kill-switch grouping. */
 export type Workspace = "ai" | "my";
 
+/** Secondary (spouse) Dhan account — only fed TFA / AI. Off since 2026-12-15 (not used). */
+export const SECONDARY_AC_ON = false;
+
 // ─── Singleton State ────────────────────────────────────────────
 
 interface BSAAdapters {
@@ -400,7 +403,13 @@ export async function initBrokerService(): Promise<void> {
   // than the access token (which is the output — empty until the first refresh).
   // If connect() throws (auth credentials wrong, network down, etc.) we leave
   // adapters.dhanAiData null so getAdapter("live") falls back to the primary.
-  try {
+  // TURNED OFF (Partha 2026-12-15): TFA / AI features are not used, so the
+  // secondary account is not logged in at all — no token refresh, no price
+  // feed, no order-update socket (its dead feed raised the "gave up" alert).
+  // Its saved credentials stay in broker_configs; set true to bring it back.
+  if (!SECONDARY_AC_ON) {
+    log.info("DhanAdapter (ai-data) secondary account turned off — not connecting (SECONDARY_AC_ON = false)");
+  } else try {
     const aiDataConfig = await getBrokerConfig("dhan-secondary-ac");
     const auth = (aiDataConfig as any)?.auth ?? {};
     const hasAuthCreds = !!auth.clientId && !!auth.pin && !!auth.totpSecret;

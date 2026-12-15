@@ -78,7 +78,7 @@ Channels are the product of **workspace × mode**:
 | Account | Dhan Client ID | WS subscriptions | Order channels owned |
 |---|---|---|---|
 | `dhan-primary-ac` (primary) | `1101615161` | 1 UI tick + 1 order-update = **2 / 5** | `my-live`, `testing-live` |
-| `dhan-secondary-ac` (spouse) | `1111388877` | 4 TFA (System 01) + 1 order-update = **5 / 5** | `ai-live` |
+| `dhan-secondary-ac` (spouse) | `1111388877` | 4 TFA (System 01) + 1 order-update = **5 / 5** | `ai-live` — **TURNED OFF 2026-12-15** (TFA / AI not used): the server no longer logs in to this account (`SECONDARY_AC_ON = false` in `server/broker/brokerService.ts`); flip to `true` to bring it back. |
 
 **Independent capital pools.** AI Live capital is funded from the spouse's own income/savings (no gift trail — tax-clubbing risk resolved 2026-04-25). The dual-account design is what lets the platform run real-money AI Live and Partha's manual trading on the same desk without WebSocket contention or commingled capital.
 

@@ -117,6 +117,12 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
      2026-12-15): MARKET entry + NSE_FNO + INTRADAY are in the allowed lists; `trailingJump` = ₹ step the stop trails
      by; after the buy fills only target / stop price + trail step can be modified. NOT in the docs (live test shows):
      any limit on target/stop distance, other-leg cancel on fill, end-of-day handling.
+23. *(2026-12-15, DONE)* **Secondary (spouse) Dhan account turned off** — TFA / AI features are not used, and its live
+   price feed was refused by Dhan at every start (accepted then dropped, code 1006, likely an expired Data API
+   subscription; that account is also already at 5 / 5 connections), raising "feed gave up — max reconnect attempts
+   exceeded". Server no longer logs in to it (`SECONDARY_AC_ON = false`, `server/broker/brokerService.ts`); all live
+   orders already use the primary account only. Credentials kept in `broker_configs`; flip to `true` to restore
+   (TFA would need it). Takes effect at the next server start. Also: top-bar CHARTS + NIFTY buttons removed.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

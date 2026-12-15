@@ -143,7 +143,7 @@ Two Dhan accounts:
 | Account | Dhan Client ID | Channels owned | WS budget |
 |---|---|---|---|
 | `dhan-primary-ac` (primary) | `1101615161` | `my-live`, `testing-live` | 2 / 5 (UI tick + order-update) |
-| `dhan-secondary-ac` (spouse) | `1111388877` | `ai-live` | 5 / 5 (4 TFA + 1 order-update) |
+| `dhan-secondary-ac` (spouse) | `1111388877` | `ai-live` — **TURNED OFF 2026-12-15** (TFA / AI not used): the server no longer logs in to this account (`SECONDARY_AC_ON = false` in `server/broker/brokerService.ts`); flip to `true` to bring it back. | 5 / 5 (4 TFA + 1 order-update) |
 
 Full design lives in [05 Execution §4](05_execution.md). Operationally for the launcher: TFA always points at `--broker-id=dhan-secondary-ac`; the desktop UI tick feed always points at `dhan-primary-ac` (primary). Two startup-time decisions, both encoded in the start-*.bat scripts.
 
