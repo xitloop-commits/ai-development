@@ -145,6 +145,12 @@ describe("journey — settings, funds, today, grid", () => {
     const s = journeyToday(stamped, closes, "2026-12-15", { net: 0, count: 0 }).state;
     expect(s.day).toBe(2);
     expect(s.targetPct).toBe(2);
+    // changed again later the same day → added, not replacing: the earlier trades still keep 5%
+    const again = cfg({ rates: withRates(stamped, "2026-12-15", { targetPct: 1, reservePct: 0 }, 2, at("2026-12-15", 40)) });
+    expect(again.rates).toHaveLength(3);
+    const s2 = journeyToday(again, closes, "2026-12-15", { net: 0, count: 0 }).state;
+    expect(s2.day).toBe(2);
+    expect(s2.targetPct).toBe(1);
   });
 
   it("a change applies from the CURRENT day only — days done earlier the same date keep their %", () => {

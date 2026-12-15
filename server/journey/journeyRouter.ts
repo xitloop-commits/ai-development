@@ -51,14 +51,16 @@ async function settingsRates(): Promise<{ targetPct: number; reservePct: number 
 }
 
 /**
- * Put a rates entry starting at cycle day `fromDay` on `date` (replaces one made
- * for the same date + day). No `fromDay` = the whole date. (Partha 2026-12-15:
+ * Put a rates entry starting at cycle day `fromDay` on `date`, made at `at` (kept
+ * as history). No `fromDay` = the whole date. (Partha 2026-12-15:
  * a change applies to the current day and on — never to days already done.)
  */
 export function withRates(
   cfg: JourneyConfig, date: string, r: { targetPct: number; reservePct: number }, fromDay?: number, at?: number,
 ): JourneyConfig["rates"] {
-  const same = (x: JourneyConfig["rates"][number]) => x.from === date && (x.fromDay ?? null) === (fromDay ?? null);
+  // A timed change is ADDED (history kept: trades before it keep the older rate); an untimed one replaces.
+  const same = (x: JourneyConfig["rates"][number]) =>
+    at == null && x.at == null && x.from === date && (x.fromDay ?? null) === (fromDay ?? null);
   return sortRates([...cfg.rates.filter((x) => !same(x)),
     { from: date, ...(fromDay != null ? { fromDay } : {}), ...(at != null ? { at } : {}), ...r }]);
 }

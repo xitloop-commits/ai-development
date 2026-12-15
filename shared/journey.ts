@@ -144,9 +144,9 @@ export function istDate(ms: number): string {
   return new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
 }
 
-/** Entries in time order: by date, then by cycle day (whole-date entries first). */
+/** Entries in time order: by date, then cycle day (whole-date first), then when made. */
 export function sortRates(rates: JourneyRates[]): JourneyRates[] {
-  return [...rates].sort((a, b) => a.from.localeCompare(b.from) || (a.fromDay ?? 0) - (b.fromDay ?? 0));
+  return [...rates].sort((a, b) => a.from.localeCompare(b.from) || (a.fromDay ?? 0) - (b.fromDay ?? 0) || (a.at ?? 0) - (b.at ?? 0));
 }
 
 /**
