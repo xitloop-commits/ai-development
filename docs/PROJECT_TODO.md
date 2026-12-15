@@ -48,6 +48,9 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
 - **Today's profit** = booked profit **from Dhan** (read at app start + after every trade close) **+ live profit of
   open trades** (ticks). Shown before / after charges (charges from the app's calculator); completion uses after-charges.
 - Top section shows the **current day** by default; an **expand button** opens the **full 250-day grid** (like the sheet).
+- **Current-day view (one line):** Day N of 250 · date · capital · target (₹ and %) · profit today (booked + open,
+  before / after charges) · still needed · progress bar (green to target, red side for loss) · status (in progress /
+  target reached — close open trades / day complete ✓) · **days remaining** (250 − completed) · reserve · ⚙ · expand.
 
 **Still to decide:** use of the reserved space above the strike line; journey items from the
 250-day plan (day N, target, progress, loss limit, day complete) — where they go.
