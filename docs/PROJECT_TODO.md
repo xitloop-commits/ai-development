@@ -133,6 +133,9 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    ±100 to start, marks every 5 (labels every 50), both ends grow in steps of 5 so 0 stays centred. H / L text hides
    when it would overlap "now". `scaleModel` + `PointScale` in TradePanel.tsx; tested. Trade rows also got a **Buy** column
    (buy price, after Lots; hover = sell price on closed rows).
+25. *(2026-12-15, DONE)* **API auto-starts at power-on** — "Lubas API" shortcut in the Windows Startup folder runs
+   `startup\start-api.bat` minimized at sign-in (auto-login is on, MongoDB is an Automatic service). No admin needed;
+   undo = delete the shortcut. Details in [10 Launcher & Ops §3](systems/10_launcher_ops.md).
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

@@ -68,6 +68,11 @@ Single source of truth for **Lubas itself** — the local control plane that sta
 
 ## 3. The 4 Windows scheduled tasks
 
+> **Current setup (2026-12-15):** none of the tasks below are registered on this machine. The API server auto-starts
+> instead from a **"Lubas API" shortcut in the Windows Startup folder** (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`)
+> → `cmd /K startup\start-api.bat`, minimized, every day. Windows auto-login is on, so it starts seconds after power-on.
+> MongoDB is a Windows service (Automatic). Undo = delete the shortcut. TFA / SEA / blast-paper are no longer started at all.
+
 Registered by `startup/install-scheduled-tasks.ps1` (one elevated run per machine activates all four):
 
 | Task | Trigger | What it runs |
