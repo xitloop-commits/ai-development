@@ -17,6 +17,7 @@ const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
 });
 
 const setRates = vi.fn(async () => ({}));
+const setAutoExit = vi.fn(async () => ({}));
 const DATA = {
   config: { startDate: '2026-12-15', startCapital: 54_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 0 }], fundAdds: [] },
   closes: [],
@@ -29,6 +30,7 @@ vi.mock('@/lib/trpc', () => ({
     journey: {
       get: { useQuery: () => ({ data: DATA, refetch: vi.fn() }) },
       setRates: { useMutation: () => ({ mutateAsync: setRates }) },
+      setAutoExit: { useMutation: () => ({ mutateAsync: setAutoExit, isPending: false }) },
     },
   },
 }));
@@ -95,5 +97,14 @@ describe('journey column', () => {
     const { container } = render(<JourneyPanel lines={lines} />);
     const dates = Array.from(container.querySelectorAll('[data-grid-row] [data-date]')).slice(0, 4).map((d) => d.textContent);
     expect(dates).toEqual(['15/12/26', '', '', '16/12/26']);
+  });
+
+  it('auto exit at target: switch is OFF by default; ticking it turns it on (server side)', async () => {
+    const { getByTestId } = render(<JourneyPanel lines={[]} />);
+    const box = getByTestId('journey-auto-exit') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await Promise.resolve();
+    expect(setAutoExit).toHaveBeenCalledWith({ on: true });
   });
 });

@@ -56,6 +56,7 @@ vi.mock('@/lib/trpc', () => ({
     journey: {
       get: { useQuery: () => ({ data: undefined, isError: false, refetch: () => {} }) },
       setRates: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
+      setAutoExit: { useMutation: () => ({ mutateAsync: async () => ({}), isPending: false }) },
     },
     executor: { placeTrade: { useMutation: () => ({ mutateAsync: async () => ({}) }) } },
     myOrders: {

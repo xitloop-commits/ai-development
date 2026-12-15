@@ -23,7 +23,7 @@ import { ratesOn, type JourneyClose, type JourneyConfig } from "../../shared/jou
 /** Partha 2026-12-15: the journey starts fresh today with ₹54,000. */
 export const JOURNEY_START = { startDate: "2026-12-15", startCapital: 54_000 };
 
-interface JourneyDoc extends JourneyConfig { key: string }
+interface JourneyDoc extends JourneyConfig { key: string; autoExitAtTarget?: boolean }
 
 const journeySchema = new Schema<JourneyDoc>(
   {
@@ -32,6 +32,8 @@ const journeySchema = new Schema<JourneyDoc>(
     startCapital: { type: Number, required: true },
     rates: [{ _id: false, from: String, targetPct: Number, reservePct: Number }],
     fundAdds: [{ _id: false, date: String, amount: Number }],
+    /** Sell all open trades once the day's target is reached. OFF by default (Partha 2026-12-15). */
+    autoExitAtTarget: { type: Boolean, default: false },
   },
   { timestamps: true, collection: "journey_config" },
 );
@@ -53,7 +55,7 @@ export function withRates(cfg: JourneyConfig, date: string, r: { targetPct: numb
   return [...cfg.rates.filter((x) => x.from !== date), { from: date, ...r }].sort((a, b) => a.from.localeCompare(b.from));
 }
 
-async function loadConfig(): Promise<JourneyConfig> {
+export async function loadConfig(): Promise<JourneyConfig> {
   const today = istToday();
   const now = await settingsRates();
   let doc = await JourneyModel.findOne({ key: "live" }).lean();
@@ -78,7 +80,7 @@ async function loadConfig(): Promise<JourneyConfig> {
 }
 
 /** Fully closed trades on saved days from the start up to (not incl.) today. */
-async function pastCloses(startDate: string, today: string): Promise<JourneyClose[]> {
+export async function pastCloses(startDate: string, today: string): Promise<JourneyClose[]> {
   const days = (await daysWithFills().catch(() => [] as string[])).filter((d) => d >= startDate && d < today);
   const out: JourneyClose[] = [];
   for (const d of days) {
@@ -90,6 +92,12 @@ async function pastCloses(startDate: string, today: string): Promise<JourneyClos
     }
   }
   return out;
+}
+
+/** Is "auto exit at target" on? (default off) */
+export async function autoExitOn(): Promise<boolean> {
+  const doc = await JourneyModel.findOne({ key: "live" }, { autoExitAtTarget: 1 }).lean();
+  return doc?.autoExitAtTarget === true;
 }
 
 /** NSE trading holidays (settlement-only days are still trading days). */
@@ -105,8 +113,17 @@ export const journeyRouter = router({
     const today = istToday();
     const config = await loadConfig();
     const closes = await pastCloses(config.startDate, today);
-    return { config, closes, holidays: nseHolidays(), today };
+    return { config, closes, holidays: nseHolidays(), today, autoExitAtTarget: await autoExitOn() };
   }),
+
+  /** Switch: sell all open trades once the day's target is reached (runs on the server). */
+  setAutoExit: protectedProcedure
+    .input(z.object({ on: z.boolean() }))
+    .mutation(async ({ input }) => {
+      await loadConfig(); // makes sure the doc exists
+      await JourneyModel.updateOne({ key: "live" }, { $set: { autoExitAtTarget: input.on } });
+      return { autoExitAtTarget: input.on };
+    }),
 
   /** ⚙ — change daily target % / reserve % from today on; also saved to Settings. */
   setRates: protectedProcedure

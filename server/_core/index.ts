@@ -31,6 +31,10 @@ import { startSubscriptionAlertScheduler } from "./subscriptionAlert";
 import { startMcxLotScheduler } from "../broker/adapters/dhan/mcxLots";
 import { startSessionSummaryScheduler, stopSessionSummaryScheduler } from "./sessionSummaryScheduler";
 import { startEodSquareoffScheduler, stopEodSquareoffScheduler } from "../executor/eodSquareoffScheduler";
+import { autoExitWatcher } from "../journey/autoExitAtTarget";
+import { autoExitOn, loadConfig, pastCloses } from "../journey/journeyRouter";
+import { orderLedgerService } from "../orders/orderLedgerService";
+import { exitLines } from "../executor/lineExit";
 import { startAlertPurgeScheduler, stopAlertPurgeScheduler } from "./alertPurgeScheduler";
 
 const bootLog = createLogger("BOOT", "Server");
@@ -342,7 +346,16 @@ async function startServer() {
     // few minutes before each bell (configurable, NSE 15:25 / MCX 23:25). The
     // backstop that stops trades riding overnight.
     startEodSquareoffScheduler();
+    // T201 — auto exit at target (journey switch, OFF by default; Partha 2026-12-15).
+    autoExitWatcher.start({
+      isOn: autoExitOn,
+      config: loadConfig,
+      pastCloses: (cfg, today) => pastCloses(cfg.startDate, today),
+      ledger: () => orderLedgerService.get(),
+      exit: (ids) => exitLines(ids),
+    });
     registerShutdownHook("eodSquareoff", () => stopEodSquareoffScheduler(), 200);
+    registerShutdownHook("autoExitAtTarget", () => autoExitWatcher.stop(), 200);
   });
 }
 
