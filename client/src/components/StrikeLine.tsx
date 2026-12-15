@@ -9,8 +9,8 @@
  *     "stronger / weaker" note from the LAST 5 MINUTES (server chain memory);
  *   - the stretch from yesterday's close to Nifty now is green (above) / red (below);
  *   - Nifty-now marker shows the level, plus the move since the LAST EXIT once there is one;
- *   - trade markers 1, 2, 3… at Nifty's price when the order happened, as solid
- *     arrows pointing at the line: CALLS on the left (▶), PUTS on the right (◀);
+ *   - trade markers 1, 2, 3… at Nifty's price when the order happened, as tiny
+ *     triangles (like the day-low ▼) pointing at the line: CALLS left (▶), PUTS right (◀);
  *     entry blue, exit green (profit) / red (loss) with the points gained / lost.
  *     Only OPEN trades are in colour; closed ones are grey (Partha 2026-12-15);
  *   - yesterday's close and today's open markers show how far Nifty now is from
@@ -366,29 +366,22 @@ function LevelLabel({ mark, name, level, spot, top }: { mark: string; name: stri
   );
 }
 
-/** Solid arrow pointing at the line; number inside; exit shows its points. */
+/**
+ * Tiny triangle pointing at the line — same style as the day-low ▼ marker
+ * (Partha 2026-12-15): ▶ for calls (left of the line), ◀ for puts (right).
+ * Trade number beside it; an exit also shows its points.
+ */
 function TradeArrow({ m, top }: { m: Marker; top: string }) {
   const left = m.side === 'ce';
-  // entry right next to the line, exit one arrow further out
-  const gap = m.kind === 'entry' ? '0.3rem' : '2rem';
+  // entry right next to the line, exit one step further out
+  const gap = m.kind === 'entry' ? '0.25rem' : '1.4rem';
   const colour = m.faded
-    ? 'bg-muted-foreground/35 text-background'
-    : m.tone === 'blue' ? 'bg-blue-500 text-white' : m.tone === 'green' ? 'bg-bullish text-white' : 'bg-bearish text-white';
-  const arrow = (
-    <div
-      className={`flex h-4 w-6 items-center text-[0.5625rem] font-bold leading-none ${left ? 'justify-start pl-1' : 'justify-end pr-1'} ${colour}`}
-      style={{ clipPath: left ? 'polygon(0 0, 65% 0, 100% 50%, 65% 100%, 0 100%)' : 'polygon(35% 0, 100% 0, 100% 100%, 35% 100%, 0 50%)' }}
-    >
-      {m.n}
-    </div>
-  );
+    ? 'text-muted-foreground/50'
+    : m.tone === 'blue' ? 'text-blue-500' : m.tone === 'green' ? 'text-bullish' : 'text-bearish';
+  const glyph = <span className="text-[0.5rem] leading-none">{left ? '▶' : '◀'}</span>;
+  const num = <span className="text-[0.5rem] leading-none tabular-nums">{m.n}</span>;
   const pts = m.points != null && (
-    <span
-      data-points
-      className={`text-[0.5625rem] font-semibold tabular-nums ${m.faded ? 'text-muted-foreground/60' : m.points >= 0 ? 'text-bullish' : 'text-bearish'}`}
-    >
-      {signed(m.points, 1)}
-    </span>
+    <span data-points className="text-[0.5rem] leading-none font-semibold tabular-nums">{signed(m.points, 1)}</span>
   );
   return (
     <div
@@ -397,10 +390,10 @@ function TradeArrow({ m, top }: { m: Marker; top: string }) {
       data-tone={m.tone}
       data-faded={m.faded || undefined}
       title={`${m.side === 'ce' ? 'CALL' : 'PUT'} ${m.kind === 'entry' ? 'entry' : 'exit'} ${m.n} · Nifty ${fmtNum(m.price)}${m.points != null ? ` · ${signed(m.points, 2)} pts` : ''}`}
-      className={`absolute -translate-y-1/2 flex items-center gap-0.5 ${m.faded ? 'z-[2]' : 'z-[3]'}`}
+      className={`absolute -translate-y-1/2 flex items-center gap-[2px] ${colour} ${m.faded ? 'z-[2]' : 'z-[3]'}`}
       style={left ? { top, right: `calc(50% + ${gap})` } : { top, left: `calc(50% + ${gap})` }}
     >
-      {left ? <>{pts}{arrow}</> : <>{arrow}{pts}</>}
+      {left ? <>{pts}{num}{glyph}</> : <>{glyph}{num}{pts}</>}
     </div>
   );
 }
