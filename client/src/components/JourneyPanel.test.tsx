@@ -130,6 +130,8 @@ describe('journey column', () => {
     expect(sum.className).toContain(sum.getAttribute('data-tone') === 'loss' ? 'bg-red-950' : 'bg-green-950');   // dark green / red
     expect(sum.className).toContain('border-y');                       // row border
     expect(sum.querySelectorAll('[data-sum-cell]')).toHaveLength(10);  // one bordered cell per column
+    const bordered = Array.from(sum.querySelectorAll('[data-sum-cell]')).map((c) => c.className.includes('border-r'));
+    expect(bordered).toEqual([false, false, false, false, false, true, true, false, true, false]);   // only Profit, %, Reserve
     expect(sum.querySelector('[data-sum-profit]')!.textContent).toMatch(/^₹[\d,]+$/);
     expect(container.querySelectorAll('[data-grid-row]')).toHaveLength(250);   // summary rows don't count as days
   });

@@ -246,7 +246,8 @@ function SummaryRow({ s }: { s: DateSummary }) {
       style={{ gridTemplateColumns: GRID_COLS }}>
       {cells.map(([attr, txt], k) => (
         <span key={k} {...(attr ? { [attr]: '' } : {})} data-sum-cell
-          className={`text-right px-1 py-0.5 border-white/15 ${k === 0 ? 'border-x' : 'border-r'}`}>{txt}</span>
+          // borders only around the columns that show a value (Partha 2026-12-15)
+          className={`text-right px-1 py-0.5 border-white/15 ${attr ? `border-r ${cells[k - 1]?.[0] ? '' : 'border-l'}` : ''}`}>{txt}</span>
       ))}
     </div>
   );
