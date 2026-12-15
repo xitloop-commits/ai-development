@@ -124,7 +124,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    orders already use the primary account only. Credentials kept in `broker_configs`; flip to `true` to restore
    (TFA would need it). Takes effect at the next server start. Also: top-bar CHARTS + NIFTY buttons removed. **TFA start scripts removed** too: `startup/start-tfa.bat`
    deleted; Start All (`start-all.bat`) now starts the SERVER ONLY — no TFA, SEA or blast-paper windows (SEA / blast-paper
-   only read TFA output); launcher
+   only read TFA output); `start-sea.bat` + `start-blast-paper.bat` deleted and the launcher's "Run SEA" + "Live Sim" items removed; launcher
    "Record" item and the 4 desktop TFA shortcuts gone; `status.py` / `lubas-status.bat` no longer need a TFA running.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,

@@ -3371,9 +3371,9 @@ def main() -> None:
         RootItem("Replay       (raw → data/features/)",    "F", act_replay),
         RootItem("Train        (features → models/)",      "T", act_train),
         RootItem("Evaluate     (score + compare 2 model versions)", "B", act_evaluate),
-        RootItem("Run SEA      (live features → signals/)", "I", act_sea),
+        # "Run SEA" removed 2026-12-15 — SEA / AI not used, start-sea.bat deleted.
         RootItem("SMA-Model    (learned SMA5 rider → paper only)", "M", act_sma_model),
-        RootItem("Live Sim     (SEA for replay: auto-trade + no stale guard)", "S", act_live_sim),
+        # "Live Sim" (SEA for replay) removed 2026-12-15 — start-sea.bat deleted.
         RootItem("Watch        (live dashboards)",         "W", act_watch),
         RootItem("Screen       (market status — 2x2 order flow)", "D", act_market_screen),
         RootItem("TCS2         (tick collection — 1 process per instrument)", "2", act_tcs2),
