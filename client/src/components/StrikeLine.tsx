@@ -369,17 +369,16 @@ function LevelLabel({ mark, name, level, spot, top }: { mark: string; name: stri
 /**
  * Tiny triangle pointing at the line — same style as the day-low ▼ marker
  * (Partha 2026-12-15): ▶ for calls (left of the line), ◀ for puts (right).
- * Trade number beside it; an exit also shows its points.
+ * No trade number (Partha 2026-12-15); an exit shows its points just beside it.
  */
 function TradeArrow({ m, top }: { m: Marker; top: string }) {
   const left = m.side === 'ce';
   // entry right next to the line, exit one step further out
-  const gap = m.kind === 'entry' ? '0.25rem' : '1.4rem';
+  const gap = m.kind === 'entry' ? '0.25rem' : '1rem';
   const colour = m.faded
     ? 'text-muted-foreground/50'
     : m.tone === 'blue' ? 'text-blue-500' : m.tone === 'green' ? 'text-bullish' : 'text-bearish';
   const glyph = <span className="text-[0.5rem] leading-none">{left ? '▶' : '◀'}</span>;
-  const num = <span className="text-[0.5rem] leading-none tabular-nums">{m.n}</span>;
   const pts = m.points != null && (
     <span data-points className="text-[0.5rem] leading-none font-semibold tabular-nums">{signed(m.points, 1)}</span>
   );
@@ -393,7 +392,7 @@ function TradeArrow({ m, top }: { m: Marker; top: string }) {
       className={`absolute -translate-y-1/2 flex items-center gap-[2px] ${colour} ${m.faded ? 'z-[2]' : 'z-[3]'}`}
       style={left ? { top, right: `calc(50% + ${gap})` } : { top, left: `calc(50% + ${gap})` }}
     >
-      {left ? <>{pts}{num}{glyph}</> : <>{glyph}{num}{pts}</>}
+      {left ? <>{pts}{glyph}</> : <>{glyph}{pts}</>}
     </div>
   );
 }
