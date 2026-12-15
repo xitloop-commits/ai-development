@@ -142,11 +142,13 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   );
 }
 
-const GRID_COLS = '2rem 4rem 1fr 2.25rem 1fr 1fr 2.75rem 1fr 1fr 3.5rem';
+// money columns may shrink (minmax 0) so the table always fits its column — no sideways scroll (Partha 2026-12-15)
+const M = 'minmax(0,1fr)';
+const GRID_COLS = `1.75rem 3.25rem ${M} 2rem ${M} ${M} 2.5rem ${M} ${M} 2.25rem`;
 /** Softer text for completed days + today (not as bright as plain white). */
 const SOFT_TEXT = 'text-foreground/60 [&_.text-bullish]:text-bullish/60 [&_.text-bearish]:text-bearish/60';
 /** Very light cell borders across the whole table (Partha 2026-12-15) — every column + row. */
-const CELL_LINES = '[&>span]:border-r [&>span]:border-white/[0.06] [&>span:first-child]:border-l [&>span]:px-1 [&>span]:py-0.5';
+const CELL_LINES = '[&>span]:border-r [&>span]:border-white/[0.06] [&>span:first-child]:border-l [&>span]:px-0.5 [&>span]:py-0.5 [&>span]:whitespace-nowrap [&>span]:overflow-hidden [&>span]:text-ellipsis';
 /** Columns: a % after Target = that day's target %; a % after Profit = profit ÷ capital (Partha 2026-12-15). */
 const GRID_HEAD: [string, string][] = [
   ['Day', ''], ['Date', ''], ['Capital', ''], ['%', "That day's target %"], ['Target', ''],
@@ -192,9 +194,9 @@ function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSumma
   return (
     <div data-testid="journey-grid" className="flex-1 min-h-0 flex flex-col">
       <div data-grid-head className={`grid text-[0.5625rem] uppercase text-muted-foreground px-2 border-y border-white/[0.06] ${CELL_LINES}`} style={{ gridTemplateColumns: GRID_COLS }}>
-        {GRID_HEAD.map(([h, tip], k) => <span key={k} data-col={h} title={tip || undefined} className="text-right pr-1 first:text-left">{h}</span>)}
+        {GRID_HEAD.map(([h, tip], k) => <span key={k} data-col={h} title={tip || undefined} className="text-right first:text-left">{h}</span>)}
       </div>
-      <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
+      <div ref={box} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         {rows.map((r, i) => (
           <Fragment key={r.day}>
           <div
@@ -209,17 +211,17 @@ function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSumma
           >
             <span>{r.day}</span>
             {/* a date shows once — repeats (several days done the same date) stay blank */}
-            <span data-date className="text-right pr-1">{i > 0 && rows[i - 1].date === r.date ? '' : dmy(r.date)}</span>
-            <span className="text-right pr-1">{rs(r.capital)}</span>
-            <span data-target-pct className="text-right pr-1 text-muted-foreground">{pctTxt(r.targetPct)}</span>
-            <span className="text-right pr-1">{rs(r.target)}</span>
-            <span className={`text-right pr-1 ${r.status === 'gift' ? 'text-bullish' : r.profit != null ? tone(r.profit) : ''}`}>{r.profit == null ? '' : rs(r.profit)}</span>
-            <span data-profit-pct className={`text-right pr-1 ${r.profit != null ? tone(r.earned ?? r.profit) : ''}`}>
+            <span data-date className="text-right">{i > 0 && rows[i - 1].date === r.date ? '' : dmy(r.date)}</span>
+            <span className="text-right">{rs(r.capital)}</span>
+            <span data-target-pct className="text-right text-muted-foreground">{pctTxt(r.targetPct)}</span>
+            <span className="text-right">{rs(r.target)}</span>
+            <span className={`text-right ${r.status === 'gift' ? 'text-bullish' : r.profit != null ? tone(r.profit) : ''}`}>{r.profit == null ? '' : rs(r.profit)}</span>
+            <span data-profit-pct className={`text-right ${r.profit != null ? tone(r.earned ?? r.profit) : ''}`}>
               {/* gift days: none — the whole profit's % shows on the day that earned it (Partha 2026-12-15) */}
               {r.status === 'gift' || r.profit == null || !(r.capital > 0) ? '' : `${((r.earned ?? r.profit) / r.capital * 100).toFixed(1)}%`}
             </span>
-            <span className="text-right pr-1">{r.stillNeeded == null ? '' : rs(r.stillNeeded)}</span>
-            <span className="text-right pr-1">{rs(r.reserve)}</span>
+            <span className="text-right">{r.stillNeeded == null ? '' : rs(r.stillNeeded)}</span>
+            <span className="text-right">{rs(r.reserve)}</span>
             <span className="text-right">
               {r.rating
                 ? <span data-rating={r.rating} title={RATING[r.rating][1]}>{RATING[r.rating][0]}</span>
@@ -252,7 +254,7 @@ function SummaryRow({ s }: { s: DateSummary }) {
       {cells.map(([attr, txt], k) => (
         <span key={k} {...(attr ? { [attr]: '' } : {})} data-sum-cell
           // borders only around the columns that show a value (Partha 2026-12-15)
-          className={`text-right px-1 py-0.5 border-white/15 ${attr ? `border-r ${cells[k - 1]?.[0] ? '' : 'border-l'}` : ''}`}>{txt}</span>
+          className={`text-right px-0.5 py-0.5 whitespace-nowrap overflow-hidden border-white/15 ${attr ? `border-r ${cells[k - 1]?.[0] ? '' : 'border-l'}` : ''}`}>{txt}</span>
       ))}
     </div>
   );
