@@ -197,6 +197,16 @@ describe('trade panel — screen', () => {
     expect((getByTestId('sl-pct') as HTMLInputElement).disabled).toBe(false);
   });
 
+  it('SL and Target % are picked from a 5–50% list (steps of 5)', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    for (const id of ['sl-pct', 'tgt-pct']) {
+      const el = getByTestId(id) as HTMLSelectElement;
+      expect(el.tagName).toBe('SELECT');
+      expect(Array.from(el.options).map((o) => o.textContent)).toEqual(['5%', '10%', '15%', '20%', '25%', '30%', '35%', '40%', '45%', '50%']);
+      expect(el.value).toBe('20');
+    }
+  });
+
   it('Buy: plain click only hints; Ctrl+click sends a MARKET, manual-exit order', async () => {
     expect(BUY_ENABLED).toBe(true);
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);

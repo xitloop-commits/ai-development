@@ -636,6 +636,23 @@ export function rowVisible(f: RowFilter, isOpen: boolean, net: number): boolean 
   return (isOpen ? f.open : f.closed) && (net < 0 ? f.lost : f.gained);
 }
 
+/** SL / Target % presets — pick from a list, no typing (Partha 2026-12-15). */
+export const EXIT_PCTS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50] as const;
+function PctPick({ testId, value, onPick }: { testId: string; value: number; onPick: (v: number) => void }) {
+  // an older saved value outside the list still shows (and stays picked) until changed
+  const opts = (EXIT_PCTS as readonly number[]).includes(value) ? EXIT_PCTS : [...EXIT_PCTS, value].sort((a, b) => a - b);
+  return (
+    <select
+      data-testid={testId}
+      value={value}
+      onChange={(e) => { const v = Number(e.target.value); if (v > 0) onPick(v); }}
+      className="bg-background px-1 tabular-nums text-foreground cursor-pointer outline-none"
+    >
+      {opts.map((p) => <option key={p} value={p}>{p}%</option>)}
+    </select>
+  );
+}
+
 /**
  * Trade settings strip — at the TOP of the panel, ONE set for both CALL and PUT (Partha 2026-12-15):
  * % of balance, stop loss, expiry, auto exit at target (server), show all trades.
@@ -703,7 +720,8 @@ function TradeSettings({
         </div>
       </div>
       <div className="flex items-center gap-3 flex-wrap">
-        <label className="flex items-center gap-1 text-muted-foreground">
+        {/* toggle + dropdown joined in one box (Partha 2026-12-15) */}
+        <div data-testid="sl-group" className="flex items-stretch rounded border border-border overflow-hidden">
           {/* no on/off box: a stop is always required (Partha 2026-12-15). SL ⇄ TSL: fixed stop or trailing stop (stays % below the highest price) */}
           <button
             type="button"
@@ -711,32 +729,14 @@ function TradeSettings({
             data-mode={exits.slMode}
             title={exits.slMode === 'TSL' ? 'Trailing stop: stays % below the highest price — click for a fixed stop' : 'Fixed stop: % below the buy — click for a trailing stop'}
             onClick={(e) => { e.preventDefault(); setExits({ ...exits, slMode: exits.slMode === 'SL' ? 'TSL' : 'SL' }); }}
-            className={`rounded border px-1 font-semibold ${exits.slMode === 'TSL' ? 'border-warning-amber/60 bg-warning-amber/20 text-warning-amber' : 'border-border bg-secondary text-foreground'}`}
+            className={`px-1.5 font-semibold border-r border-border ${exits.slMode === 'TSL' ? 'bg-warning-amber/20 text-warning-amber' : 'bg-secondary text-foreground'}`}
           >{exits.slMode} ⇄</button>
-          <input
-            data-testid="sl-pct"
-            type="number"
-            min={1}
-            max={90}
-            value={slPct}
-            onChange={(e) => setSlPct(Math.max(1, Math.min(90, Number(e.target.value) || DEFAULT_SL_PCT)))}
-            className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"
-          />
-          %
-        </label>
-        <label className="flex items-center gap-1 text-muted-foreground" title="Sell when the option is up this % from the buy price">
-          Target
-          <input
-            data-testid="tgt-pct"
-            type="number"
-            min={1}
-            max={500}
-            value={exits.tgtPct}
-            onChange={(e) => setExits({ ...exits, tgtPct: Math.max(1, Math.min(500, Number(e.target.value) || DEFAULT_TGT_PCT)) })}
-            className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"
-          />
-          %
-        </label>
+          <PctPick testId="sl-pct" value={slPct} onPick={setSlPct} />
+        </div>
+        <div data-testid="tgt-group" className="flex items-stretch rounded border border-border overflow-hidden" title="Sell when the option is up this % from the buy price">
+          <span className="px-1.5 font-semibold bg-secondary text-foreground border-r border-border flex items-center">Target</span>
+          <PctPick testId="tgt-pct" value={exits.tgtPct} onPick={(v) => setExits({ ...exits, tgtPct: v })} />
+        </div>
         <label
           className={`flex items-center gap-1 ${exits.superOn ? 'text-info-cyan font-semibold' : 'text-muted-foreground'}`}
           title="On: stop / target are held AT DHAN as a Super Order (still protected if this app is down); change them later in the Dhan app. Off: this app watches them."
