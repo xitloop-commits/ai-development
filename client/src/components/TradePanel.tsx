@@ -51,7 +51,7 @@ export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'e
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'super' | 'autoExit' | 'tsl' } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'sl' | 'tsl' } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
@@ -59,9 +59,10 @@ export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; 
   if (!e.shiftKey) {
     if (e.key === 'ArrowUp') return { side: 'ce', act: 'select' };
     if (e.key === 'ArrowDown') return { side: 'pe', act: 'select' };
-    if (e.key === 's' || e.key === 'S') return { side: 'active', act: 'super' };   // S = Super order on / off (Caps Lock too; Partha 2026-12-15)
+    // (letters work with Caps Lock too; Partha 2026-12-15)
+    if (e.key === 's' || e.key === 'S') return { side: 'active', act: 'sl' };       // S = fixed stop loss (SL)
+    if (e.key === 't' || e.key === 'T') return { side: 'active', act: 'tsl' };      // T = trailing stop (TSL)
     if (e.key === 'x' || e.key === 'X') return { side: 'active', act: 'autoExit' }; // X = auto exit at target on / off
-    if (e.key === 't' || e.key === 'T') return { side: 'active', act: 'tsl' };      // T = SL ⇄ TSL
     return null;
   }
   return TRADE_KEYS[e.key] ?? null;
@@ -311,18 +312,11 @@ export function TradePanel({
         if (!e.repeat) autoExitToggle.current?.();
         return;
       }
-      if (k.act === 'tsl') {
+      if (k.act === 'sl' || k.act === 'tsl') {
         if (e.repeat) return;
-        const mode = exitsRef.current.slMode === 'SL' ? 'TSL' : 'SL';
-        setExitsRef.current({ ...exitsRef.current, slMode: mode });
-        toast.message(mode === 'TSL' ? 'Trailing stop (TSL)' : 'Fixed stop (SL)');
-        return;
-      }
-      if (k.act === 'super') {
-        if (e.repeat) return;
-        const on = !exitsRef.current.superOn;
-        setExitsRef.current({ ...exitsRef.current, superOn: on });
-        toast.message(`Super order ${on ? 'ON' : 'OFF'}`);
+        const mode = k.act === 'tsl' ? 'TSL' : 'SL';
+        if (exitsRef.current.slMode !== mode) setExitsRef.current({ ...exitsRef.current, slMode: mode });
+        toast.message(mode === 'TSL' ? 'Trailing stop (TSL)' : 'Fixed stop loss (SL)');
         return;
       }
       if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
@@ -850,7 +844,7 @@ function TradeSettings({
             title={exits.slMode === 'TSL' ? 'Trailing stop: stays % below the highest price — click for a fixed stop' : 'Fixed stop: % below the buy — click for a trailing stop'}
             onClick={(e) => { e.preventDefault(); setExits({ ...exits, slMode: exits.slMode === 'SL' ? 'TSL' : 'SL' }); }}
             className={`px-1.5 font-semibold border-r border-border ${exits.slMode === 'TSL' ? 'bg-warning-amber/20 text-warning-amber' : 'bg-secondary text-foreground'}`}
-          >{exits.slMode} ⇄<kbd data-key-hint className="ml-1 text-[0.5625rem] font-normal opacity-60">T</kbd></button>
+          >{exits.slMode} ⇄<kbd data-key-hint className="ml-1 text-[0.5625rem] font-normal opacity-60">{exits.slMode === 'TSL' ? 'S' : 'T'}</kbd></button>
           <PctPick testId="sl-pct" value={slPct} onPick={setSlPct} />
         </div>
         <div data-testid="tgt-group" className="flex items-stretch rounded border border-border overflow-hidden" title="Sell when the option is up this % from the buy price">
@@ -859,11 +853,10 @@ function TradeSettings({
         </div>
         <label
           className={`flex items-center gap-1 ${exits.superOn ? 'text-info-cyan font-semibold' : 'text-muted-foreground'}`}
-          title="On: stop / target are held AT DHAN as a Super Order (still protected if this app is down); change them later in the Dhan app. Off: this app watches them. Key: S"
+          title="On: stop / target are held AT DHAN as a Super Order (still protected if this app is down); change them later in the Dhan app. Off: this app watches them."
         >
           <input data-testid="super" type="checkbox" checked={exits.superOn} onChange={(e) => setExits({ ...exits, superOn: e.target.checked })} />
           Super order
-          <kbd data-key-hint className="text-[0.5625rem] font-normal opacity-60">S</kbd>
         </label>
         <label
           title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed. Key: X"

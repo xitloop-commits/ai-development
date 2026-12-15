@@ -235,7 +235,7 @@ describe('trade panel — screen', () => {
     expect(queryByTestId('tgt')).toBeNull();                                   // target always on
     expect(getByTestId('sl-mode').textContent).toBe('SL ⇄T');
     fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
-    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
+    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄S');
     fireEvent.change(getByTestId('tgt-pct'), { target: { value: '50' } });
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });              // PUT at 80
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -250,7 +250,7 @@ describe('trade panel — screen', () => {
     // remembered after a restart
     const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect((again.getByTestId('super') as HTMLInputElement).checked).toBe(false);
-    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
+    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄S');
     expect((again.getByTestId('tgt-pct') as HTMLInputElement).value).toBe('50');
   });
 
@@ -548,21 +548,6 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(exitMutate).toHaveBeenLastCalledWith({ lineIds: ['P1'] });
   });
 
-  it('S toggles Super order on / off (not while typing, not Shift+S); the buy follows it', async () => {
-    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    const sup = getByTestId('super') as HTMLInputElement;
-    expect(sup.checked).toBe(true);
-    key('s', { shiftKey: false });
-    expect(sup.checked).toBe(false);
-    key('S');                                                                  // Shift+S: nothing
-    fireEvent.keyDown(getByTestId('sl-pct'), { key: 's' });                    // typing: nothing
-    expect(sup.checked).toBe(false);
-    key('ArrowUp');
-    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ superOrder: false }));
-    key('s', { shiftKey: false });
-    expect(sup.checked).toBe(true);
-  });
-
   it('X flips auto exit at target (not while typing)', async () => {
     setAutoExit.mockClear();
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
@@ -573,15 +558,19 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(getByTestId('auto-exit').parentElement!.textContent).toContain('X');
   });
 
-  it('T switches SL ⇄ TSL; the buy follows it', () => {
+  it('T = trailing stop (TSL), S = fixed stop (SL) — set, not toggle; the buy follows it', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect(getByTestId('sl-mode').textContent).toContain('SL ⇄');
+    const mode = () => getByTestId('sl-mode').getAttribute('data-mode');
+    expect(mode()).toBe('SL');
     key('t', { shiftKey: false });
-    expect(getByTestId('sl-mode').textContent).toContain('TSL ⇄');
+    expect(mode()).toBe('TSL');
+    key('t', { shiftKey: false });
+    expect(mode()).toBe('TSL');                                                // T again: stays TSL
     key('ArrowUp');
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20 }));
-    key('t', { shiftKey: false });
-    expect(getByTestId('sl-mode').getAttribute('data-mode')).toBe('SL');
+    key('s', { shiftKey: false });
+    expect(mode()).toBe('SL');
+    expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);     // S no longer touches Super order
   });
 
   it('plain ↑ / ↓ switch the active side (tint) — never an order', () => {
