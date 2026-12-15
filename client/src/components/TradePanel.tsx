@@ -251,8 +251,8 @@ export function TradePanel({
       <div
         data-testid="balance-strip"
         data-day={dayNet > 0 ? 'profit' : dayNet < 0 ? 'loss' : 'flat'}
-        className={`shrink-0 border-b px-3 py-1 text-[0.6875rem] font-semibold tabular-nums flex items-center justify-between ${
-          dayNet > 0 ? 'bg-bullish/20 border-bullish/50 text-bullish' : dayNet < 0 ? 'bg-bearish/15 border-bearish/40 text-bearish' : 'border-border/60 text-muted-foreground'}`}
+        className={`shrink-0 px-3 py-1 text-[0.6875rem] font-semibold tabular-nums flex items-center justify-between ${
+          dayNet > 0 ? 'bg-bullish/20 text-bullish' : dayNet < 0 ? 'bg-bearish/15 text-bearish' : 'text-muted-foreground'}`}
       >
         <span data-day-open title="At day open — the balance the day started with (base for the % capital column)">
           {dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}
