@@ -609,16 +609,45 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(on(5)).toBe(true);
   });
 
-  it('? shows / hides the key help; Esc closes it', () => {
+  it('hold Space → preview of the next order (current settings); release → closes; never places an order', () => {
+    const { queryByTestId, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(queryByTestId('order-preview')).toBeNull();
+    key(' ', { shiftKey: false });
+    const box = getByTestId('order-preview');
+    const v = (k: string) => box.querySelector(`[data-peek="${k}"]`)!.textContent;
+    expect(v('Side')).toBe('CALL (CE)');
+    expect(v('Strike')).toBe('NIFTY 25,900');
+    expect(v('Use Capital')).toBe(`${DEFAULT_PCT}%`);
+    expect(v('Lots')).toMatch(/^7 × 65/);
+    expect(v('Stop loss')).toMatch(/^20%/);
+    expect(v('Target')).toMatch(/^20%/);
+    expect(v('Super order')).toMatch(/^On/);
+    key(' ', { shiftKey: false, repeat: true });                              // still held
+    expect(queryByTestId('order-preview')).not.toBeNull();
+    fireEvent.keyUp(window, { key: ' ' });
+    expect(queryByTestId('order-preview')).toBeNull();
+    // follows the settings: PUT side + TSL
+    key('ArrowDown', { shiftKey: false });
+    key('t', { shiftKey: false });
+    key(' ', { shiftKey: false });
+    expect(getByTestId('order-preview').querySelector('[data-peek="Side"]')!.textContent).toBe('PUT (PE)');
+    expect(getByTestId('order-preview').querySelector('[data-peek="Trailing stop"]')).not.toBeNull();
+    fireEvent.keyUp(window, { key: ' ' });
+    expect(placeMutate).not.toHaveBeenCalled();
+  });
+
+  it('hold ? → key help; let go → closes', () => {
     const { queryByTestId, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect(queryByTestId('key-help')).toBeNull();
     key('?');
     const keys = Array.from(getByTestId('key-help').querySelectorAll('[data-help-key]')).map((k) => k.textContent);
-    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ←', 'Shift + →', '1 / 7 / 5 / 2', 'S', 'T', 'X', '?', 'Esc']);
-    key('?');
+    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ←', 'Shift + →', '1 / 7 / 5 / 2', 'S', 'T', 'X', 'Space (hold)', '? (hold)']);
+    key('?', { repeat: true });
+    expect(queryByTestId('key-help')).not.toBeNull();
+    fireEvent.keyUp(window, { key: '?' });
     expect(queryByTestId('key-help')).toBeNull();
     key('?');
-    key('Escape', { shiftKey: false });
+    fireEvent.keyUp(window, { key: '/' });                                    // Shift let go first
     expect(queryByTestId('key-help')).toBeNull();
     expect(placeMutate).not.toHaveBeenCalled();
   });

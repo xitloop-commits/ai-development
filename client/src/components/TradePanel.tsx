@@ -63,11 +63,12 @@ export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'e
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'super' | 'tsl' | 'help' | 'close' | 'pct'; digit?: string } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'super' | 'tsl' | 'help' | 'close' | 'pct' | 'peek'; digit?: string } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
-  if (e.key === '?') return { side: 'active', act: 'help' };       // ? = key help on / off
+  if (e.key === '?') return { side: 'active', act: 'help' };       // hold ? = key help
+  if (e.key === ' ' && !e.shiftKey) return { side: 'active', act: 'peek' };   // hold Space = order preview
   if (e.key === 'Escape') return { side: 'active', act: 'close' };
   // plain ↑ / ↓ only switch the active side (Partha 2026-12-15) — never an order
   if (!e.shiftKey) {
@@ -82,7 +83,9 @@ export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; 
   }
   return TRADE_KEYS[e.key] ?? null;
 }
-type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void }>>;
+/** What a buy of this side would send right now (for the Space preview). */
+export interface OrderPeek { label: string; strike: number; expiry: string; price: number; lots: number; lotSize: number; cost: number }
+type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void; peek: OrderPeek }>>;
 
 /** Active side(s) = those with open trades; none open → CALL (Partha 2026-12-15). */
 /** Starting active side before ↑ / ↓ is pressed: the side with open trades; none (or both) → CALL. */
@@ -310,6 +313,10 @@ export function TradePanel({
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
   const [picked, setPicked] = useState<Side | null>(null);
   const [help, setHelp] = useState(false);
+  // hold Space → what the next buy would send (Partha 2026-12-15)
+  const [peek, setPeek] = useState(false);
+  const journeyQ = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
+  const autoExitOn = (journeyQ.data as { autoExitAtTarget?: boolean } | undefined)?.autoExitAtTarget === true;
   const helpRef = useRef(false);
   helpRef.current = help;
   const activeRef = useRef<Side>('ce');
@@ -330,7 +337,8 @@ export function TradePanel({
       if (!k) return;
       if (k.act === 'close' && !helpRef.current) return;   // Esc stays free for other dialogs
       e.preventDefault();
-      if (k.act === 'help') { setHelp((h) => !h); return; }
+      if (k.act === 'peek') { setPeek(true); return; }
+      if (k.act === 'help') { setHelp(true); return; }   // shown while ? is held
       if (k.act === 'close') { setHelp(false); return; }
       if (k.act === 'select') { setPicked(k.side as Side); return; }
       if (k.act === 'pct') {
@@ -361,8 +369,21 @@ export function TradePanel({
       const a = keyActs.current[k.side === 'active' ? activeRef.current : k.side];
       if (a) (k.act === 'buy' ? a.buy : a.exitAll)();
     };
+    // Space released / app left → hide the preview
+    // ? popup too: closes when the key is let go (Shift may come up first → '/')
+    const onUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') setPeek(false);
+      if (e.key === '?' || e.key === '/') setHelp(false);
+    };
+    const onBlur = () => { setPeek(false); setHelp(false); };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, []);
   const activeSide = picked ?? defaultSide(lines);
   activeRef.current = activeSide;
@@ -383,7 +404,51 @@ export function TradePanel({
       <div className="h-px bg-border shrink-0" />
       <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} active={activeSide === 'pe'} {...common} />
       {help && <KeyHelp onClose={() => setHelp(false)} />}
+      {peek && (
+        <OrderPreview
+          side={activeSide} o={keyActs.current[activeSide]?.peek} pct={pct} slPct={slPct} exits={exits} autoExit={autoExitOn}
+        />
+      )}
       {slAsk && <SlConfirm ask={slAsk} busy={applySl.isPending} onConfirm={confirmSl} onCancel={cancelSl} />}
+    </div>
+  );
+}
+
+/** Hold Space: the order the next Shift+↑ would place, from the settings right now (Partha 2026-12-15). */
+function OrderPreview({ side, o, pct, slPct, exits, autoExit }: {
+  side: Side; o?: OrderPeek; pct: number; slPct: number; exits: ExitSettings; autoExit: boolean;
+}) {
+  const isCall = side === 'ce';
+  const rows: Array<[string, string]> = o ? [
+    ['Side', `${o.label} (${isCall ? 'CE' : 'PE'})`],
+    ['Strike', `NIFTY ${o.strike.toLocaleString('en-IN')}`],
+    ['Expiry', o.expiry ? `${o.expiry.slice(8, 10)}/${o.expiry.slice(5, 7)}/${o.expiry.slice(2, 4)}` : '—'],
+    ['Price', o.price > 0 ? `₹${o.price.toFixed(2)}` : '—'],
+    ['Use Capital', `${pct}%`],
+    ['Lots', `${o.lots} × ${o.lotSize} = ${o.lots * o.lotSize} qty`],
+    ['Cost', `₹${o.cost.toLocaleString('en-IN')}`],
+    [exits.slMode === 'TSL' ? 'Trailing stop' : 'Stop loss',
+      `${slPct}%${o.price > 0 ? ` → ₹${(o.price * (1 - slPct / 100)).toFixed(2)}${exits.slMode === 'TSL' ? ' (trails)' : ''}` : ''}`],
+    ['Target', `${exits.tgtPct}%${o.price > 0 ? ` → ₹${(o.price * (1 + exits.tgtPct / 100)).toFixed(2)}` : ''}`],
+    ['Super order', exits.superOn ? 'On — Dhan holds stop & target' : 'Off — app watches them'],
+    ['Auto exit at target', autoExit ? 'On' : 'Off'],
+    ['Order', 'Market · intraday · live'],
+  ] : [];
+  return (
+    <div data-testid="order-preview" className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
+      <div className={`pointer-events-auto bg-card border-2 rounded-lg p-4 w-80 shadow-xl text-[0.75rem] ${isCall ? 'border-bullish/60' : 'border-bearish/60'}`}>
+        <h3 className="text-sm font-bold text-foreground mb-2">Next order <span className="font-normal text-muted-foreground">(Shift+↑)</span></h3>
+        {o ? (
+          <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
+            {rows.map(([k, v]) => (
+              <Fragment key={k}>
+                <span className="text-muted-foreground">{k}</span>
+                <span data-peek={k} className="text-foreground font-semibold text-right">{v}</span>
+              </Fragment>
+            ))}
+          </div>
+        ) : <p className="text-muted-foreground">Loading…</p>}
+      </div>
     </div>
   );
 }
@@ -398,8 +463,8 @@ export const KEY_HELP: Array<[string, string]> = [
   ['S', 'Super order on / off'],
   ['T', 'Stop loss ⇄ trailing stop loss'],
   ['X', 'Auto exit at target on / off'],
-  ['?', 'Show / hide this help'],
-  ['Esc', 'Close this help'],
+  ['Space (hold)', 'Show the next order — all its settings'],
+  ['? (hold)', 'Show this help'],
 ];
 
 function KeyHelp({ onClose }: { onClose: () => void }) {
@@ -590,7 +655,10 @@ function Half({
     exit(openIds);
   };
   // the panel's single key listener calls these (latest render's values)
-  keyActs.current[side] = { buy: () => void sendBuy(), exitAll };
+  keyActs.current[side] = {
+    buy: () => void sendBuy(), exitAll,
+    peek: { label, strike: k, expiry, price, lots, lotSize, cost: Math.round(lots * lotSize * price) },
+  };
   // Money per row once (live price for open trades) → toggles, counts and the bottom total.
   const rowsM = all.map((l) => {
     const isOpen = l.status === 'OPEN';
