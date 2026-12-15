@@ -316,7 +316,7 @@ export function TradePanel({
         if (e.repeat) return;
         const mode = k.act === 'tsl' ? 'TSL' : 'SL';
         if (exitsRef.current.slMode !== mode) setExitsRef.current({ ...exitsRef.current, slMode: mode });
-        toast.message(mode === 'TSL' ? 'Trailing stop (TSL)' : 'Fixed stop loss (SL)');
+        toast.message(mode === 'TSL' ? 'Trailing stop loss activated' : 'Stop loss activated');
         return;
       }
       if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
@@ -788,7 +788,7 @@ function TradeSettings({
   const toggleAuto = async (on: boolean) => {
     try {
       await setAuto.mutateAsync({ on });
-      toast.success(on ? 'Auto exit at target: ON' : 'Auto exit at target: OFF');
+      toast.success(on ? 'Auto exit activated' : 'Auto exit deactivated');
     } catch (e: any) {
       toast.error(`Could not change: ${e?.message ?? e}`);
     }

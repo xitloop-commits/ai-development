@@ -19,6 +19,7 @@ const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
 const exitMutate = vi.fn(async () => ({ failed: [] }));
 const placeMutate = vi.fn(async () => ({}));
 const toastMessage = vi.fn();
+const toastSuccess = vi.fn();
 const setAutoExit = vi.fn(async () => ({}));
 const setRates = vi.fn(async () => ({}));
 const journeyQ = {
@@ -32,7 +33,7 @@ let slPlan: unknown[] = [];
 const planSl = vi.fn(async (_: { slPct: number | null }) => slPlan);
 const applySl = vi.fn(async (_: { slPct: number | null }) => ({ updated: slPlan }));
 
-vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() } }));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
@@ -555,6 +556,7 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(setAutoExit).not.toHaveBeenCalled();
     key('x', { shiftKey: false });
     await waitFor(() => expect(setAutoExit).toHaveBeenCalledWith({ on: true }));   // it was off
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Auto exit activated'));
     expect(getByTestId('auto-exit').parentElement!.textContent).toContain('X');
   });
 
@@ -566,6 +568,7 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(mode()).toBe('TSL');
     key('t', { shiftKey: false });
     expect(mode()).toBe('TSL');                                                // T again: stays TSL
+    expect(toastMessage).toHaveBeenLastCalledWith('Trailing stop loss activated');
     key('ArrowUp');
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20 }));
     key('s', { shiftKey: false });
