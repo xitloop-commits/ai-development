@@ -226,6 +226,24 @@ describe('trade panel — screen', () => {
     expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['A'] });
   });
 
+  it('each side lists ALL its trades: open first (with Exit), then closed (dimmed, no Exit)', () => {
+    const lines = [
+      line('C1', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, buyTime: 1 }),
+      line('O1', { buyTime: 2 }),
+      line('C2', { status: 'CLOSED', soldQty: 65, sellPrice: 90, closedAt: 6, buyTime: 3 }),
+      line('P1', { contract: { ...line('P1').contract, optionType: 'PE' } }),
+    ];
+    const { container, queryByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const ce = Array.from(container.querySelectorAll('[data-half="ce"] [data-row]'));
+    expect(ce.map((r) => r.getAttribute('data-row'))).toEqual(['O1', 'C2', 'C1']);
+    expect(ce.map((r) => r.getAttribute('data-row-status'))).toEqual(['open', 'closed', 'closed']);
+    expect(container.querySelector('[data-half="ce"] [data-count]')!.textContent).toBe('CALLs — open 1 · closed 2');
+    expect(queryByTestId('exit-O1')).not.toBeNull();
+    expect(queryByTestId('exit-C1')).toBeNull();
+    // closed row shows its booked profit: (120 − 100) × 65 = +₹1,300
+    expect(container.querySelector('[data-row="C1"] [data-pair="profit"]')?.textContent ?? container.querySelector('[data-row="C1"]')!.textContent).toContain('+₹1,300');
+  });
+
   it('Exit all CALLs takes every open call, Ctrl only', () => {
     const lines = [line('A'), line('B'), line('P', { contract: { ...line('P').contract, optionType: 'PE' } })];
     const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);

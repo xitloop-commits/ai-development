@@ -343,6 +343,12 @@ function Half({
     [lines, isCall],
   );
   const seqOf = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
+  // ALL of this side's trades today (Partha 2026-12-15): open first, then closed — newest first.
+  const all = useMemo(() => {
+    const mine = lines.filter((l) => l.contract.optionType === (isCall ? 'CE' : 'PE'));
+    const newest = (a: LedgerLine, b: LedgerLine) => b.buyTime - a.buyTime;
+    return [...mine.filter((l) => l.status === 'OPEN').sort(newest), ...mine.filter((l) => l.status !== 'OPEN').sort(newest)];
+  }, [lines, isCall]);
   const subSig = [secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`)].filter(Boolean).sort().join(',');
   const subs = useMemo<SubscribeInstrument[]>(
     () => Array.from(new Set(subSig ? subSig.split(',') : [])).map((key) => {
@@ -432,10 +438,10 @@ function Half({
         </button>
       </div>
 
-      {/* open trades of this side */}
+      {/* all of this side's trades today — open (with Exit) then closed (dimmed) */}
       <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
         <div className="flex items-center text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-          <span>Open {label.toLowerCase()}s ({open.length})</span>
+          <span data-count>{label}s — open {open.length} · closed {all.length - open.length}</span>
           {open.length > 0 && (
             <button
               data-testid={`${side}-exit-all`}
@@ -452,12 +458,15 @@ function Half({
           {['#', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h) => <span key={h} className="text-right pr-2 first:text-left">{h}</span>)}
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto">
-          {open.map((l) => {
-            const t = getTickFromStore(l.exchange, l.securityId);
+          {all.map((l) => {
+            const isOpen = l.status === 'OPEN';
+            const t = isOpen ? getTickFromStore(l.exchange, l.securityId) : undefined;
             const m = rowMoney(l, t?.ltp ?? null, dayOpenBalance);
-            const lotsLeft = (l.qty - l.soldQty) / (l.contract.lotSize || 1);
+            const lotsLeft = (isOpen ? l.qty - l.soldQty : l.qty) / (l.contract.lotSize || 1);
             return (
-              <div key={l.id} data-row={l.id} className="grid items-center py-0.5 border-b border-border/30 text-[0.6875rem] tabular-nums" style={{ gridTemplateColumns: ROW_COLS }}>
+              <div key={l.id} data-row={l.id} data-row-status={isOpen ? 'open' : 'closed'}
+                className={`grid items-center py-0.5 border-b border-border/30 text-[0.6875rem] tabular-nums ${isOpen ? '' : 'opacity-60'}`}
+                style={{ gridTemplateColumns: ROW_COLS }}>
                 <span className="text-muted-foreground">{seqOf.get(l.id)}</span>
                 <span className="text-right pr-2">{l.contract.strike}</span>
                 <span className="text-right pr-2">{lotsLeft}</span>
@@ -466,7 +475,7 @@ function Half({
                 <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
                 <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
                 <span className="text-right">
-                  <button
+                  {!isOpen ? <span className="text-[0.5625rem] text-muted-foreground">closed</span> : <button
                     data-testid={`exit-${l.id}`}
                     disabled={busy.has(l.id)}
                     title="Hold Ctrl and click to exit (market)"
@@ -474,7 +483,7 @@ function Half({
                     className="rounded bg-bearish/90 px-1.5 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
                   >
                     {busy.has(l.id) ? '…' : 'Exit'}
-                  </button>
+                  </button>}
                 </span>
               </div>
             );
