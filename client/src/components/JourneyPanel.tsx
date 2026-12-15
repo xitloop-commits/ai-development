@@ -66,7 +66,6 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   );
   useTicksVersion(openKeys, 500);
 
-  const [expanded, setExpanded] = useState(false);
   const [gear, setGear] = useState(false);
 
   if (!q.data) {
@@ -77,6 +76,8 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   const j = journeyToday(config, [...past, ...t.closes], today, t.open, t.charges);
   const s = j.state;
   const pct = s.target > 0 ? Math.max(-100, Math.min(100, (j.net / s.target) * 100)) : 0;
+  /** Fill toward the target, 0–100 (a loss shows as an all-red bar). */
+  const fill = Math.max(0, pct);
 
   return (
     <div data-testid="journey" className="h-full w-full flex flex-col text-[0.6875rem]">
@@ -87,12 +88,11 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
           <span className="text-muted-foreground">{dmy(today)}</span>
           <span data-remaining className="ml-auto text-muted-foreground">{j.daysRemaining} days left</span>
           <button data-testid="journey-gear" title="Daily target % and reserve %" className="text-muted-foreground hover:text-foreground" onClick={() => setGear((g) => !g)}>⚙</button>
-          <button data-testid="journey-expand" title={expanded ? 'Show today only' : 'Show all 250 days'} className="text-muted-foreground hover:text-foreground" onClick={() => setExpanded((e) => !e)}>{expanded ? '▴' : '▾'}</button>
         </div>
         {gear && <RatesEditor targetPct={s.targetPct} reservePct={s.reservePct} onDone={() => { setGear(false); void q.refetch(); }} />}
-        {/* ONE bar (Partha 2026-12-15): green fill toward the target, red fill from
-            the other end for a loss; after-charges profit / target written on it.
-            Capital, reserve, before-charges + still needed on hover. */}
+        {/* ONE bar (Partha 2026-12-15): 0 at the left end, target at the right end,
+            after-charges profit above the fill's edge, "₹N to go" centred in the empty
+            part; a loss = all-red bar. Capital, reserve, before-charges on hover. */}
         <div
           data-progress={Math.round(pct)}
           data-status={j.status}
@@ -103,16 +103,34 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
             `Reserve ${rs(s.reserve)} (${s.reservePct}%)`,
             STATUS_TEXT[j.status],
           ].join('\n')}
-          className="relative h-5 rounded bg-secondary/60 overflow-hidden"
+          className="relative pt-3.5 pb-3"
         >
-          {pct >= 0
-            ? <div className="absolute inset-y-0 left-0 bg-bullish/70" style={{ width: `${pct}%` }} />
-            : <div className="absolute inset-y-0 right-0 bg-bearish/70" style={{ width: `${-pct}%` }} />}
-          <div data-bar-text className="relative z-[1] h-full flex items-center justify-center gap-1 text-[0.6875rem] font-semibold tabular-nums text-foreground">
-            <span className={j.net < 0 ? 'text-bearish brightness-150' : ''}>{signedRs(j.net)}</span>
-            <span className="text-muted-foreground">/</span>
-            <span>{rs(s.target)}</span>
+          {/* profit marker above the fill's edge (Partha 2026-12-15) */}
+          <span
+            data-mark-profit
+            className={`absolute top-0 -translate-x-1/2 whitespace-nowrap text-[0.625rem] font-semibold leading-none tabular-nums ${tone(j.net)}`}
+            style={{ left: `clamp(1.25rem, ${fill}%, calc(100% - 1.25rem))` }}
+          >{signedRs(j.net)}</span>
+          <div className="relative h-4 rounded bg-secondary/60 overflow-hidden">
+            <div className={`absolute inset-y-0 left-0 ${j.net < 0 ? 'bg-bearish/70' : 'bg-bullish/70'}`} style={{ width: `${j.net < 0 ? 100 : fill}%` }} />
+            {/* still needed — centred in the part not yet filled */}
+            {j.net >= 0 && fill < 100 && (
+              <span
+                data-mark-needed
+                className="absolute inset-y-0 flex items-center justify-center text-[0.5625rem] font-semibold tabular-nums text-muted-foreground"
+                style={{ left: `${fill}%`, right: 0 }}
+              >{rs(j.stillNeeded)} to go</span>
+            )}
+            {j.net < 0 && (
+              <span data-mark-needed className="absolute inset-0 flex items-center justify-center text-[0.5625rem] font-semibold tabular-nums text-white">
+                {rs(j.stillNeeded)} to go
+              </span>
+            )}
+            {fill > 0 && fill < 100 && <div className="absolute inset-y-0 w-[2px] bg-foreground/80" style={{ left: `calc(${fill}% - 1px)` }} />}
           </div>
+          {/* scale: 0 at the left end, target at the right end */}
+          <span data-mark-zero className="absolute bottom-0 left-0 text-[0.5625rem] leading-none text-muted-foreground">0</span>
+          <span data-mark-target className="absolute bottom-0 right-0 text-[0.5625rem] leading-none font-semibold tabular-nums">{rs(s.target)}</span>
         </div>
         {j.status !== 'in_progress' && (
           <div className="text-[0.625rem] font-semibold text-bullish">{STATUS_TEXT[j.status]}</div>
@@ -120,7 +138,8 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
       </div>
 
       {/* ── full 250-day grid ── */}
-      {expanded && <Grid rows={journeyGrid(j, today, new Set(holidays))} />}
+      {/* the full 250-day table, always shown under the bar (Partha 2026-12-15) */}
+      <Grid rows={journeyGrid(j, today, new Set(holidays))} />
     </div>
   );
 }

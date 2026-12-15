@@ -58,7 +58,11 @@ describe('journey column', () => {
     expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1 of 250');
     expect(container.querySelector('[data-remaining]')!.textContent).toBe('250 days left');
     const bar = container.querySelector('[data-progress]')!;
-    expect(container.querySelector('[data-bar-text]')!.textContent).toBe('+₹1,950/₹2,700');
+    expect(container.querySelector('[data-mark-zero]')!.textContent).toBe('0');
+    expect(container.querySelector('[data-mark-target]')!.textContent).toBe('₹2,700');
+    expect(container.querySelector('[data-mark-profit]')!.textContent).toBe('+₹1,950');
+    expect(container.querySelector('[data-mark-needed]')!.textContent).toBe('₹750 to go');
+    expect((container.querySelector('[data-mark-needed]') as HTMLElement).style.left).toContain('72.22');
     expect(bar.getAttribute('data-progress')).toBe('72');
     expect(bar.getAttribute('data-status')).toBe('in_progress');
     expect(bar.getAttribute('title')).toContain('Capital ₹54,000');
@@ -66,10 +70,9 @@ describe('journey column', () => {
     expect(container.querySelector('[data-capital]')).toBeNull(); // no more rows
   });
 
-  it('expand shows all 250 days with today highlighted', () => {
-    const { container, getByTestId } = render(<JourneyPanel lines={[]} />);
-    expect(container.querySelector('[data-testid="journey-grid"]')).toBeNull();
-    fireEvent.click(getByTestId('journey-expand'));
+  it('the 250-day table is always shown under the bar, today highlighted', () => {
+    const { container } = render(<JourneyPanel lines={[]} />);
+    expect(container.querySelector('[data-testid="journey-expand"]')).toBeNull();
     const rows = container.querySelectorAll('[data-grid-row]');
     expect(rows).toHaveLength(250);
     expect(rows[0].getAttribute('data-row-status')).toBe('current');
