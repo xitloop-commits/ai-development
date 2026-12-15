@@ -34,7 +34,7 @@ export function NewDesk() {
 
   return (
     <div data-testid="new-desk" className="h-full w-full overflow-hidden bg-background flex">
-      <section data-testid="journey-area" className="w-[34%] min-w-0 h-full overflow-hidden border-r border-border/40">
+      <section data-testid="journey-area" className="w-[30%] min-w-0 h-full overflow-hidden border-r border-border/40">
         <JourneyPanel lines={lines} />
       </section>
       <section data-testid="strike-line-area" className="w-[20%] min-w-0">
