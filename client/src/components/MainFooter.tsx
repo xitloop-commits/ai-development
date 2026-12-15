@@ -11,7 +11,7 @@
  *
  * Data: Wired to global CapitalContext (single source of truth).
  */
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
   Minus,
@@ -348,7 +348,22 @@ function NetWorthPopover({
   );
 }
 
+/** Does the app window have keyboard focus? (blur/focus events + document.hasFocus) */
+export function useAppFocused(): boolean {
+  const [focused, setFocused] = useState(() => (typeof document === 'undefined' ? true : document.hasFocus()));
+  useEffect(() => {
+    const on = () => setFocused(true);
+    const off = () => setFocused(false);
+    window.addEventListener('focus', on);
+    window.addEventListener('blur', off);
+    return () => { window.removeEventListener('focus', on); window.removeEventListener('blur', off); };
+  }, []);
+  return focused;
+}
+
 export default function MainFooter() {
+  // App not focused → keyboard trading keys can't reach it: bar turns blue (Partha 2026-12-15).
+  const appFocused = useAppFocused();
   // Holiday moved to AppBar
 
   // ─── Global Capital Context (single source of truth) ────────
@@ -433,7 +448,12 @@ export default function MainFooter() {
   // (was `_allQuarters` — orphan dead var dropped in H6.)
 
   return (
-    <div className="sticky bottom-0 z-40 border-t border-border bg-gradient-footer backdrop-blur-md">
+    <div
+      data-testid="main-footer"
+      data-app-focused={appFocused ? 'true' : 'false'}
+      title={appFocused ? undefined : 'App is not focused — keyboard keys will not reach it. Click the app first.'}
+      className={`sticky bottom-0 z-40 border-t border-border backdrop-blur-md ${appFocused ? 'bg-gradient-footer' : 'bg-blue-700'}`}
+    >
       <div className="flex items-center px-3 py-2 gap-4">
 
         {/* ─── Profit (T201, Partha 2026-12-15): from real Dhan trades since the journey
