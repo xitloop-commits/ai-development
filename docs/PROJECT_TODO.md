@@ -53,7 +53,9 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   target reached — close open trades / day complete ✓) · **days remaining** (250 − completed) · reserve · ⚙ · expand.
 - **Expanded 250-day grid:** Day · Date · Capital · Target · Profit · Still needed · Reserve · Status (done / gift /
   in progress / rewound / future); current day highlighted yellow, opens scrolled to it; future rows = planned capital,
-  target and date (weekends + holidays skipped).
+  target and date (weekends + holidays skipped). **Holidays come from the APP's list** (`server/holidays.ts` /
+  `config/market_holidays.json`), NOT the Excel sheet (Partha 2026-12-15). The app list has **no 2027 dates yet** →
+  future rows past Dec 2026 skip weekends only until 2027 holidays are added.
 
 **Top section = the 250-day journey** (the "reserved space"). **Open:** daily loss limit — not discussed yet.
 
