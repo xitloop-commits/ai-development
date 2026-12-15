@@ -137,6 +137,9 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    `startup\start-api.bat` minimized at sign-in (auto-login is on, MongoDB is an Automatic service). No admin needed;
    undo = delete the shortcut. A second "Lubas App" shortcut (`startup\open-app-when-ready.ps1`) opens the app in the
    default browser as soon as `/health` answers (gives up after 5 min). Details in [10 Launcher & Ops §3](systems/10_launcher_ops.md).
+26. *(2026-12-15, BUILT)* **Trade settings strip:** expiry chips moved LEFT (no "Expiry" label) and now list every
+   expiry in THIS month + NEXT month (`twoMonthExpiries`; was nearest 2), nearest picked on each open (not saved);
+   Use Capital moved RIGHT; more top / bottom padding.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine
