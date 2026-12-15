@@ -236,7 +236,7 @@ describe('trade panel — screen', () => {
     expect(queryByTestId('tgt')).toBeNull();                                   // target always on
     expect(getByTestId('sl-mode').textContent).toBe('SL ⇄T');
     fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
-    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄S');
+    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
     fireEvent.change(getByTestId('tgt-pct'), { target: { value: '50' } });
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });              // PUT at 80
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -251,7 +251,7 @@ describe('trade panel — screen', () => {
     // remembered after a restart
     const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect((again.getByTestId('super') as HTMLInputElement).checked).toBe(false);
-    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄S');
+    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
     expect((again.getByTestId('tgt-pct') as HTMLInputElement).value).toBe('50');
   });
 
@@ -560,20 +560,28 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(getByTestId('auto-exit').parentElement!.textContent).toContain('X');
   });
 
-  it('T = trailing stop (TSL), S = fixed stop (SL) — set, not toggle; the buy follows it', () => {
+  it('T toggles SL ⇄ TSL; S toggles Super order — the buy follows both', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     const mode = () => getByTestId('sl-mode').getAttribute('data-mode');
+    const sup = getByTestId('super') as HTMLInputElement;
     expect(mode()).toBe('SL');
     key('t', { shiftKey: false });
     expect(mode()).toBe('TSL');
-    key('t', { shiftKey: false });
-    expect(mode()).toBe('TSL');                                                // T again: stays TSL
     expect(toastMessage).toHaveBeenLastCalledWith('Trailing stop loss activated');
-    key('ArrowUp');
-    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20 }));
+    expect(sup.checked).toBe(true);
     key('s', { shiftKey: false });
+    expect(sup.checked).toBe(false);
+    expect(toastMessage).toHaveBeenLastCalledWith('Super order deactivated');
+    fireEvent.keyDown(getByTestId('sl-pct'), { key: 's' });                    // typing: nothing
+    expect(sup.checked).toBe(false);
+    key('ArrowUp');
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20, superOrder: false }));
+    key('t', { shiftKey: false });
     expect(mode()).toBe('SL');
-    expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);     // S no longer touches Super order
+    expect(toastMessage).toHaveBeenLastCalledWith('Stop loss activated');
+    key('s', { shiftKey: false });
+    expect(sup.checked).toBe(true);
+    expect(toastMessage).toHaveBeenLastCalledWith('Super order activated');
   });
 
   it('plain ↑ / ↓ switch the active side (tint) — never an order', () => {
