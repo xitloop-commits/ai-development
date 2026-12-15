@@ -53,7 +53,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    **Built + Buy switched on 2026-12-15; first live test (5%, 1 lot) still to do.**
 15. *(2026-12-15)* **Trade settings strip at the TOP of the panel — ONE set for both CALL and PUT:** size % buttons,
    expiry dates as select buttons (same look as Size; always starts on this week), stop-loss box + %, **Auto exit at target** (moved from the journey column) and **Show all
-   trades** (moved from the strike line; default off, remembered). Size %, stop loss on/off and stop-loss % are remembered after restarts. Each half keeps strike ▲▼, price, lots, Buy, open trades.
+   trades** (moved from the strike line; default off, remembered), and the 250-day **⚙ Target % · Reserve %** (moved from the journey column). Size %, stop loss on/off and stop-loss % are remembered after restarts. Each half keeps strike ▲▼, price, lots, Buy, open trades.
 16. *(2026-12-15)* **Stop-loss setting also updates trades ALREADY OPEN, behind a confirm:** ticking the box / changing
    the % (after typing settles) sets every open trade-panel trade's stop loss to buy price × (1 − %); unticking removes
    it. A popup first lists each trade (bought / now / old → new stop) and warns in red when a trade is already below
@@ -90,7 +90,8 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   **"Show all trades" switch** (top right of the strike line, default OFF, remembered): off = only open trades + the
   last closed trade on the line; on = every trade (older grey).
 - *(2026-12-15)* Current-day view simplified to **ONE bar**: "Day N of 250 · date · N days left ⚙" then a bar with
-  green fill toward the target: *(revised same day)* header is just **"Day N"** (no "of 250", date or days left) + ⚙; **amount still needed
+  green fill toward the target: *(revised same day)* **"Day N" and the bar on ONE line** (no "of 250", date or days left); the target % / reserve % **⚙ moved to the
+  trade settings strip** (shows "Target 5% · Reserve 25%"); **amount still needed
   (just "₹N", no "to go") ABOVE the bar at the right end; profit (after
   charges) BELOW the bar at the fill's edge; target below at the right end; no 0 marker**; a loss = all-red bar.
   Capital, reserve, before-charges, still needed + status on hover; "target reached — close open trades" shown below.

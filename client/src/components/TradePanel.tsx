@@ -22,6 +22,8 @@ import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday, pickExpiries } from '@shared/chainLadder';
 import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
+import { ratesOn, type JourneyConfig } from '@shared/journey';
+import { RatesEditor } from './JourneyPanel';
 
 const NIFTY_ID = '13';
 const NIFTY_SEG = 'IDX_I';
@@ -498,7 +500,11 @@ function TradeSettings({
   showAll: boolean; onShowAll?: (v: boolean) => void;
 }) {
   const journey = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
-  const autoOn = (journey.data as { autoExitAtTarget?: boolean } | undefined)?.autoExitAtTarget === true;
+  const jd = journey.data as { autoExitAtTarget?: boolean; config?: JourneyConfig; today?: string } | undefined;
+  const autoOn = jd?.autoExitAtTarget === true;
+  // 250-day target % / reserve % (⚙ moved here from the journey column, Partha 2026-12-15)
+  const rates = jd?.config ? ratesOn(jd.config, jd.today ?? istToday()) : null;
+  const [gear, setGear] = useState(false);
   const setAuto = trpc.journey.setAutoExit.useMutation();
   const toggleAuto = async (on: boolean) => {
     try {
@@ -573,7 +579,18 @@ function TradeSettings({
           <input data-testid="show-all-trades" type="checkbox" checked={showAll} onChange={(e) => onShowAll?.(e.target.checked)} />
           Show all trades
         </label>
+        <button
+          data-testid="journey-gear"
+          title="250-day plan: daily target % and reserve % (applies from today)"
+          className="ml-auto flex items-center gap-1 text-muted-foreground hover:text-foreground"
+          onClick={() => setGear((g) => !g)}
+        >
+          ⚙ <span className="tabular-nums">{rates ? `Target ${rates.targetPct}% · Reserve ${rates.reservePct}%` : 'Target / Reserve'}</span>
+        </button>
       </div>
+      {gear && rates && (
+        <RatesEditor targetPct={rates.targetPct} reservePct={rates.reservePct} onDone={() => { setGear(false); void journey.refetch(); }} />
+      )}
     </div>
   );
 }

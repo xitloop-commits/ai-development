@@ -19,6 +19,14 @@ const exitMutate = vi.fn(async () => ({ failed: [] }));
 const placeMutate = vi.fn(async () => ({}));
 const toastMessage = vi.fn();
 const setAutoExit = vi.fn(async () => ({}));
+const setRates = vi.fn(async () => ({}));
+const journeyQ = {
+  data: {
+    autoExitAtTarget: false, today: '2026-12-15',
+    config: { startDate: '2026-12-15', startCapital: 54_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 25 }], fundAdds: [] },
+  },
+  refetch: vi.fn(),
+};
 let slPlan: unknown[] = [];
 const planSl = vi.fn(async (_: { slPct: number | null }) => slPlan);
 const applySl = vi.fn(async (_: { slPct: number | null }) => ({ updated: slPlan }));
@@ -41,7 +49,10 @@ vi.mock('@/lib/trpc', () => ({
       applyPanelStopLoss: { useMutation: () => ({ mutateAsync: applySl, isPending: false }) },
     },
     journey: {
-      get: { useQuery: () => ({ data: { autoExitAtTarget: false }, refetch: vi.fn() }) },
+      get: {
+        useQuery: () => journeyQ,
+      },
+      setRates: { useMutation: () => ({ mutateAsync: setRates, isPending: false }) },
       setAutoExit: { useMutation: () => ({ mutateAsync: setAutoExit, isPending: false }) },
     },
     myOrders: { exitLines: { useMutation: () => ({ mutateAsync: exitMutate }) } },
@@ -147,6 +158,17 @@ describe('trade panel — screen', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect(getByTestId('pct-50').getAttribute('data-active')).toBe('true');
     expect((getByTestId('sl-pct') as HTMLInputElement).value).toBe('20');
+  });
+
+  it('⚙ 250-day target % / reserve % lives in the settings strip and saves', async () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('trade-settings').contains(getByTestId('journey-gear'))).toBe(true);
+    expect(getByTestId('journey-gear').textContent).toContain('Target 5% · Reserve 25%');
+    fireEvent.click(getByTestId('journey-gear'));
+    fireEvent.change(getByTestId('rates-target'), { target: { value: '4' } });
+    fireEvent.change(getByTestId('rates-reserve'), { target: { value: '10' } });
+    fireEvent.click(getByTestId('rates-save'));
+    await waitFor(() => expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 10 }));
   });
 
   it('auto exit at target + show all trades live in the strip', () => {

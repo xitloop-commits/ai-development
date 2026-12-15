@@ -87,14 +87,11 @@ describe('journey column', () => {
     expect(rows[0].className).toContain('bg-yellow-400');
   });
 
-  it('⚙ saves target % and reserve % (applies from today)', async () => {
-    const { getByTestId } = render(<JourneyPanel lines={[]} />);
-    fireEvent.click(getByTestId('journey-gear'));
-    fireEvent.change(getByTestId('rates-target'), { target: { value: '4' } });
-    fireEvent.change(getByTestId('rates-reserve'), { target: { value: '10' } });
-    fireEvent.click(getByTestId('rates-save'));
-    await Promise.resolve();
-    expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 10 });
+  it('"Day N" and the bar share one line; the ⚙ is no longer here (moved to trade settings)', () => {
+    const { container, queryByTestId } = render(<JourneyPanel lines={[]} />);
+    const day = container.querySelector('[data-day]')!;
+    expect(day.parentElement!.querySelector('[data-progress]')).not.toBeNull();
+    expect(queryByTestId('journey-gear')).toBeNull();
   });
 
   it('done days show the old trade-plan icons; Day 250 shows 🏁', () => {

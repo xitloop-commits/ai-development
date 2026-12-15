@@ -70,8 +70,6 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   );
   useTicksVersion(openKeys, 500);
 
-  const [gear, setGear] = useState(false);
-
   if (!q.data) {
     return <div data-testid="journey" className="p-3 text-[0.6875rem] text-muted-foreground">{q.isError ? 'Journey unavailable' : 'Loading journey…'}</div>;
   }
@@ -90,12 +88,10 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
     <div data-testid="journey" className="h-full w-full flex flex-col text-[0.6875rem]">
       {/* ── current day ── */}
       <div className="shrink-0 px-3 py-2 flex flex-col gap-1.5 border-b border-border/50">
-        <div className="flex items-baseline gap-2">
-          {/* just "Day N" — no "of 250", date or days left (Partha 2026-12-15) */}
-          <span data-day className="text-[0.875rem] font-bold">Day {s.day}</span>
-          <button data-testid="journey-gear" title="Daily target % and reserve %" className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => setGear((g) => !g)}>⚙</button>
-        </div>
-        {gear && <RatesEditor targetPct={s.targetPct} reservePct={s.reservePct} onDone={() => { setGear(false); void q.refetch(); }} />}
+        {/* "Day N" and the bar on ONE line; target % / reserve % ⚙ moved to the trade
+            settings strip (Partha 2026-12-15) */}
+        <div className="flex items-center gap-2">
+          <span data-day className="shrink-0 text-[0.875rem] font-bold">Day {s.day}</span>
         {/* ONE bar (Partha 2026-12-15): amount still needed above the bar at the right end;
             after-charges profit BELOW the bar at the fill's edge; target below at the
             right end; no 0 marker; a loss = all-red bar. Capital, reserve, before-charges on hover. */}
@@ -109,7 +105,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
             `Reserve ${rs(s.reserve)} (${s.reservePct}%)`,
             STATUS_TEXT[j.status],
           ].join('\n')}
-          className="relative pt-3.5 pb-3"
+          className="relative flex-1 min-w-0 pt-3.5 pb-3"
         >
           {/* still needed — above the bar, right end (Partha 2026-12-15) */}
           {fill < 100 && (
@@ -129,6 +125,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
             style={{ left: `clamp(1.75rem, ${j.net < 0 ? 0 : fill}%, calc(100% - 4.5rem))` }}
           >{signedRs(j.net)}</span>
           <span data-mark-target className="absolute bottom-0 right-0 text-[0.5625rem] leading-none font-semibold tabular-nums">{rs(s.target)}</span>
+        </div>
         </div>
         {j.status !== 'in_progress' && (
           <div className="text-[0.625rem] font-semibold text-bullish">{STATUS_TEXT[j.status]}</div>
@@ -199,7 +196,7 @@ const RATING: Record<JourneyRating, [string, string]> = {
   finish: ['🏁', 'Day 250 — the finish'],
 };
 
-function RatesEditor({ targetPct, reservePct, onDone }: { targetPct: number; reservePct: number; onDone: () => void }) {
+export function RatesEditor({ targetPct, reservePct, onDone }: { targetPct: number; reservePct: number; onDone: () => void }) {
   const [t, setT] = useState(String(targetPct));
   const [r, setR] = useState(String(reservePct));
   const save = trpc.journey.setRates.useMutation();
