@@ -183,32 +183,31 @@ function settle(s: JourneyState, cfg: JourneyConfig, date: string) {
   if (s.target > 0 && s.progress <= -s.target) clawback(s);
 }
 
+/**
+ * Clawback (reserve rule — Partha 2026-12-15, Option 1): undoing a banked day
+ * takes back BOTH its parts — the capital share AND the reserve share — so a day
+ * undone and then redone can't put its reserve in twice. A loss eats each day's
+ * whole target, newest first; capital + reserve + progress stays = real money.
+ */
 function clawback(s: JourneyState) {
   let loss = -s.progress;
   while (loss > 0 && s.banked.length) {
     const last = s.banked[s.banked.length - 1];
-    if (loss >= last.share) {
-      loss = r2(loss - last.share);
-      s.capital = r2(s.capital - last.share);
-      s.banked.pop();
-      s.rewound.add(last.day);
-      s.day = last.day;
-      s.dayCapital = last.capital;
-      s.targetPct = last.targetPct;
-      s.target = last.target;
+    const resShare = r2(last.target - last.share);
+    s.capital = r2(s.capital - last.share);
+    s.reserve = r2(s.reserve - resShare);
+    s.banked.pop();
+    s.rewound.add(last.day);
+    s.day = last.day;
+    s.dayCapital = last.capital;
+    s.targetPct = last.targetPct;
+    s.target = last.target;
+    if (loss >= last.target) {
+      loss = r2(loss - last.target);
       s.progress = 0;
     } else {
       // Part-eaten: that day reopens; what is left of it counts as its profit.
-      s.capital = r2(s.capital - last.share);
-      const left = r2(last.share - loss);
-      s.banked.pop();
-      s.rewound.add(last.day);
-      s.day = last.day;
-      s.dayCapital = last.capital;
-      s.targetPct = last.targetPct;
-      s.target = last.target;
-      // its share is no longer in capital; it is back as progress on the day
-      s.progress = left;
+      s.progress = r2(last.target - loss);
       return;
     }
   }

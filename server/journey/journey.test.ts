@@ -13,6 +13,7 @@ const at = (date: string, min = 0) => Date.UTC(+date.slice(0, 4), +date.slice(5,
 const trade = (date: string, net: number, buyMin = 0, closeMin = buyMin + 5): JourneyClose =>
   ({ buyTime: at(date, buyMin), closedAt: at(date, closeMin), net, profit: net + 50 });
 
+const r = (n: number) => Math.round(n * 100) / 100;
 const cfg = (over: Partial<JourneyConfig> = {}): JourneyConfig => ({
   startDate: "2026-12-15", startCapital: 54_000,
   rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 0 }], fundAdds: [], ...over,
@@ -79,6 +80,24 @@ describe("journey — clawback", () => {
     expect(s.day).toBe(2);
     expect(s.progress).toBe(-1_000);
     expect(s.capital).toBe(56_700);
+  });
+
+  it("reserve rule (Option 1): undoing a day takes its reserve share back too", () => {
+    // 25% reserve: Day 1 target 2,700 → capital +2,025, reserve +675. Day 2 target = 2,801.25;
+    // −2,900 reaches it → Day 1 undone whole (capital AND reserve), 200 still lost
+    const c = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 25 }] });
+    const s = replayJourney(c, [trade("2026-12-15", 2_700), trade("2026-12-16", -2_900)]);
+    expect(s).toMatchObject({ day: 1, capital: 54_000, reserve: 0, progress: -200 });
+  });
+
+  it("undone then redone: reserve is NOT counted twice; capital + reserve + progress = real money", () => {
+    const c = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 25 }] });
+    // Day 2 target 2,801.25: −2,850 reaches it → Day 1 part-eaten? no — 2,850 ≥ 2,700 eats it whole, −150 left;
+    // then +2,850 → 2,700 → Day 1 banked ONCE (reserve 675, not 1,350)
+    const closes = [trade("2026-12-15", 2_700), trade("2026-12-16", -2_850), trade("2026-12-17", 2_850)];
+    const s = replayJourney(c, closes);
+    expect(s).toMatchObject({ day: 2, capital: 56_025, reserve: 675, progress: 0 });
+    expect(r(s.capital + s.reserve + s.progress)).toBe(54_000 + 2_700 - 2_850 + 2_850);
   });
 
   it("no rewind below Day 1: with nothing banked the loss stays on Day 1", () => {

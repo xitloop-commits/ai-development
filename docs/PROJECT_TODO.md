@@ -121,9 +121,10 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time
   from saved Dhan orders, so they can't drift; the OLD engine journey is left untouched, no reset needed) +
   `client/src/components/JourneyPanel.tsx`. ⚙ writes Settings too (broker `dailyTargetPercent`, user `reserveSplitPercent`).
-- **OPEN (asked 2026-12-15):** under the app's rule the reserve is never given back, so a day undone by clawback and
-  then redone puts its reserve share in AGAIN — today showed reserve ₹3,531 that is not in the account. Pending
-  Partha's call: keep, or take the reserve back on clawback. Fund-add UI not built yet (config field exists).
+- **DECIDED 2026-12-15 (Option 1) — clawback takes the reserve back:** undoing a banked day removes BOTH its capital
+  share and its reserve share; a loss eats each day's whole target, newest first, so capital + reserve + today's profit
+  always equals the real money, and a day undone then redone can't put its reserve in twice (the ₹3,531 phantom
+  reserve). Fund-add UI not built yet (config field exists).
 
 **Top section = the 250-day journey** (the "reserved space"). **Open:** daily loss limit — not discussed yet.
 
