@@ -4,7 +4,8 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
-import { JourneyPanel, todayFromLines } from './JourneyPanel';
+import { JourneyPanel, todayFromLines, dateSummaries } from './JourneyPanel';
+import type { JourneyRow } from '@shared/journey';
 import type { LedgerLine } from '@shared/orderLedger';
 
 const T0 = Date.UTC(2026, 11, 15, 4, 30); // 10:00 IST 15 Dec
@@ -113,6 +114,33 @@ describe('journey column', () => {
     expect(day1.querySelector('[data-target-pct]')!.textContent).toBe('5%');
     expect(day1.querySelector('[data-profit-pct]')!.textContent).toBe('5.0%');      // banked = the 5% target
     expect(container.querySelector('[data-grid-row="250"] [data-profit-pct]')!.textContent).toBe('');  // future: blank
+  });
+
+  it('a summary row closes each completed date and today: profit, % of start capital, reserve', () => {
+    const lines = [line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 186, closedAt: T0 + 60_000 })];
+    const { container } = render(<JourneyPanel lines={lines} />);
+    const sums = container.querySelectorAll('[data-date-summary]');
+    expect(sums).toHaveLength(1);                                   // Days 1–3 all on 15/12 → one total, after today's row
+    const sum = sums[0];
+    expect(sum.previousElementSibling!.getAttribute('data-grid-row')).toBe('3');
+    expect(sum.textContent).not.toContain('total');                // no left label (Partha 2026-12-15); date on hover
+    expect(sum.getAttribute('title')).toBe('15/12/26 total');
+    expect(sum.querySelector('[data-sum-profit]')!.textContent).toMatch(/^₹[\d,]+$/);
+    expect(container.querySelectorAll('[data-grid-row]')).toHaveLength(250);   // summary rows don't count as days
+  });
+
+  it('dateSummaries: real profit per date ÷ that date\'s start capital; reserve at the date\'s end', () => {
+    const row = (day: number, date: string, status: JourneyRow['status'], capital: number, reserve: number): JourneyRow =>
+      ({ day, date, capital, targetPct: 5, target: capital * 0.05, profit: 0, stillNeeded: 0, reserve, status });
+    const rows = [row(1, '2026-12-15', 'done', 54_000, 100), row(2, '2026-12-15', 'gift', 56_000, 200),
+      row(3, '2026-12-16', 'current', 58_000, 200), row(4, '2026-12-17', 'future', 60_000, 300)];
+    const at = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 5);
+    const closes = [{ buyTime: at('2026-12-15'), closedAt: at('2026-12-15'), net: 5_400, profit: 0 },
+      { buyTime: at('2026-12-16'), closedAt: at('2026-12-16'), net: -580, profit: 0 }];
+    const m = dateSummaries(rows, closes, '2026-12-16', 1_160);
+    expect(Array.from(m.keys())).toEqual([1, 2]);                          // after Day 2 (15/12) and Day 3 (today); none for future
+    expect(m.get(1)).toMatchObject({ date: '2026-12-15', profit: 5_400, pct: 10, reserve: 200 });
+    expect(m.get(2)).toMatchObject({ date: '2026-12-16', profit: 580, pct: 1, reserve: 200 });   // −580 closed + 1,160 open
   });
 
   it('the table shows each date only once', () => {

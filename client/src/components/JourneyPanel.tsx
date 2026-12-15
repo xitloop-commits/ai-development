@@ -8,13 +8,13 @@
  * gift days; a day completes only with the target reached and nothing open).
  * Today's profit = today's closed trades (from Dhan) + live profit of open ones.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
 import {
-  journeyGrid, journeyToday, JOURNEY_DAYS,
+  journeyGrid, journeyToday, istDate, JOURNEY_DAYS,
   type JourneyClose, type JourneyConfig, type JourneyRow,
   type JourneyRating,
 } from '@shared/journey';
@@ -134,7 +134,10 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
 
       {/* ── full 250-day grid ── */}
       {/* the full 250-day table, always shown under the bar (Partha 2026-12-15) */}
-      <Grid rows={journeyGrid(j, today, new Set(holidays))} />
+      {(() => {
+        const rows = journeyGrid(j, today, new Set(holidays));
+        return <Grid rows={rows} sums={dateSummaries(rows, [...past, ...t.closes], today, t.open.net)} />;
+      })()}
     </div>
   );
 }
@@ -147,7 +150,34 @@ const GRID_HEAD: [string, string][] = [
 ];
 const pctTxt = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
-function Grid({ rows }: { rows: JourneyRow[] }) {
+/** One date's total (Partha 2026-12-15): real profit that date after charges, % of the date's starting capital, reserve at its end. */
+export interface DateSummary { date: string; profit: number; pct: number | null; reserve: number }
+
+/**
+ * Summary per completed date + today, keyed by the index of the date's LAST row
+ * (the summary row goes right under it). Profit = trades closed that date (after
+ * charges) + today's open trades at the live price; start capital = the date's
+ * first row. Future days get none.
+ */
+export function dateSummaries(rows: JourneyRow[], closes: JourneyClose[], today: string, openNet: number): Map<number, DateSummary> {
+  const byDate = new Map<string, number>();
+  for (const c of closes) { const d = istDate(c.closedAt); byDate.set(d, (byDate.get(d) ?? 0) + c.net); }
+  byDate.set(today, (byDate.get(today) ?? 0) + openNet);
+  const out = new Map<number, DateSummary>();
+  rows.forEach((r, i) => {
+    if (!r.date || !['done', 'gift', 'current'].includes(r.status)) return;
+    const next = rows[i + 1];
+    if (next && next.date === r.date && ['done', 'gift', 'current'].includes(next.status)) return;   // not the date's last row
+    let k = i;
+    while (k > 0 && rows[k - 1].date === r.date) k -= 1;
+    const startCap = rows[k].capital;
+    const profit = Math.round((byDate.get(r.date) ?? 0) * 100) / 100;
+    out.set(i, { date: r.date, profit, pct: startCap > 0 ? (profit / startCap) * 100 : null, reserve: r.reserve });
+  });
+  return out;
+}
+
+function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSummary> }) {
   const box = useRef<HTMLDivElement>(null);
   const cur = useRef<HTMLDivElement>(null);
   // Open at today's row — scroll only the grid itself (never the page).
@@ -162,8 +192,8 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
       </div>
       <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
         {rows.map((r, i) => (
+          <Fragment key={r.day}>
           <div
-            key={r.day}
             ref={r.status === 'current' ? cur : undefined}
             data-grid-row={r.day}
             data-row-status={r.status}
@@ -189,8 +219,22 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
                 : { done: 'done', gift: '🎁', current: 'today', rewound: 'rewound', future: '' }[r.status]}
             </span>
           </div>
+          {sums?.get(i) && <SummaryRow s={sums.get(i)!} />}
+          </Fragment>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** Date total row: profit + % under the Profit / % columns, reserve under Reserve. */
+function SummaryRow({ s }: { s: DateSummary }) {
+  return (
+    <div data-date-summary={s.date} title={`${dmy(s.date)} total`} className="grid px-2 py-0.5 text-[0.625rem] tabular-nums font-semibold bg-secondary/60 border-b border-border/60"
+      style={{ gridTemplateColumns: GRID_COLS }}>
+      <span data-sum-profit className={`text-right pr-1 ${tone(s.profit)}`} style={{ gridColumn: '6' }}>{rs(s.profit)}</span>
+      <span data-sum-pct className={`text-right pr-1 ${tone(s.profit)}`} style={{ gridColumn: '7' }}>{s.pct == null ? '' : `${s.pct.toFixed(1)}%`}</span>
+      <span data-sum-reserve className="text-right pr-1" style={{ gridColumn: '9' }}>{rs(s.reserve)}</span>
     </div>
   );
 }
