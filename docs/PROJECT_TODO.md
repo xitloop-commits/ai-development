@@ -72,6 +72,14 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   target and date (weekends + holidays skipped). **Holidays come from the APP's list** (`server/holidays.ts` /
   `config/market_holidays.json`), NOT the Excel sheet (Partha 2026-12-15). The app list has **no 2027 dates yet** →
   future rows past Dec 2026 skip weekends only until 2027 holidays are added.
+- **Built 2026-12-15** (left column): `shared/journey.ts` (pure rules: completion, gift days, reserve split,
+  clawback/rewind, rate changes by date, fund adds) + `server/journey/journeyRouter.ts` (`journey.get` / `journey.setRates`;
+  stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time
+  from saved Dhan orders, so they can't drift; the OLD engine journey is left untouched, no reset needed) +
+  `client/src/components/JourneyPanel.tsx`. ⚙ writes Settings too (broker `dailyTargetPercent`, user `reserveSplitPercent`).
+- **OPEN (asked 2026-12-15):** under the app's rule the reserve is never given back, so a day undone by clawback and
+  then redone puts its reserve share in AGAIN — today showed reserve ₹3,531 that is not in the account. Pending
+  Partha's call: keep, or take the reserve back on clawback. Fund-add UI not built yet (config field exists).
 
 **Top section = the 250-day journey** (the "reserved space"). **Open:** daily loss limit — not discussed yet.
 

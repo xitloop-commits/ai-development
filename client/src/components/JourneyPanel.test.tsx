@@ -1,0 +1,86 @@
+// @vitest-environment jsdom
+/**
+ * T201 step 3 — 250-day journey column, Partha 2026-12-15.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, fireEvent } from '@testing-library/react';
+import { JourneyPanel, todayFromLines } from './JourneyPanel';
+import type { LedgerLine } from '@shared/orderLedger';
+
+const T0 = Date.UTC(2026, 11, 15, 4, 30); // 10:00 IST 15 Dec
+const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
+  id, securityId: id, exchange: 'NSE_FNO', productType: 'INTRADAY',
+  contract: { label: id, underlying: 'NIFTY', strike: 25900, optionType: 'CE', expiry: '2026-12-22', lotSize: 65 },
+  qty: 65, buyPrice: 100, buyTime: T0, soldQty: 0, sellPrice: null, closedAt: null, status: 'OPEN',
+  buyCharges: 0, sellCharges: 0, chargesBreakdown: [], buyNifty: null, sellNifty: null,
+  ...extra,
+});
+
+const setRates = vi.fn(async () => ({}));
+const DATA = {
+  config: { startDate: '2026-12-15', startCapital: 54_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 0 }], fundAdds: [] },
+  closes: [],
+  holidays: ['2026-12-25'],
+  today: '2026-12-15',
+};
+vi.mock('sonner', () => ({ toast: { message: vi.fn(), success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/trpc', () => ({
+  trpc: {
+    journey: {
+      get: { useQuery: () => ({ data: DATA, refetch: vi.fn() }) },
+      setRates: { useMutation: () => ({ mutateAsync: setRates }) },
+    },
+  },
+}));
+const LTP: Record<string, number> = { B: 110 };
+vi.mock('@/hooks/useTickStream', () => ({
+  useTicksVersion: () => 0,
+  getTickFromStore: (_ex: string, id: string) => (LTP[id] ? { ltp: LTP[id] } : undefined),
+}));
+
+beforeEach(() => setRates.mockClear());
+
+// A closed +₹1,300 (100 → 120 × 65); B open at 110 → +₹650
+const LINES = [
+  line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: T0 + 60_000 }),
+  line('B', { buyTime: T0 + 120_000 }),
+];
+
+describe('journey column', () => {
+  it('today = closed trades + live open trades', () => {
+    const t = todayFromLines(LINES, (l) => LTP[l.id] ?? null);
+    expect(t.closes).toEqual([{ buyTime: T0, closedAt: T0 + 60_000, net: 1_300, profit: 1_300 }]);
+    expect(t.open).toEqual({ net: 650, count: 1 });
+  });
+
+  it('shows the current day: Day 1 of 250, ₹54,000, target ₹2,700, profit, still needed, days left', () => {
+    const { container } = render(<JourneyPanel lines={LINES} />);
+    expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1 of 250');
+    expect(container.querySelector('[data-capital]')!.textContent).toBe('₹54,000');
+    expect(container.querySelector('[data-target]')!.textContent).toBe('₹2,700');
+    expect(container.querySelector('[data-profit]')!.textContent).toContain('+₹1,950');
+    expect(container.querySelector('[data-needed]')!.textContent).toBe('₹750');
+    expect(container.querySelector('[data-remaining]')!.textContent).toBe('250 days left');
+    expect(container.querySelector('[data-status]')!.getAttribute('data-status')).toBe('in_progress');
+  });
+
+  it('expand shows all 250 days with today highlighted', () => {
+    const { container, getByTestId } = render(<JourneyPanel lines={[]} />);
+    expect(container.querySelector('[data-testid="journey-grid"]')).toBeNull();
+    fireEvent.click(getByTestId('journey-expand'));
+    const rows = container.querySelectorAll('[data-grid-row]');
+    expect(rows).toHaveLength(250);
+    expect(rows[0].getAttribute('data-row-status')).toBe('current');
+    expect(rows[0].className).toContain('bg-yellow-400');
+  });
+
+  it('⚙ saves target % and reserve % (applies from today)', async () => {
+    const { getByTestId } = render(<JourneyPanel lines={[]} />);
+    fireEvent.click(getByTestId('journey-gear'));
+    fireEvent.change(getByTestId('rates-target'), { target: { value: '4' } });
+    fireEvent.change(getByTestId('rates-reserve'), { target: { value: '10' } });
+    fireEvent.click(getByTestId('rates-save'));
+    await Promise.resolve();
+    expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 10 });
+  });
+});

@@ -1,0 +1,122 @@
+/**
+ * T201 step 3 — 250-day journey rules (shared/journey.ts), Partha 2026-12-15.
+ */
+import { describe, it, expect } from "vitest";
+import {
+  replayJourney, journeyToday, journeyGrid, nextTradingDates, ratesOn, istDate,
+  type JourneyConfig, type JourneyClose,
+} from "../../shared/journey";
+import { withRates } from "./journeyRouter";
+
+// 10:00 IST on a date + minutes
+const at = (date: string, min = 0) => Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10), 4, 30 + min);
+const trade = (date: string, net: number, buyMin = 0, closeMin = buyMin + 5): JourneyClose =>
+  ({ buyTime: at(date, buyMin), closedAt: at(date, closeMin), net, profit: net + 50 });
+
+const cfg = (over: Partial<JourneyConfig> = {}): JourneyConfig => ({
+  startDate: "2026-12-15", startCapital: 54_000,
+  rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 0 }], fundAdds: [], ...over,
+});
+
+describe("journey — completion", () => {
+  it("Day 1 = ₹54,000, target 5% = ₹2,700; not done below target", () => {
+    const s = replayJourney(cfg(), [trade("2026-12-15", 1_000)]);
+    expect(s).toMatchObject({ day: 1, capital: 54_000, target: 2_700, progress: 1_000 });
+  });
+
+  it("profit carries across dates until the target is reached", () => {
+    const s = replayJourney(cfg(), [trade("2026-12-15", 1_000), trade("2026-12-16", 1_700)]);
+    expect(s.day).toBe(2);
+    expect(s.capital).toBe(56_700);
+    expect(s.target).toBe(2_835);
+    expect(s.progress).toBe(0);
+  });
+
+  it("does not complete while another trade is still open", () => {
+    // A closes +3,000 while B is open; B then closes −500 → 2,500 < 2,700 → still Day 1
+    const s = replayJourney(cfg(), [trade("2026-12-15", 3_000, 0, 5), trade("2026-12-15", -500, 2, 10)]);
+    expect(s.day).toBe(1);
+    expect(s.progress).toBe(2_500);
+  });
+
+  it("extra profit fills whole gift days; the rest starts the next day", () => {
+    // 2,700 (Day 1) + 2,835 (gift Day 2) + 1,000 left on Day 3
+    const s = replayJourney(cfg(), [trade("2026-12-15", 6_535)]);
+    expect(s.day).toBe(3);
+    expect(s.banked.map((b) => b.gift)).toEqual([false, true]);
+    expect(s.progress).toBe(1_000);
+    expect(s.capital).toBe(59_535);
+  });
+
+  it("reserve % of each banked target goes to the reserve, the rest to capital", () => {
+    const c = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 25 }] });
+    const s = replayJourney(c, [trade("2026-12-15", 2_700)]);
+    expect(s.capital).toBe(56_025);
+    expect(s.reserve).toBe(675);
+  });
+});
+
+describe("journey — clawback", () => {
+  it("a loss ≥ the target eats banked days newest first and rewinds", () => {
+    // Day 1 +2,700, Day 2 +2,835 → Day 3; then −6,000 → both undone, 465 still lost
+    const s = replayJourney(cfg(), [trade("2026-12-15", 2_700), trade("2026-12-16", 2_835), trade("2026-12-17", -6_000)]);
+    expect(s.day).toBe(1);
+    expect(s.capital).toBe(54_000);
+    expect(s.progress).toBe(-465);
+    expect(Array.from(s.rewound).sort()).toEqual([1, 2]);
+  });
+
+  it("a part-eaten day reopens with what is left as its profit", () => {
+    // Day 3 target 2,976.75; loss 3,000 eats all of Day 2 (2,835) + 165 of Day 1
+    const s = replayJourney(cfg(), [trade("2026-12-15", 2_700), trade("2026-12-16", 2_835), trade("2026-12-17", -3_000)]);
+    expect(s.day).toBe(1);
+    expect(s.progress).toBe(2_535);
+    expect(s.capital).toBe(54_000);
+  });
+
+  it("a loss smaller than the target just stays on the day", () => {
+    const s = replayJourney(cfg(), [trade("2026-12-15", 2_700), trade("2026-12-16", -1_000)]);
+    expect(s.day).toBe(2);
+    expect(s.progress).toBe(-1_000);
+    expect(s.capital).toBe(56_700);
+  });
+
+  it("no rewind below Day 1: with nothing banked the loss stays on Day 1", () => {
+    const s = replayJourney(cfg(), [trade("2026-12-15", -5_000)]);
+    expect(s).toMatchObject({ day: 1, capital: 54_000, progress: -5_000 });
+  });
+});
+
+describe("journey — settings, funds, today, grid", () => {
+  it("target % change applies from its date; completed days keep theirs", () => {
+    const c = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 0 }, { from: "2026-12-16", targetPct: 3, reservePct: 0 }] });
+    const s = replayJourney(c, [trade("2026-12-15", 2_700), trade("2026-12-16", 1_701)]);
+    expect(s.banked.map((b) => b.targetPct)).toEqual([5, 3]);
+    expect(ratesOn(c, "2026-12-15").targetPct).toBe(5);
+    expect(withRates(c, "2026-12-16", { targetPct: 4, reservePct: 10 })).toHaveLength(2);
+  });
+
+  it("added funds raise the capital from their date", () => {
+    const s = replayJourney(cfg({ fundAdds: [{ date: "2026-12-16", amount: 6_000 }] }), [trade("2026-12-16", 100)]);
+    expect(s.capital).toBe(60_000);
+    expect(s.target).toBe(3_000);
+  });
+
+  it("today = closed so far + open trades; days remaining = 250 − completed", () => {
+    const t = journeyToday(cfg(), [trade("2026-12-15", 2_000)], "2026-12-15", { net: 900, count: 1 }, 120);
+    expect(t).toMatchObject({ net: 2_900, gross: 3_020, stillNeeded: 0, status: "reached_close_open", daysRemaining: 250 });
+    const t2 = journeyToday(cfg(), [trade("2026-12-15", 2_700)], "2026-12-15", { net: 0, count: 0 });
+    expect(t2.daysRemaining).toBe(249);
+    expect(t2.state.day).toBe(2);
+  });
+
+  it("grid: 250 rows, current day marked, future dates skip weekends + holidays", () => {
+    const t = journeyToday(cfg(), [], "2026-12-15", { net: 0, count: 0 });
+    const g = journeyGrid(t, "2026-12-15", new Set(["2026-12-25"]));
+    expect(g).toHaveLength(250);
+    expect(g[0]).toMatchObject({ day: 1, status: "current", capital: 54_000, target: 2_700 });
+    expect(g[1]).toMatchObject({ day: 2, date: "2026-12-16", capital: 56_700 });
+    expect(nextTradingDates("2026-12-24", 2, new Set(["2026-12-25"]))).toEqual(["2026-12-28", "2026-12-29"]);
+    expect(istDate(at("2026-12-15"))).toBe("2026-12-15");
+  });
+});

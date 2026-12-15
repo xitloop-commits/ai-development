@@ -38,6 +38,7 @@ import { disciplineRouter } from "./discipline/disciplineRouter";
 import { alertsRouter } from "./alerts/alertRouter";
 import { replayRouter } from "./replay/replayRouter";
 import { myOrdersRouter } from "./orders/ordersRouter";
+import { journeyRouter } from "./journey/journeyRouter";
 import { searchStocks, addStock, listStocks, removeStock } from "./stockMaster";
 import { getActiveBroker } from "./broker/brokerService";
 import { getUserSettings, updateUserSettings } from "./userSettings";
@@ -1127,6 +1128,8 @@ export const appRouter = router({
 
   // "My orders" — every order its own line, line exits via TEA (T200).
   myOrders: myOrdersRouter,
+  // T201 step 3 — 250-day journey worked out from real (Dhan) trades.
+  journey: journeyRouter,
 
   // "CLAUD SAYS" — per-instrument option-chain verdict via Claude. The server
   // owns the rollover notebook (history); the client only names the instrument.

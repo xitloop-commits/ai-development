@@ -53,6 +53,10 @@ vi.mock('@/lib/trpc', () => ({
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
       margin: { useQuery: () => ({ data: { available: 50_000 }, refetch: () => {} }) },
     },
+    journey: {
+      get: { useQuery: () => ({ data: undefined, isError: false, refetch: () => {} }) },
+      setRates: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
+    },
     executor: { placeTrade: { useMutation: () => ({ mutateAsync: async () => ({}) }) } },
     myOrders: {
       days: { useQuery: () => ({ data: [] }) },

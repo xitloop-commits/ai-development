@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { StrikeLine } from '@/components/StrikeLine';
 import { TradePanel, type Side } from '@/components/TradePanel';
+import { JourneyPanel } from '@/components/JourneyPanel';
 import type { LedgerLine } from '@shared/orderLedger';
 
 export function NewDesk() {
@@ -23,7 +24,9 @@ export function NewDesk() {
 
   return (
     <div data-testid="new-desk" className="h-full w-full overflow-hidden bg-background flex">
-      <section data-testid="journey-area" className="w-[30%] min-w-0 border-r border-border/40" />
+      <section data-testid="journey-area" className="w-[30%] min-w-0 h-full overflow-hidden border-r border-border/40">
+        <JourneyPanel lines={lines} />
+      </section>
       <section data-testid="strike-line-area" className="w-[35%] min-w-0">
         <StrikeLine lines={lines} picked={strikes} onPick={pick} />
       </section>

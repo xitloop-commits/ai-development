@@ -1,0 +1,314 @@
+/**
+ * 250-day journey (T201 step 3, Partha 2026-12-15) — PURE rules, shared by
+ * server + screen. Nothing here is stored: the journey is re-worked every time
+ * from its small config + the real (Dhan) trades, so it can never drift.
+ *
+ * Rules (the app's, server/portfolio/compounding.ts):
+ *   - Day N's target = capital at the start of Day N × daily target %.
+ *   - A day COMPLETES only when its profit (after charges) ≥ target AND no
+ *     trade is open. Profit carries across dates until then.
+ *   - On completion the target amount is banked: (100 − reserve)% to capital,
+ *     reserve% to the reserve (which is never touched again).
+ *   - Extra profit beyond the target fills the next days as GIFT days while it
+ *     covers a whole target; what is left starts the next day's profit.
+ *   - CLAWBACK: when the current day's result is a loss at least as big as its
+ *     target (and nothing is open), the loss eats the banked capital shares of
+ *     earlier days, newest first. A fully eaten day is undone (the journey
+ *     rewinds to it); a part-eaten day reopens with what is left as its profit.
+ *     Loss beyond everything banked stays as the current day's (negative) profit.
+ *   - Target % / reserve % changes apply from the date they were made on (the
+ *     current day picks them up; completed days keep theirs).
+ */
+
+export const JOURNEY_DAYS = 250;
+
+export interface JourneyRates {
+  /** First date (YYYY-MM-DD) these rates apply from. */
+  from: string;
+  targetPct: number;
+  reservePct: number;
+}
+
+export interface JourneyConfig {
+  startDate: string;
+  startCapital: number;
+  rates: JourneyRates[];
+  /** Money added to the account later (capital changes only through these). */
+  fundAdds: Array<{ date: string; amount: number }>;
+}
+
+/** One finished trade (a fully closed order line). */
+export interface JourneyClose {
+  /** ms time the trade was bought / fully closed. */
+  buyTime: number;
+  closedAt: number;
+  /** Profit after charges (₹). */
+  net: number;
+  /** Profit before charges (₹). */
+  profit: number;
+}
+
+export type JourneyStatus = 'done' | 'gift' | 'current' | 'rewound' | 'future';
+
+export interface JourneyRow {
+  day: number;
+  date: string | null;
+  /** Capital at the start of this day. */
+  capital: number;
+  targetPct: number;
+  target: number;
+  /** Profit booked for the day (done / gift = the target; current = so far). */
+  profit: number | null;
+  stillNeeded: number | null;
+  /** Reserve after this day. */
+  reserve: number;
+  status: JourneyStatus;
+}
+
+interface Banked {
+  day: number;
+  date: string;
+  capital: number;
+  targetPct: number;
+  target: number;
+  /** Capital share still standing (shrinks on clawback). */
+  share: number;
+  reserve: number;
+  gift: boolean;
+}
+
+export interface JourneyState {
+  /** Current day number (1..250). */
+  day: number;
+  /** Capital now (trading capital, after banked days). */
+  capital: number;
+  /** Capital at the start of the current day — the target is worked on this. */
+  dayCapital: number;
+  reserve: number;
+  targetPct: number;
+  reservePct: number;
+  target: number;
+  /** Profit already counted toward the current day (carry / gift leftovers / closed trades). */
+  progress: number;
+  banked: Banked[];
+  /** Days that were completed once and then undone by a clawback. */
+  rewound: Set<number>;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** IST calendar date of a ms time. */
+export function istDate(ms: number): string {
+  return new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+}
+
+/** Rates in force on `date` (the latest entry whose `from` ≤ date). */
+export function ratesOn(cfg: JourneyConfig, date: string): { targetPct: number; reservePct: number } {
+  const sorted = [...cfg.rates].sort((a, b) => a.from.localeCompare(b.from));
+  let pick = sorted[0] ?? { targetPct: 5, reservePct: 0 };
+  for (const r of sorted) if (r.from <= date) pick = r;
+  return { targetPct: pick.targetPct, reservePct: pick.reservePct };
+}
+
+function startDay(s: JourneyState, cfg: JourneyConfig, date: string) {
+  const { targetPct, reservePct } = ratesOn(cfg, date);
+  s.dayCapital = s.capital;
+  s.targetPct = targetPct;
+  s.reservePct = reservePct;
+  s.target = r2((s.capital * targetPct) / 100);
+}
+
+function bank(s: JourneyState, date: string, gift: boolean) {
+  const resShare = r2((s.target * s.reservePct) / 100);
+  const capShare = r2(s.target - resShare);
+  s.capital = r2(s.capital + capShare);
+  s.reserve = r2(s.reserve + resShare);
+  s.banked.push({
+    day: s.day, date, capital: s.dayCapital, targetPct: s.targetPct, target: s.target,
+    share: capShare, reserve: s.reserve, gift,
+  });
+  s.rewound.delete(s.day);
+  s.day += 1;
+}
+
+/** Completion / clawback check at a moment when no trade is open. */
+function settle(s: JourneyState, cfg: JourneyConfig, date: string) {
+  // Re-read the rates: a change made today applies to the current day.
+  const { targetPct, reservePct } = ratesOn(cfg, date);
+  if (targetPct !== s.targetPct || reservePct !== s.reservePct) {
+    s.targetPct = targetPct;
+    s.reservePct = reservePct;
+    s.target = r2((s.dayCapital * targetPct) / 100);
+  }
+  if (s.target > 0 && s.progress >= s.target && s.day <= JOURNEY_DAYS) {
+    let extra = r2(s.progress - s.target);
+    bank(s, date, false);
+    startDay(s, cfg, date);
+    while (s.target > 0 && extra >= s.target && s.day <= JOURNEY_DAYS) {
+      extra = r2(extra - s.target);
+      bank(s, date, true);
+      startDay(s, cfg, date);
+    }
+    s.progress = extra;
+    return;
+  }
+  if (s.target > 0 && s.progress <= -s.target) clawback(s);
+}
+
+function clawback(s: JourneyState) {
+  let loss = -s.progress;
+  while (loss > 0 && s.banked.length) {
+    const last = s.banked[s.banked.length - 1];
+    if (loss >= last.share) {
+      loss = r2(loss - last.share);
+      s.capital = r2(s.capital - last.share);
+      s.banked.pop();
+      s.rewound.add(last.day);
+      s.day = last.day;
+      s.dayCapital = last.capital;
+      s.targetPct = last.targetPct;
+      s.target = last.target;
+      s.progress = 0;
+    } else {
+      // Part-eaten: that day reopens; what is left of it counts as its profit.
+      s.capital = r2(s.capital - last.share);
+      const left = r2(last.share - loss);
+      s.banked.pop();
+      s.rewound.add(last.day);
+      s.day = last.day;
+      s.dayCapital = last.capital;
+      s.targetPct = last.targetPct;
+      s.target = last.target;
+      // its share is no longer in capital; it is back as progress on the day
+      s.progress = left;
+      return;
+    }
+  }
+  s.progress = loss > 0 ? -loss : 0;
+}
+
+/**
+ * Replay the journey from its start through every finished trade.
+ * Trades before the start date are ignored.
+ */
+export function replayJourney(cfg: JourneyConfig, closes: JourneyClose[]): JourneyState {
+  const s: JourneyState = {
+    day: 1, capital: cfg.startCapital, dayCapital: cfg.startCapital, reserve: 0,
+    targetPct: 0, reservePct: 0, target: 0, progress: 0, banked: [], rewound: new Set(),
+  };
+  startDay(s, cfg, cfg.startDate);
+  const funds = [...cfg.fundAdds].sort((a, b) => a.date.localeCompare(b.date));
+  let fi = 0;
+  const addFunds = (date: string) => {
+    while (fi < funds.length && funds[fi].date <= date) {
+      s.capital = r2(s.capital + funds[fi].amount);
+      s.dayCapital = r2(s.dayCapital + funds[fi].amount);
+      s.target = r2((s.dayCapital * s.targetPct) / 100);
+      fi += 1;
+    }
+  };
+  const list = closes
+    .filter((c) => istDate(c.buyTime) >= cfg.startDate)
+    .sort((a, b) => a.closedAt - b.closedAt);
+  list.forEach((c, i) => {
+    const date = istDate(c.closedAt);
+    addFunds(date);
+    s.progress = r2(s.progress + c.net);
+    // Anything still open at this moment? (bought before, closed after)
+    const openNow = list.some((o, j) => j !== i && o.buyTime <= c.closedAt && o.closedAt > c.closedAt);
+    if (!openNow) settle(s, cfg, date);
+  });
+  return s;
+}
+
+export interface JourneyToday {
+  state: JourneyState;
+  /** Current-day profit incl. open trades (after / before charges). */
+  net: number;
+  gross: number;
+  hasOpen: boolean;
+  stillNeeded: number;
+  status: 'in_progress' | 'reached_close_open' | 'complete';
+  completedDays: number;
+  daysRemaining: number;
+}
+
+/**
+ * Today's view: the replayed state + live profit of trades still open.
+ * `open.net` = their running profit after charges; `chargesToday` = charges on
+ * today's trades (closed + open), used only for the before-charges figure.
+ */
+export function journeyToday(
+  cfg: JourneyConfig,
+  closes: JourneyClose[],
+  today: string,
+  open: { net: number; count: number },
+  chargesToday = 0,
+): JourneyToday {
+  const state = replayJourney(cfg, closes);
+  // Rates changed today apply to the current day even before a trade settles.
+  const { targetPct, reservePct } = ratesOn(cfg, today);
+  if (targetPct !== state.targetPct || reservePct !== state.reservePct) {
+    state.targetPct = targetPct;
+    state.reservePct = reservePct;
+    state.target = r2((state.dayCapital * targetPct) / 100);
+  }
+  const net = r2(state.progress + open.net);
+  const gross = r2(net + chargesToday);
+  const hasOpen = open.count > 0;
+  const completedDays = state.banked.length;
+  return {
+    state,
+    net,
+    gross,
+    hasOpen,
+    stillNeeded: r2(Math.max(0, state.target - net)),
+    status: net >= state.target && state.target > 0 ? (hasOpen ? 'reached_close_open' : 'complete') : 'in_progress',
+    completedDays,
+    daysRemaining: JOURNEY_DAYS - completedDays,
+  };
+}
+
+/** Next trading dates after `from` (weekends + holidays skipped). */
+export function nextTradingDates(from: string, count: number, holidays: Set<string>): string[] {
+  const out: string[] = [];
+  const d = new Date(`${from}T00:00:00Z`);
+  while (out.length < count) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const wd = d.getUTCDay();
+    const iso = d.toISOString().slice(0, 10);
+    if (wd === 0 || wd === 6 || holidays.has(iso)) continue;
+    out.push(iso);
+  }
+  return out;
+}
+
+/** The full 250-row grid: banked days, the current day, then planned future days. */
+export function journeyGrid(t: JourneyToday, today: string, holidays: Set<string>): JourneyRow[] {
+  const s = t.state;
+  const rows: JourneyRow[] = s.banked.map((b) => ({
+    day: b.day, date: b.date, capital: b.capital, targetPct: b.targetPct, target: b.target,
+    profit: b.target, stillNeeded: 0, reserve: b.reserve, status: b.gift ? 'gift' : 'done',
+  }));
+  if (s.day > JOURNEY_DAYS) return rows;
+  rows.push({
+    day: s.day, date: today, capital: s.dayCapital, targetPct: s.targetPct, target: s.target,
+    profit: t.net, stillNeeded: t.stillNeeded, reserve: s.reserve, status: 'current',
+  });
+  const n = JOURNEY_DAYS - s.day;
+  const dates = nextTradingDates(today, n, holidays);
+  let cap = r2(s.dayCapital + (s.target * (100 - s.reservePct)) / 100);
+  let res = r2(s.reserve + (s.target * s.reservePct) / 100);
+  for (let i = 0; i < n; i++) {
+    const day = s.day + 1 + i;
+    const target = r2((cap * s.targetPct) / 100);
+    rows.push({
+      day, date: dates[i], capital: cap, targetPct: s.targetPct, target,
+      profit: null, stillNeeded: null, reserve: res,
+      status: s.rewound.has(day) ? 'rewound' : 'future',
+    });
+    cap = r2(cap + (target * (100 - s.reservePct)) / 100);
+    res = r2(res + (target * s.reservePct) / 100);
+  }
+  return rows;
+}
