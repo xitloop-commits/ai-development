@@ -77,7 +77,7 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   the centre on a solid green / red label, white text, rounded — no decimals** (no dot), **move since the last exit** points left, % right; "from open" moved to
   the open marker. Trade markers are **tiny triangles like the day-low ▼, pointing at the line — CALLS left (▶), PUTS
   right (◀)**, **no trade number** — exit points just beside; entry blue next to the line, exit (green / red) one step further out **with its option points**.
-  **Only OPEN trades in colour; every closed trade grey** (replaces "open + last closed in colour").
+  **Open trades + the last closed trade in colour; older trades grey** (Partha 2026-12-15, briefly "only open").
 - **Built 2026-12-15** (left column): `shared/journey.ts` (pure rules: completion, gift days, reserve split,
   clawback/rewind, rate changes by date, fund adds) + `server/journey/journeyRouter.ts` (`journey.get` / `journey.setRates`;
   stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time

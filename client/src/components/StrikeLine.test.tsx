@@ -57,7 +57,7 @@ describe('strike line — pure rules', () => {
     expect(fmtOI(1_240_000)).toBe('12.4 L');
   });
 
-  it('markers: calls left / puts right; entry blue; exit green / red with points; only open trades in colour', () => {
+  it('markers: calls left / puts right; entry blue; exit green / red with points; open + last closed in colour, older grey', () => {
     const PE = { ...line('x').contract, optionType: 'PE' as const };
     const lines = [
       line('A', { buyNifty: 25_900, sellNifty: 25_950, soldQty: 65, sellPrice: 120, status: 'CLOSED', closedAt: 10 }),
@@ -67,8 +67,8 @@ describe('strike line — pure rules', () => {
     expect(tradeMarkers(lines)).toEqual([
       { n: 1, kind: 'entry', side: 'ce', price: 25_900, tone: 'blue', points: null, faded: true },
       { n: 1, kind: 'exit', side: 'ce', price: 25_950, tone: 'green', points: 20, faded: true },
-      { n: 2, kind: 'entry', side: 'pe', price: 25_960, tone: 'blue', points: null, faded: true },
-      { n: 2, kind: 'exit', side: 'pe', price: 25_930, tone: 'red', points: -10, faded: true },
+      { n: 2, kind: 'entry', side: 'pe', price: 25_960, tone: 'blue', points: null, faded: false },
+      { n: 2, kind: 'exit', side: 'pe', price: 25_930, tone: 'red', points: -10, faded: false },
       { n: 3, kind: 'entry', side: 'pe', price: 25_870, tone: 'blue', points: null, faded: false },
     ]);
     expect(distance(25_853.8, 25_900)!.pts).toBeCloseTo(-46.2);
@@ -119,7 +119,7 @@ describe('strike line — screen', () => {
     expect(exit.getAttribute('data-tone')).toBe('red');
     expect(exit.getAttribute('data-side')).toBe('ce');
     expect(exit.querySelector('[data-points]')!.textContent).toBe('−10.0');
-    expect(exit.hasAttribute('data-faded')).toBe(true); // closed → grey
+    expect(exit.hasAttribute('data-faded')).toBe(false); // the last closed trade stays in colour
   });
 
   it("tiny markers: yesterday's close yellow, today's open green / red vs Nifty now, day high / low", () => {

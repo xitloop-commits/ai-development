@@ -12,7 +12,7 @@
  *   - trade markers 1, 2, 3… at Nifty's price when the order happened, as tiny
  *     triangles (like the day-low ▼) pointing at the line: CALLS left (▶), PUTS right (◀);
  *     entry blue, exit green (profit) / red (loss) with the points gained / lost.
- *     Only OPEN trades are in colour; closed ones are grey (Partha 2026-12-15);
+ *     Open trades + the LAST closed trade in colour; older ones grey (Partha 2026-12-15);
  *   - yesterday's close and today's open markers show how far Nifty now is from
  *     them, in points and % (Partha 2026-12-15).
  */
@@ -84,15 +84,19 @@ export interface Marker {
   tone: 'blue' | 'green' | 'red';
   /** Exit only: option points gained (+) / lost (−) per unit. */
   points: number | null;
-  /** Closed trade → grey; only open trades are in colour. */
+  /** Grey unless the trade is open or the last one closed. */
   faded: boolean;
 }
 
 /** Entry / exit markers for today's lines (numbered in order placed). */
 export function tradeMarkers(lines: LedgerLine[]): Marker[] {
+  // In colour: open trades + the LAST closed trade; older ones grey (Partha 2026-12-15).
+  const lastClosed = lines
+    .filter((l) => l.status === 'CLOSED' && l.closedAt != null)
+    .reduce<LedgerLine | null>((a, l) => (!a || (l.closedAt ?? 0) > (a.closedAt ?? 0) ? l : a), null);
   const out: Marker[] = [];
   lines.forEach((l, i) => {
-    const faded = l.status !== 'OPEN';
+    const faded = !(l.status === 'OPEN' || l === lastClosed);
     const side = l.contract.optionType === 'PE' ? 'pe' : 'ce';
     if (l.buyNifty) out.push({ n: i + 1, kind: 'entry', side, price: l.buyNifty, tone: 'blue', points: null, faded });
     if (l.sellNifty && l.soldQty > 0 && l.sellPrice != null) {
