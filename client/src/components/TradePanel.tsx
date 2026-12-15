@@ -493,21 +493,19 @@ function Half({
           <b data-lots className="tabular-nums">{lots}</b> lot{lots === 1 ? '' : 's'}
           <span className="text-muted-foreground"> · ₹{Math.round(lots * lotSize * price).toLocaleString('en-IN')}</span>
         </span>
-        {/* price at the right end; no expiry date here — it's picked in the settings strip */}
-        <span data-price className="justify-self-end text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
-      </div>
-
-      {/* Buy (lots + price are on the header line; settings in the strip at the top) */}
-      <div className="flex items-center gap-2">
-        <button
-          data-testid={`${side}-buy`}
-          disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
-          onClick={buy}
-          title={BUY_ENABLED ? 'Hold Ctrl and click to buy (market order)' : 'Buying is switched off until the server side is finished'}
-          className={`ml-auto rounded px-4 py-1 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
-        >
-          {sending ? '…' : `Buy ${label}`}
-        </button>
+        {/* price + Buy at the right end of the header line (Partha 2026-12-15); expiry is picked in the settings strip */}
+        <div className="justify-self-end flex items-center gap-2">
+          <span data-price className="text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
+          <button
+            data-testid={`${side}-buy`}
+            disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
+            onClick={buy}
+            title={BUY_ENABLED ? 'Hold Ctrl and click to buy (market order)' : 'Buying is switched off until the server side is finished'}
+            className={`rounded px-3 py-0.5 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
+          >
+            {sending ? '…' : `Buy ${label}`}
+          </button>
+        </div>
       </div>
 
       {/* all of this side's trades today — open (with Exit) then closed (dimmed) */}

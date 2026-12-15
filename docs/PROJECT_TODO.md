@@ -69,7 +69,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    trades only** (Closed off); remembered. **Total row at the bottom** sums the rows shown (before / after charges).
 19. *(2026-12-15)* **Option price moved to the header line's right end** (CALL/PUT · strike ▲▼ · ATM … ₹price);
    **expiry date removed from the halves** (it's picked in the settings strip). *(Then)* **header line = strike ▲▼
-   (left) · lots · ₹cost (centre) · price (right)**; the row below holds just the Buy button.
+   (left) · lots · ₹cost (centre) · price + Buy button (right)** — one line per side, no separate Buy row.
 20. *(2026-12-15)* **Balance strip moved to the very TOP (above the settings strip):** "At day open ₹X" on the
    LEFT (base for the % capital column), "Dhan available now ₹Y" on the RIGHT (sizes the lots). *(Then)* **values only** (words in
    tooltips) + **day gain % at the right end**; the strip is **green on a profit day, red on a loss day**. Gain = today's
