@@ -229,13 +229,23 @@ function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSumma
 
 /** Date total row: profit + % under the Profit / % columns, reserve under Reserve. */
 function SummaryRow({ s }: { s: DateSummary }) {
+  // every column drawn as a cell so the column + row borders show (Partha 2026-12-15)
+  const cells: Array<[string | null, string]> = [
+    [null, ''], [null, ''], [null, ''], [null, ''], [null, ''],
+    ['data-sum-profit', rs(s.profit)],
+    ['data-sum-pct', s.pct == null ? '' : `${s.pct.toFixed(1)}%`],
+    [null, ''],
+    ['data-sum-reserve', rs(s.reserve)],
+    [null, ''],
+  ];
   return (
     <div data-date-summary={s.date} title={`${dmy(s.date)} total`} data-tone={s.profit < 0 ? 'loss' : 'profit'}
-      className={`grid px-2 py-0.5 text-[0.625rem] tabular-nums font-semibold text-white border-b border-border/60 ${s.profit < 0 ? 'bg-red-900' : 'bg-green-900'}`}
+      className={`grid px-2 text-[0.625rem] tabular-nums font-semibold text-white border-y border-white/40 ${s.profit < 0 ? 'bg-red-900' : 'bg-green-900'}`}
       style={{ gridTemplateColumns: GRID_COLS }}>
-      <span data-sum-profit className="text-right pr-1" style={{ gridColumn: '6' }}>{rs(s.profit)}</span>
-      <span data-sum-pct className="text-right pr-1" style={{ gridColumn: '7' }}>{s.pct == null ? '' : `${s.pct.toFixed(1)}%`}</span>
-      <span data-sum-reserve className="text-right pr-1" style={{ gridColumn: '9' }}>{rs(s.reserve)}</span>
+      {cells.map(([attr, txt], k) => (
+        <span key={k} {...(attr ? { [attr]: '' } : {})} data-sum-cell
+          className={`text-right pr-1 py-0.5 border-white/40 ${k === 0 ? 'border-x' : 'border-r'}`}>{txt}</span>
+      ))}
     </div>
   );
 }

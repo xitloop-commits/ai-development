@@ -126,6 +126,8 @@ describe('journey column', () => {
     expect(sum.textContent).not.toContain('total');                // no left label (Partha 2026-12-15); date on hover
     expect(sum.getAttribute('title')).toBe('15/12/26 total');
     expect(sum.className).toContain(sum.getAttribute('data-tone') === 'loss' ? 'bg-red-900' : 'bg-green-900');   // dark green / red
+    expect(sum.className).toContain('border-y');                       // row border
+    expect(sum.querySelectorAll('[data-sum-cell]')).toHaveLength(10);  // one bordered cell per column
     expect(sum.querySelector('[data-sum-profit]')!.textContent).toMatch(/^₹[\d,]+$/);
     expect(container.querySelectorAll('[data-grid-row]')).toHaveLength(250);   // summary rows don't count as days
   });
