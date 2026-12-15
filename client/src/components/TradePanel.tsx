@@ -414,18 +414,24 @@ function TradeSettings({
             </button>
           ))}
         </div>
-        <div className="ml-auto flex rounded border border-border text-[0.625rem] overflow-hidden">
-          {[false, true].map((nw) => (
-            <button
-              key={String(nw)}
-              data-testid={`expiry-${nw ? 'next' : 'near'}`}
-              data-active={nextWeek === nw || undefined}
-              className={`px-2 py-0.5 ${nextWeek === nw ? 'bg-secondary text-foreground font-semibold' : 'text-muted-foreground'}`}
-              onClick={() => setNextWeek(nw)}
-            >
-              {nw ? 'Next week' : 'This week'}{expiries[nw ? 1 : 0] ? ` · ${expiries[nw ? 1 : 0].slice(8, 10)}/${expiries[nw ? 1 : 0].slice(5, 7)}` : ''}
-            </button>
-          ))}
+        {/* expiry dates as select buttons, same look as Size (Partha 2026-12-15) */}
+        <span className="ml-auto text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Expiry</span>
+        <div className="flex rounded border border-border overflow-hidden">
+          {[false, true].map((nw) => {
+            const e = expiries[nw ? 1 : 0];
+            return (
+              <button
+                key={String(nw)}
+                data-testid={`expiry-${nw ? 'next' : 'near'}`}
+                data-active={nextWeek === nw || undefined}
+                title={nw ? 'Next week expiry' : 'This week expiry'}
+                className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${nextWeek === nw ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
+                onClick={() => setNextWeek(nw)}
+              >
+                {e ? `${e.slice(8, 10)}/${e.slice(5, 7)}` : nw ? 'Next' : 'This'}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div className="flex items-center gap-3 flex-wrap">

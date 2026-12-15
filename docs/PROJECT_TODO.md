@@ -52,7 +52,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    Code: `placeTrade` takes `orderType` + `manualExitOnly`; `tickHandler.ts` checks only the fixed SL for such trades.
    **Built + Buy switched on 2026-12-15; first live test (5%, 1 lot) still to do.**
 15. *(2026-12-15)* **Trade settings strip at the TOP of the panel — ONE set for both CALL and PUT:** size % buttons,
-   this / next week expiry, stop-loss box + %, **Auto exit at target** (moved from the journey column) and **Show all
+   expiry dates as select buttons (same look as Size), stop-loss box + %, **Auto exit at target** (moved from the journey column) and **Show all
    trades** (moved from the strike line; default off, remembered). Each half keeps strike ▲▼, price, lots, Buy, open trades.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,

@@ -105,6 +105,18 @@ describe('trade panel — screen', () => {
     expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('1');
   });
 
+  it('expiry dates are select buttons like Size; picking one switches both halves', () => {
+    const { container, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('expiry-near').textContent).toBe('22/12');
+    expect(getByTestId('expiry-next').textContent).toBe('29/12');
+    expect(getByTestId('expiry-near').getAttribute('data-active')).toBe('true');
+    fireEvent.click(getByTestId('expiry-next'));
+    expect(getByTestId('expiry-next').getAttribute('data-active')).toBe('true');
+    expect(getByTestId('expiry-near').getAttribute('data-active')).toBeNull();
+    expect(container.querySelector('[data-half="ce"]')!.textContent).toContain('exp 29/12');
+    expect(container.querySelector('[data-half="pe"]')!.textContent).toContain('exp 29/12');
+  });
+
   it('auto exit at target + show all trades live in the strip', () => {
     const onShowAll = vi.fn();
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} onShowAll={onShowAll} />);
