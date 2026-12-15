@@ -239,7 +239,14 @@ export function TradePanel({
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
-      {/* settings strip on TOP, one set for both sides (Partha 2026-12-15) */}
+      {/* balance strip at the very TOP, above the settings (Partha 2026-12-15):
+          Dhan available sizes the lots; "at day open" is the base for the % capital column */}
+      <div data-testid="balance-strip" className="shrink-0 border-b border-border/60 px-3 py-1 text-[0.625rem] text-muted-foreground flex justify-between">
+        {/* day-open amount left, current amount right (Partha 2026-12-15) */}
+        <span data-day-open>At day open <span className="tabular-nums">{dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}</span></span>
+        <span data-now>Dhan available now <b data-balance className="text-foreground tabular-nums">₹{Math.round(balance).toLocaleString('en-IN')}</b></span>
+      </div>
+      {/* settings strip under the balance strip, one set for both sides (Partha 2026-12-15) */}
       <TradeSettings
         pct={pct} setPct={setPct}
         expiries={expiries} nextWeek={nextWeek} setNextWeek={setNextWeek}
@@ -249,10 +256,6 @@ export function TradePanel({
       <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} {...common} />
       <div className="h-px bg-border shrink-0" />
       <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} {...common} />
-      <div className="shrink-0 border-t border-border/60 px-3 py-1 text-[0.625rem] text-muted-foreground flex justify-between">
-        <span>Dhan available <b data-balance className="text-foreground tabular-nums">₹{Math.round(balance).toLocaleString('en-IN')}</b></span>
-        <span>at day open <span className="tabular-nums">{dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}</span></span>
-      </div>
       {slAsk && <SlConfirm ask={slAsk} busy={applySl.isPending} onConfirm={confirmSl} onCancel={cancelSl} />}
     </div>
   );

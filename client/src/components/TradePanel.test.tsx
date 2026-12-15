@@ -114,11 +114,16 @@ describe('trade panel — screen', () => {
     expect(ce.querySelector('[data-lots]')!.textContent).toBe('7');
   });
 
-  it('settings strip on top, then CALL, then PUT; one % choice sizes both halves', () => {
+  it('balance strip on top, then settings, then CALL, then PUT; one % choice sizes both halves', () => {
     const { container, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    const order = Array.from(container.querySelectorAll('[data-half], [data-testid="trade-settings"]'))
-      .map((e) => e.getAttribute('data-half') ?? 'settings');
-    expect(order).toEqual(['settings', 'ce', 'pe']);
+    const order = Array.from(container.querySelectorAll('[data-half], [data-testid="trade-settings"], [data-testid="balance-strip"]'))
+      .map((e) => e.getAttribute('data-half') ?? (e.getAttribute('data-testid') === 'balance-strip' ? 'balance' : 'settings'));
+    expect(order).toEqual(['balance', 'settings', 'ce', 'pe']);
+    // day-open amount on the left, current Dhan amount on the right
+    const strip = container.querySelector('[data-testid="balance-strip"]')!;
+    expect(strip.firstElementChild!.hasAttribute('data-day-open')).toBe(true);
+    expect(strip.lastElementChild!.hasAttribute('data-now')).toBe(true);
+    expect(strip.lastElementChild!.textContent).toContain('₹1,00,000');
     // 50%: PUT 50,000 / (80 × 1.02 × 65) → 9 lots
     expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('9');
     fireEvent.click(getByTestId('pct-10'));
