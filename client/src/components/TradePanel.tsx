@@ -726,6 +726,8 @@ function Half({
                 </span>
                 <span className="text-right pr-2">{l.contract.strike}</span>
                 <span className="text-right pr-2">{lotsLeft}</span>
+                {/* buy price (Partha 2026-12-15); hover = sell price on closed rows */}
+                <span data-buy className="text-right pr-2" title={`Bought ₹${l.buyPrice.toFixed(2)}${!isOpen && l.sellPrice != null ? ` · sold ₹${l.sellPrice.toFixed(2)}` : ''}`}>{l.buyPrice.toFixed(2)}</span>
                 <span data-points className={`text-right pr-2 ${tone(m.points)}`}>{pts(m.points)}</span>
                 <Pair top={pc(m.pctUsed)} bottom={pc(m.pctUsedNet)} n={m.profit} nNet={m.net} attr="pct-used" />
                 <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
@@ -840,7 +842,7 @@ function Half({
         </div>
         {/* column headings: light background + a little space above (Partha 2026-12-15) */}
         <div data-col-head className="mt-1.5 grid rounded-sm bg-secondary/50 text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
-          {['#', 'Time', 'Strike', 'Lots', 'Points', '%', '% capital', 'Profit', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
+          {['#', 'Time', 'Strike', 'Lots', 'Buy', 'Points', '%', '% capital', 'Profit', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
         </div>
         {/* open trades pinned on top — always in view; only the closed list scrolls (Partha 2026-12-15) */}
         <div data-open-block className="shrink-0 max-h-[60%] overflow-y-auto">
@@ -855,7 +857,7 @@ function Half({
   );
 }
 
-const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
+const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 3.5rem 1fr 1fr 1fr 3rem';
 
 /** Points scale (Partha 2026-12-15): 0 = newest open trade's buy price on this side (no trade →
  *  the current price); today's high / low / now of that strike's premium as points from 0;

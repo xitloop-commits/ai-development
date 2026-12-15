@@ -737,3 +737,17 @@ describe('trade panel — points scale', () => {
     expect(ce.querySelector('[data-mark="now"]')!.textContent).toBe('−20 · −20%');   // 80 vs last buy 100
   });
 });
+
+describe('trade panel — Buy column', () => {
+  it('each row shows its buy price after Lots; closed rows show the sell price on hover', () => {
+    const lines = [line('A', { buyPrice: 13.05 }),
+                   line('B', { buyPrice: 18.7, buyTime: 0, status: 'CLOSED' as any, soldQty: 65, sellPrice: 24.1, closedAt: 2 })];
+    const { container } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const head = Array.from(container.querySelector('[data-half="ce"] [data-col-head]')!.children).map((e) => e.textContent);
+    expect(head.slice(3, 6)).toEqual(['Lots', 'Buy', 'Points']);
+    expect(container.querySelector('[data-row="A"] [data-buy]')!.textContent).toBe('13.05');
+    expect(container.querySelector('[data-row="A"] [data-buy]')!.getAttribute('title')).toBe('Bought ₹13.05');
+    fireEvent.click(container.querySelector('[data-testid="ce-show-status"]')!);   // Open → Closed view
+    expect(container.querySelector('[data-row="B"] [data-buy]')!.getAttribute('title')).toBe('Bought ₹18.70 · sold ₹24.10');
+  });
+});
