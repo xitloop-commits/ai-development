@@ -94,6 +94,9 @@ const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
 const rs = (n: number) => `${sign(n)}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
 const pc = (n: number | null) => (n == null ? '—' : `${sign(n)}${Math.abs(n).toFixed(2)}%`);
 const pts = (n: number) => `${sign(n)}${Math.abs(n).toFixed(2)}`;
+/** IST clock time of a ms timestamp: "14:39" (or "14:39:08" with seconds). */
+export const hhmm = (ms: number, secs = false) =>
+  new Date(ms + 5.5 * 3600_000).toISOString().slice(11, secs ? 19 : 16);
 const tone = (n: number | null) => (n == null || n === 0 ? 'text-muted-foreground' : n > 0 ? 'text-bullish' : 'text-bearish');
 
 interface ChainRow {
@@ -374,12 +377,11 @@ function Half({
   );
   const seqOf = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
   // ALL of this side's trades today (Partha 2026-12-15): open first, then closed; each ordered by
-  // strike, highest on top like the strike line beside it; same strike → newest first.
+  // the time the order was placed, newest on top (was by strike — changed same day).
   const all = useMemo(() => {
     const mine = lines.filter((l) => l.contract.optionType === (isCall ? 'CE' : 'PE'));
-    const byStrike = (a: LedgerLine, b: LedgerLine) =>
-      (b.contract.strike ?? 0) - (a.contract.strike ?? 0) || b.buyTime - a.buyTime;
-    return [...mine.filter((l) => l.status === 'OPEN').sort(byStrike), ...mine.filter((l) => l.status !== 'OPEN').sort(byStrike)];
+    const newest = (a: LedgerLine, b: LedgerLine) => b.buyTime - a.buyTime;
+    return [...mine.filter((l) => l.status === 'OPEN').sort(newest), ...mine.filter((l) => l.status !== 'OPEN').sort(newest)];
   }, [lines, isCall]);
   const subSig = [secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`)].filter(Boolean).sort().join(',');
   const subs = useMemo<SubscribeInstrument[]>(
@@ -463,7 +465,12 @@ function Half({
                 <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
                 <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
                 <span className="text-right">
-                  {!isOpen ? <span className="text-[0.5625rem] text-muted-foreground">closed</span> : <button
+                  {!isOpen ? (
+                    // order time instead of a "closed" tag (Partha 2026-12-15)
+                    <span data-time className="text-[0.5625rem] text-muted-foreground" title={`Bought ${hhmm(l.buyTime, true)} · sold ${l.closedAt ? hhmm(l.closedAt, true) : '—'}`}>
+                      {hhmm(l.buyTime)}
+                    </span>
+                  ) : <button
                     data-testid={`exit-${l.id}`}
                     disabled={busy.has(l.id)}
                     title="Hold Ctrl and click to exit (market)"

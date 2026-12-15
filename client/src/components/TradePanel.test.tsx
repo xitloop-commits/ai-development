@@ -252,7 +252,7 @@ describe('trade panel — screen', () => {
     expect(ce().map((r) => r.getAttribute('data-row'))).toEqual(['O1']);
   });
 
-  it('open and closed views each ordered by strike, highest first', () => {
+  it('open and closed views each ordered by order time, newest first', () => {
     const c = (k: number) => ({ ...line('x').contract, strike: k });
     const lines = [
       line('O_LOW', { contract: c(25_850), buyTime: 9 }),
@@ -263,9 +263,10 @@ describe('trade panel — screen', () => {
     ];
     const { container, getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     const ids = (sel: string) => Array.from(container.querySelectorAll(`[data-half="ce"] ${sel} [data-row]`)).map((r) => r.getAttribute('data-row'));
-    expect(ids('[data-open-block]')).toEqual(['O_HIGH', 'O_LOW']);
+    // by order time, newest first — strike does not matter
+    expect(ids('[data-open-block]')).toEqual(['O_LOW', 'O_HIGH']);
     fireEvent.click(getByTestId('ce-show-status'));
-    expect(ids('[data-closed-block]')).toEqual(['C_HIGH_NEW', 'C_HIGH_OLD', 'C_LOW']);
+    expect(ids('[data-closed-block]')).toEqual(['C_LOW', 'C_HIGH_NEW', 'C_HIGH_OLD']);
   });
 
   it('toggles: default = open trades; Open ⇄ Closed + All/Gained/Lost button; total sums the rows shown', () => {
@@ -308,6 +309,17 @@ describe('trade panel — screen', () => {
     fireEvent.click(res);
     expect(res.textContent).toBe('All 2 ⇄');
     expect(ids()).toEqual(['W', 'L']);
+  });
+
+  it('closed rows show the order time (IST) instead of a "closed" tag', () => {
+    const buy = Date.UTC(2026, 11, 15, 9, 9, 8);   // 14:39:08 IST
+    const lines = [line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, buyTime: buy, closedAt: buy + 5_000 })];
+    const { container, getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('ce-show-status'));
+    const t = container.querySelector('[data-row="W"] [data-time]')!;
+    expect(t.textContent).toBe('14:39');
+    expect(t.getAttribute('title')).toBe('Bought 14:39:08 · sold 14:39:13');
+    expect(container.querySelector('[data-row="W"]')!.textContent).not.toContain('closed');
   });
 
   it('switching Closed → Open resets the result button to All', () => {
