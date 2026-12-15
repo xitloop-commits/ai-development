@@ -242,7 +242,7 @@ function SummaryRow({ s }: { s: DateSummary }) {
   ];
   return (
     <div data-date-summary={s.date} title={`${dmy(s.date)} total`} data-tone={s.profit < 0 ? 'loss' : 'profit'}
-      className={`grid px-2 text-[0.625rem] tabular-nums font-semibold text-white border-y border-white/15 ${s.profit < 0 ? 'bg-red-900' : 'bg-green-900'}`}
+      className={`grid px-2 text-[0.625rem] tabular-nums font-semibold text-white border-y border-white/15 ${s.profit < 0 ? 'bg-red-950' : 'bg-green-950'}`}
       style={{ gridTemplateColumns: GRID_COLS }}>
       {cells.map(([attr, txt], k) => (
         <span key={k} {...(attr ? { [attr]: '' } : {})} data-sum-cell

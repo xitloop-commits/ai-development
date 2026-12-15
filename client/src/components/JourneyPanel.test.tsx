@@ -127,7 +127,7 @@ describe('journey column', () => {
     expect(sum.previousElementSibling!.getAttribute('data-grid-row')).toBe('3');
     expect(sum.textContent).not.toContain('total');                // no left label (Partha 2026-12-15); date on hover
     expect(sum.getAttribute('title')).toBe('15/12/26 total');
-    expect(sum.className).toContain(sum.getAttribute('data-tone') === 'loss' ? 'bg-red-900' : 'bg-green-900');   // dark green / red
+    expect(sum.className).toContain(sum.getAttribute('data-tone') === 'loss' ? 'bg-red-950' : 'bg-green-950');   // dark green / red
     expect(sum.className).toContain('border-y');                       // row border
     expect(sum.querySelectorAll('[data-sum-cell]')).toHaveLength(10);  // one bordered cell per column
     expect(sum.querySelector('[data-sum-profit]')!.textContent).toMatch(/^₹[\d,]+$/);
