@@ -129,6 +129,7 @@ describe('strike line — screen', () => {
     expect(pc.textContent).toBe('⏾');   // night moon (Partha picked option 3)
     // Nifty 25,853.8 is below the 25,900 open → red
     expect(container.querySelector('[data-mark="day-open"]')!.getAttribute('data-tone')).toBe('red');
+    expect(container.querySelector('[data-mark="day-open"]')!.textContent).toBe('🌞');   // sun (Partha picked option 5)
     expect(container.querySelector('[data-mark="day-high"]')!.getAttribute('title')).toBe("Today's high 25,960");
     expect(container.querySelector('[data-mark="day-low"]')!.getAttribute('title')).toBe("Today's low 25,820");
     // how far Nifty now (25,853.8) is from each level

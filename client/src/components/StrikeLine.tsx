@@ -58,6 +58,10 @@ const signed = (n: number, d = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.
 /** Strike range: ±300 around the centre strike, widened (in 50s) to include every given price. */
 /** Yesterday's close on the line — "night" moon (Partha picked option 3, 2026-12-15). */
 export const PREV_CLOSE_GLYPH = '\u23FE'; // ⏾
+/** Today's open on the line — sun-with-face emoji (Partha picked option 5, 2026-12-15).
+ *  An emoji keeps its own colours, so above / below now is no longer shown by colour
+ *  (still on data-tone, and in the points / % beside it). */
+export const DAY_OPEN_GLYPH = '\u{1F31E}'; // 🌞
 
 export function strikeRange(centre: number, include: number[]): { lo: number; hi: number } {
   let lo = centre - HALF_RANGE;
@@ -301,8 +305,8 @@ export function StrikeLine({
             with its points. Closed trades grey (Partha 2026-12-15). */}
         {markers.map((m) => <TradeArrow key={`${m.kind}-${m.n}`} m={m} top={y(m.price)} />)}
 
-        {/* tiny markers on the line: yesterday's close (yellow night moon ⏾), today's open
-            (green when Nifty is above it now, red when below) — Partha 2026-12-15 */}
+        {/* tiny markers on the line: yesterday's close (yellow night moon ⏾), today's open 🌞
+            (emoji — own colours; above/below shown by the points + % beside it) — Partha 2026-12-15 */}
         {prevClose > 0 && (
           <div
             data-mark="prev-close"
@@ -317,9 +321,9 @@ export function StrikeLine({
             data-mark="day-open"
             data-tone={spot >= dayOpen ? 'green' : 'red'}
             title={`Today's open ${fmtNum(dayOpen)}`}
-            className={`absolute z-[2] left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-1 ring-background ${spot >= dayOpen ? 'bg-bullish' : 'bg-bearish'}`}
+            className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[0.75rem] leading-none"
             style={{ top: y(dayOpen) }}
-          />
+          >{DAY_OPEN_GLYPH}</div>
         )}
         {dayOpen > 0 && <LevelLabel mark="day-open" level={dayOpen} spot={spot} top={y(dayOpen)} />}
 
