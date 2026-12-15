@@ -36,6 +36,7 @@ import {
 // the app bar keeps only the My Paper/Live mode tabs (ChannelModeToggle).
 import { toast } from 'sonner';
 import { SHOW_AI } from '@/lib/features';
+import { useJourneyDay } from '@/lib/journeyDay';
 
 /**
  * Pop out one chart window per Phase-1 instrument (NIFTY + BANK). A stable
@@ -551,6 +552,17 @@ function AppBarDayBadge() {
   );
 }
 
+/** "Day N" of the 250-day journey — published by the journey column; hidden when it isn't shown. */
+function JourneyDayLabel() {
+  const day = useJourneyDay();
+  if (day == null) return null;
+  return (
+    <div data-testid="appbar-journey-day" className="pr-3 flex items-center shrink-0" title="Current day of the 250-day journey">
+      <span className="text-[0.75rem] font-bold tabular-nums text-foreground">Day {day}</span>
+    </div>
+  );
+}
+
 function AppBar({ onToggleLeftDrawer, onToggleRightDrawer }: AppBarProps) {
   // NOTE: AppBar shell intentionally does NOT read `capital` — that lives in
   // AppBarDayBadge so capital churn doesn't repaint the whole top bar.
@@ -584,6 +596,8 @@ function AppBar({ onToggleLeftDrawer, onToggleRightDrawer }: AppBarProps) {
 
         {/* Days Left (reads capital in its own component to avoid repainting AppBar) */}
         <AppBarDayBadge />
+        {/* current 250-day journey day, next to days left (moved from the journey column, Partha 2026-12-15) */}
+        <JourneyDayLabel />
 
         {/* Holiday CTA — renders its own leading divider + cell only in the
             bright/light window; silent (nothing) otherwise. */}

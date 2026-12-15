@@ -12,6 +12,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
+import { setJourneyDay } from '@/lib/journeyDay';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
 import {
   journeyGrid, journeyToday, istDate, JOURNEY_DAYS,
@@ -50,6 +51,11 @@ export function todayFromLines(lines: LedgerLine[], ltpOf: (l: LedgerLine) => nu
   return { closes, open: { net: openNet, count: openCount }, charges };
 }
 
+/** Hand the current day to the top bar (after render — never set another component's state while rendering). */
+function publishDay(d: number) {
+  queueMicrotask(() => setJourneyDay(d));
+}
+
 const STATUS_TEXT = {
   in_progress: 'In progress',
   reached_close_open: 'Target reached — close open trades',
@@ -61,6 +67,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   // and anything saved while away. Everything is rebuilt from saved orders, so a
   // restart on any day shows the same table (Partha 2026-12-15).
   const q = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
+  useEffect(() => () => setJourneyDay(null), []);   // leaving the screen → top bar hides "Day N"
   // Earlier days only change when a day rolls over — refetch when trades close.
   const closedCount = lines.filter((l) => l.status === 'CLOSED').length;
   const lastClosed = useRef(closedCount);
@@ -85,6 +92,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   const t = todayFromLines(lines, (l) => getTickFromStore(l.exchange, l.securityId)?.ltp ?? null);
   const j = journeyToday(config, [...past, ...t.closes], today, t.open, t.charges);
   const s = j.state;
+  publishDay(s.day);
   const pct = s.target > 0 ? Math.max(-100, Math.min(100, (j.net / s.target) * 100)) : 0;
   /** Fill toward the target, 0–100 (a loss shows as an all-red bar). */
   const fill = Math.max(0, pct);
@@ -93,10 +101,8 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
     <div data-testid="journey" className="h-full w-full flex flex-col text-[0.6875rem]">
       {/* ── current day ── */}
       <div className="shrink-0 px-3 py-2 flex flex-col gap-1.5 border-b border-border/50">
-        {/* "Day N" and the bar on ONE line; target % / reserve % ⚙ moved to the trade
-            settings strip (Partha 2026-12-15) */}
+        {/* "Day N" moved to the top bar next to "days left" (Partha 2026-12-15) — published via setJourneyDay */}
         <div className="flex items-center gap-2">
-          <span data-day className="shrink-0 text-[0.875rem] font-bold">Day {s.day}</span>
         {/* ONE bar (Partha 2026-12-15): amount still needed above the bar at the right end;
             after-charges profit BELOW the bar at the fill's edge; target below at the
             right end; no 0 marker; a loss = all-red bar. Capital, reserve, before-charges on hover. */}

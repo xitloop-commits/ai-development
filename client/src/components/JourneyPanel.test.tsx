@@ -5,6 +5,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { JourneyPanel, todayFromLines, dateSummaries, rs } from './JourneyPanel';
+import { useJourneyDay } from '@/lib/journeyDay';
+import { renderHook, waitFor } from '@testing-library/react';
 import type { JourneyRow } from '@shared/journey';
 import type { LedgerLine } from '@shared/orderLedger';
 
@@ -58,7 +60,7 @@ describe('journey column', () => {
 
   it('one simple bar: just Day 1 (no of 250 / date / days left), profit after charges / target on the bar; rest on hover', () => {
     const { container } = render(<JourneyPanel lines={LINES} />);
-    expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1');
+    expect(container.querySelector('[data-day]')).toBeNull();          // "Day N" lives in the top bar now
     expect(container.querySelector('[data-remaining]')).toBeNull();
     const bar = container.querySelector('[data-progress]')!;
     expect(container.querySelector('[data-mark-zero]')).toBeNull();
@@ -91,11 +93,13 @@ describe('journey column', () => {
     expect(container.querySelector('[data-grid-head]')!.className).toContain('[&>span]:border-r');
   });
 
-  it('"Day N" and the bar share one line; the ⚙ is no longer here (moved to trade settings)', () => {
-    const { container, queryByTestId } = render(<JourneyPanel lines={[]} />);
-    const day = container.querySelector('[data-day]')!;
-    expect(day.parentElement!.querySelector('[data-progress]')).not.toBeNull();
+  it('"Day N" is handed to the top bar (and cleared when the column closes); no ⚙ here', async () => {
+    const hook = renderHook(() => useJourneyDay());
+    const { queryByTestId, unmount } = render(<JourneyPanel lines={[]} />);
+    await waitFor(() => expect(hook.result.current).toBe(1));
     expect(queryByTestId('journey-gear')).toBeNull();
+    unmount();
+    await waitFor(() => expect(hook.result.current).toBeNull());
   });
 
   it('done days show the old trade-plan icons; Day 250 shows 🏁', () => {
