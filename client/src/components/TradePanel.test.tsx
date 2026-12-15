@@ -548,6 +548,21 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(exitMutate).toHaveBeenLastCalledWith({ lineIds: ['P1'] });
   });
 
+  it('S toggles Super order on / off (not while typing, not Shift+S); the buy follows it', async () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const sup = getByTestId('super') as HTMLInputElement;
+    expect(sup.checked).toBe(true);
+    key('s', { shiftKey: false });
+    expect(sup.checked).toBe(false);
+    key('S');                                                                  // Shift+S: nothing
+    fireEvent.keyDown(getByTestId('sl-pct'), { key: 's' });                    // typing: nothing
+    expect(sup.checked).toBe(false);
+    key('ArrowUp');
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ superOrder: false }));
+    key('s', { shiftKey: false });
+    expect(sup.checked).toBe(true);
+  });
+
   it('plain ↑ / ↓ switch the active side (tint) — never an order', () => {
     const { container } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     const half = (s: string) => container.querySelector(`[data-half="${s}"]`)!;

@@ -51,12 +51,17 @@ export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'e
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'super' } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
   // plain ↑ / ↓ only switch the active side (Partha 2026-12-15) — never an order
-  if (!e.shiftKey) return e.key === 'ArrowUp' ? { side: 'ce', act: 'select' } : e.key === 'ArrowDown' ? { side: 'pe', act: 'select' } : null;
+  if (!e.shiftKey) {
+    if (e.key === 'ArrowUp') return { side: 'ce', act: 'select' };
+    if (e.key === 'ArrowDown') return { side: 'pe', act: 'select' };
+    if (e.key === 's' || e.key === 'S') return { side: 'active', act: 'super' };   // S = Super order on / off (Caps Lock too; Partha 2026-12-15)
+    return null;
+  }
   return TRADE_KEYS[e.key] ?? null;
 }
 type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void }>>;
@@ -287,6 +292,10 @@ export function TradePanel({
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
   const [picked, setPicked] = useState<Side | null>(null);
   const activeRef = useRef<Side>('ce');
+  const exitsRef = useRef(exits);
+  exitsRef.current = exits;
+  const setExitsRef = useRef(setExits);
+  setExitsRef.current = setExits;
   const popupOpen = useRef(false);
   popupOpen.current = slAsk != null;
   useEffect(() => {
@@ -295,6 +304,13 @@ export function TradePanel({
       if (!k) return;
       e.preventDefault();
       if (k.act === 'select') { setPicked(k.side as Side); return; }
+      if (k.act === 'super') {
+        if (e.repeat) return;
+        const on = !exitsRef.current.superOn;
+        setExitsRef.current({ ...exitsRef.current, superOn: on });
+        toast.message(`Super order ${on ? 'ON' : 'OFF'}`);
+        return;
+      }
       if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
       const a = keyActs.current[k.side === 'active' ? activeRef.current : k.side];
       if (a) (k.act === 'buy' ? a.buy : a.exitAll)();
@@ -824,10 +840,11 @@ function TradeSettings({
         </div>
         <label
           className={`flex items-center gap-1 ${exits.superOn ? 'text-info-cyan font-semibold' : 'text-muted-foreground'}`}
-          title="On: stop / target are held AT DHAN as a Super Order (still protected if this app is down); change them later in the Dhan app. Off: this app watches them."
+          title="On: stop / target are held AT DHAN as a Super Order (still protected if this app is down); change them later in the Dhan app. Off: this app watches them. Key: S"
         >
           <input data-testid="super" type="checkbox" checked={exits.superOn} onChange={(e) => setExits({ ...exits, superOn: e.target.checked })} />
           Super order
+          <kbd data-key-hint className="text-[0.5625rem] font-normal opacity-60">S</kbd>
         </label>
         <label
           title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed"
