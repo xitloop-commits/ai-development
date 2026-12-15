@@ -122,8 +122,7 @@ describe('trade panel — screen', () => {
     // day-open amount on the left, current Dhan amount on the right
     const strip = container.querySelector('[data-testid="balance-strip"]')!;
     expect(strip.firstElementChild!.hasAttribute('data-day-open')).toBe(true);
-    expect(strip.lastElementChild!.hasAttribute('data-now')).toBe(true);
-    expect(strip.lastElementChild!.textContent).toContain('₹1,00,000');
+    expect(strip.querySelector('[data-now]')!.textContent).toBe('₹1,00,000');
     // 50%: PUT 50,000 / (80 × 1.02 × 65) → 9 lots
     expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('9');
     fireEvent.click(getByTestId('pct-10'));
@@ -301,6 +300,27 @@ describe('trade panel — screen', () => {
     expect(kids).toHaveLength(3);
     expect(kids[1].hasAttribute('data-lots-box')).toBe(true);
     expect(kids[1].textContent).toContain('7 lots');
+  });
+
+  it('balance strip: values only (words in tooltips), green on a profit day with the day gain % at the end', () => {
+    // closed +1,300 before charges − 50 charges = +1,250 after charges; day open = 1,00,000 → +1.25%
+    const lines = [line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, sellCharges: 25 })];
+    const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const strip = getByTestId('balance-strip');
+    expect(strip.getAttribute('data-day')).toBe('profit');
+    expect(strip.className).toContain('bg-bullish');
+    expect(strip.textContent).not.toMatch(/available|day open/i);
+    expect(strip.querySelector('[data-day-open]')!.getAttribute('title')).toMatch(/At day open/);
+    expect(strip.querySelector('[data-now]')!.getAttribute('title')).toMatch(/Dhan available now/);
+    const gain = strip.querySelector('[data-day-gain]')!;
+    expect(gain.textContent).toBe('+1.25%');
+    expect(strip.lastElementChild!.lastElementChild).toBe(gain);
+  });
+
+  it('balance strip turns red on a loss day', () => {
+    const lines = [line('L', { status: 'CLOSED', soldQty: 65, sellPrice: 90, closedAt: 5 })];
+    const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('balance-strip').getAttribute('data-day')).toBe('loss');
   });
 
   it('Exit all CALLs takes every open call, Ctrl only', () => {

@@ -235,16 +235,36 @@ export function TradePanel({
     setSlAsk(null);
   };
 
+  // Today's profit after charges (open trades at the live price) → balance strip colour + day gain %.
+  useTicksVersion(useMemo(() => lines.filter((l) => l.status === 'OPEN').map((l) => `${l.exchange}:${l.securityId}`), [lines]), 1000);
+  const dayNet = lines.reduce((a, l) => a + lineMoney(l, getTickFromStore(l.exchange, l.securityId)?.ltp ?? null).net, 0);
+  const dayGainPct = dayOpenBalance && dayOpenBalance > 0 ? (dayNet / dayOpenBalance) * 100 : null;
+
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
-      {/* balance strip at the very TOP, above the settings (Partha 2026-12-15):
-          Dhan available sizes the lots; "at day open" is the base for the % capital column */}
-      <div data-testid="balance-strip" className="shrink-0 border-b border-border/60 px-3 py-1 text-[0.625rem] text-muted-foreground flex justify-between">
-        {/* day-open amount left, current amount right (Partha 2026-12-15) */}
-        <span data-day-open>At day open <span className="tabular-nums">{dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}</span></span>
-        <span data-now>Dhan available now <b data-balance className="text-foreground tabular-nums">₹{Math.round(balance).toLocaleString('en-IN')}</b></span>
+      {/* balance strip at the very TOP, above the settings (Partha 2026-12-15): values only, words in
+          the tooltips; day-open amount left, Dhan available now + day gain % right; the strip turns
+          green on a profit day (red on a loss). Gain = today's trades after charges (open ones at the
+          live price) — NOT available − day open, which dips while money sits in open trades. */}
+      <div
+        data-testid="balance-strip"
+        data-day={dayNet > 0 ? 'profit' : dayNet < 0 ? 'loss' : 'flat'}
+        className={`shrink-0 border-b px-3 py-1 text-[0.6875rem] font-semibold tabular-nums flex items-center justify-between ${
+          dayNet > 0 ? 'bg-bullish/20 border-bullish/50 text-bullish' : dayNet < 0 ? 'bg-bearish/15 border-bearish/40 text-bearish' : 'border-border/60 text-muted-foreground'}`}
+      >
+        <span data-day-open title="At day open — the balance the day started with (base for the % capital column)">
+          {dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}
+        </span>
+        <span className="flex items-center gap-3">
+          <span data-now title="Dhan available now — sizes the lots">
+            <b data-balance className="text-foreground">₹{Math.round(balance).toLocaleString('en-IN')}</b>
+          </span>
+          <span data-day-gain title={`Day gain — today's profit after charges ${dayNet >= 0 ? '+' : '−'}₹${Math.abs(Math.round(dayNet)).toLocaleString('en-IN')}, as % of the day-open balance`}>
+            {dayGainPct == null ? '—' : `${dayGainPct > 0 ? '+' : dayGainPct < 0 ? '−' : ''}${Math.abs(dayGainPct).toFixed(2)}%`}
+          </span>
+        </span>
       </div>
       {/* settings strip under the balance strip, one set for both sides (Partha 2026-12-15) */}
       <TradeSettings

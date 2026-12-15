@@ -71,7 +71,10 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    **expiry date removed from the halves** (it's picked in the settings strip). *(Then)* **header line = strike ▲▼
    (left) · lots · ₹cost (centre) · price (right)**; the row below holds just the Buy button.
 20. *(2026-12-15)* **Balance strip moved to the very TOP (above the settings strip):** "At day open ₹X" on the
-   LEFT (base for the % capital column), "Dhan available now ₹Y" on the RIGHT (sizes the lots).
+   LEFT (base for the % capital column), "Dhan available now ₹Y" on the RIGHT (sizes the lots). *(Then)* **values only** (words in
+   tooltips) + **day gain % at the right end**; the strip is **green on a profit day, red on a loss day**. Gain = today's
+   trades after charges (open ones at live price) ÷ day-open balance — not available − day open (that dips while money
+   is in open trades).
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine
