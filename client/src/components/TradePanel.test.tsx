@@ -268,7 +268,7 @@ describe('trade panel — screen', () => {
     expect(ids('[data-closed-block]')).toEqual(['C_HIGH_NEW', 'C_HIGH_OLD', 'C_LOW']);
   });
 
-  it('toggles: default = open trades; Open ⇄ Closed + Gained / Lost filter; total sums the rows shown', () => {
+  it('toggles: default = open trades; Open ⇄ Closed + All/Gained/Lost button; total sums the rows shown', () => {
     const lines = [
       line('O_UP'),                                                                          // open, live 100 = buy → net −25 (charges) → lost
       line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, sellCharges: 25 }),  // +1,300 / net +1,250
@@ -282,12 +282,24 @@ describe('trade panel — screen', () => {
     fireEvent.click(getByTestId('ce-show-status'));
     expect(ids()).toEqual(['W', 'L']);
     expect(total()).toContain('+₹650');            // 1,300 − 650 before charges
-    fireEvent.click(getByTestId('ce-show-lost'));   // hide losers (after charges)
+    // ONE result button, right end: All → Gained → Lost (after charges)
+    const res = getByTestId('ce-show-result');
+    expect(res.textContent).toBe('All 2 ⇄');
+    const row = res.parentElement!;
+    expect(row.lastElementChild).toBe(res);
+    fireEvent.click(res);
+    expect(res.textContent).toBe('Gained 1 ⇄');
     expect(ids()).toEqual(['W']);
     expect(total()).toContain('+₹1,300');
     expect(container.querySelector('[data-half="ce"] [data-total-count]')!.textContent).toBe('Total (1)');
     // remembered after a restart
     expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: false, closed: true, gained: true, lost: false });
+    fireEvent.click(res);
+    expect(res.textContent).toBe('Lost 1 ⇄');
+    expect(ids()).toEqual(['L']);
+    fireEvent.click(res);
+    expect(res.textContent).toBe('All 2 ⇄');
+    expect(ids()).toEqual(['W', 'L']);
   });
 
   it('an old saved filter with both Open and Closed on falls back to the default (open)', () => {

@@ -143,7 +143,8 @@ export function TradePanel({
   // Trade-list toggles (Partha 2026-12-15): which rows show in both halves; remembered.
   const [show, setShow] = useSaved<RowFilter>('t201.trade.rowFilter', DEFAULT_ROWS,
     (v) => !!v && typeof v === 'object' && ['open', 'closed', 'gained', 'lost'].every((k) => typeof (v as any)[k] === 'boolean')
-      && (v as RowFilter).open !== (v as RowFilter).closed);   // Open ⇄ Closed is one toggle: exactly one on
+      && (v as RowFilter).open !== (v as RowFilter).closed      // Open ⇄ Closed is one toggle: exactly one on
+      && ((v as RowFilter).gained || (v as RowFilter).lost));  // result button: All / Gained / Lost
   const [slOn, setSlOn] = useSaved<boolean>('t201.trade.slOn', false, (v) => typeof v === 'boolean');
   const [slPct, setSlPct] = useSaved<number>('t201.trade.slPct', DEFAULT_SL_PCT,
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
@@ -439,6 +440,10 @@ function Half({
     return { l, isOpen, m: rowMoney(l, t?.ltp ?? null, dayOpenBalance) };
   });
   const shown = rowsM.filter((r) => rowVisible(show, r.isOpen, r.m.net));
+  // Result toggle: counts within the current Open / Closed view.
+  const resultMode: ResultMode = show.gained && show.lost ? 'all' : show.gained ? 'gained' : 'lost';
+  const inView = rowsM.filter((r) => (r.isOpen ? show.open : show.closed));
+  const resultCount = { all: inView.length, gained: inView.filter((r) => r.m.net >= 0).length, lost: inView.filter((r) => r.m.net < 0).length };
   const total = shown.reduce((a, r) => ({ profit: a.profit + r.m.profit, net: a.net + r.m.net }), { profit: 0, net: 0 });
 
   const renderRow = (l: LedgerLine) => {
@@ -521,19 +526,6 @@ function Half({
               onClick={() => setShow({ ...show, open: show.closed, closed: !show.closed })}
               className="rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold tabular-nums text-foreground"
             >{show.closed ? `Closed ${rowsM.filter((r) => !r.isOpen).length}` : `Open ${rowsM.filter((r) => r.isOpen).length}`} ⇄</button>
-            {([
-              ['gained', 'Gained', rowsM.filter((r) => r.m.net >= 0).length],
-              ['lost', 'Lost', rowsM.filter((r) => r.m.net < 0).length],
-            ] as const).map(([key, text, n]) => (
-              <button
-                key={key}
-                data-testid={`${side}-show-${key}`}
-                data-on={show[key] || undefined}
-                title={key === 'gained' || key === 'lost' ? 'after charges' : undefined}
-                onClick={() => setShow({ ...show, [key]: !show[key] })}
-                className={`rounded border px-1.5 py-0.5 text-[0.5625rem] tabular-nums ${show[key] ? 'border-info-cyan/60 bg-info-cyan/20 text-foreground font-semibold' : 'border-border text-muted-foreground line-through'}`}
-              >{text} {n}</button>
-            ))}
           </div>
           {open.length > 0 && (
             <button
@@ -546,6 +538,14 @@ function Half({
               Exit all {label}s
             </button>
           )}
+          {/* ONE result button at the right end, cycles All → Gained → Lost (after charges; Partha 2026-12-15) */}
+          <button
+            data-testid={`${side}-show-result`}
+            data-mode={resultMode}
+            title="After charges. Click to cycle: All → Gained → Lost"
+            onClick={() => setShow({ ...show, ...RESULT_NEXT[resultMode] })}
+            className={`${open.length > 0 ? 'ml-2' : 'ml-auto'} rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold normal-case tracking-normal tabular-nums text-foreground`}
+          >{resultMode === 'all' ? 'All' : resultMode === 'gained' ? 'Gained' : 'Lost'} {resultCount[resultMode]} ⇄</button>
         </div>
         <div className="grid text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
           {['#', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h) => <span key={h} className="text-right pr-2 first:text-left">{h}</span>)}
@@ -578,6 +578,13 @@ const ROW_COLS = '1.5rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
 export interface RowFilter { open: boolean; closed: boolean; gained: boolean; lost: boolean }
 /** Default = open trades only (Partha 2026-12-15); tap Closed to see the rest. */
 export const DEFAULT_ROWS: RowFilter = { open: true, closed: false, gained: true, lost: true };
+export type ResultMode = 'all' | 'gained' | 'lost';
+/** Result button cycle: All → Gained → Lost → All. */
+export const RESULT_NEXT: Record<ResultMode, Pick<RowFilter, 'gained' | 'lost'>> = {
+  all: { gained: true, lost: false },
+  gained: { gained: false, lost: true },
+  lost: { gained: true, lost: true },
+};
 export function rowVisible(f: RowFilter, isOpen: boolean, net: number): boolean {
   return (isOpen ? f.open : f.closed) && (net < 0 ? f.lost : f.gained);
 }

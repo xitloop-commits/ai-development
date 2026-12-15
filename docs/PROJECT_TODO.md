@@ -67,7 +67,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
 18. *(2026-12-15)* **List toggles + total:** chips **Open · Closed · Gained · Lost** (with counts) on each half's list;
    a row shows when its status chip AND its result chip are on (gained / lost = after charges). **Default = open
    trades only** (Closed off); remembered. **Total row at the bottom** sums the rows shown (before / after charges). *(Revised)* Open / Closed is **ONE toggle button** ("Open N ⇄" / "Closed M ⇄") — the list shows open
-   OR closed trades; Gained / Lost stay separate chips.
+   OR closed trades. **Result is also ONE button at the right end** cycling **All → Gained → Lost** (after charges;
+   counts within the current Open/Closed view); default All.
 19. *(2026-12-15)* **Option price moved to the header line's right end** (CALL/PUT · strike ▲▼ · ATM … ₹price);
    **expiry date removed from the halves** (it's picked in the settings strip). *(Then)* **header line = strike ▲▼
    (left) · lots · ₹cost (centre) · price + Buy button (right)** — one line per side, no separate Buy row.
