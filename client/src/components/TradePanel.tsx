@@ -24,6 +24,7 @@ import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@sha
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
 import { journeyToday, ratesOn, type JourneyClose, type JourneyConfig } from '@shared/journey';
 import { todayFromLines } from './JourneyPanel';
+import { setDayBalance } from './BalanceStrip';
 
 const NIFTY_ID = '13';
 const NIFTY_SEG = 'IDX_I';
@@ -276,7 +277,9 @@ export function TradePanel({
   // Today's profit after charges (open trades at the live price) → balance strip colour + day gain %.
   useTicksVersion(useMemo(() => lines.filter((l) => l.status === 'OPEN').map((l) => `${l.exchange}:${l.securityId}`), [lines]), 1000);
   const dayNet = lines.reduce((a, l) => a + lineMoney(l, getTickFromStore(l.exchange, l.securityId)?.ltp ?? null).net, 0);
-  const dayGainPct = dayOpenBalance && dayOpenBalance > 0 ? (dayNet / dayOpenBalance) * 100 : null;
+  // → the top bar's balance section (moved there from this panel, Partha 2026-12-15)
+  useEffect(() => { setDayBalance({ dayOpen: dayOpenBalance, now: balance, dayNet: Math.round(dayNet * 100) / 100 }); });
+  useEffect(() => () => setDayBalance(null), []);
 
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
   // Shift+↑ buy CALL · Shift+↓ buy PUT · Shift+← exit all CALLs · Shift+→ exit all PUTs.
@@ -304,29 +307,7 @@ export function TradePanel({
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
-      {/* balance strip at the very TOP, above the settings (Partha 2026-12-15): values only, words in
-          the tooltips; day-open amount left, Dhan available now + day gain % right; the strip turns
-          green on a profit day (red on a loss). Gain = today's trades after charges (open ones at the
-          live price) — NOT available − day open, which dips while money sits in open trades. */}
-      <div
-        data-testid="balance-strip"
-        data-day={dayNet > 0 ? 'profit' : dayNet < 0 ? 'loss' : 'flat'}
-        className={`shrink-0 px-3 py-1 text-[0.6875rem] font-semibold tabular-nums flex items-center justify-between ${
-          dayNet > 0 ? 'bg-bullish/20 text-bullish' : dayNet < 0 ? 'bg-bearish/15 text-bearish' : 'text-muted-foreground'}`}
-      >
-        <span data-day-open title="At day open — the balance the day started with (base for the % capital column)">
-          {dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}
-        </span>
-        <span className="flex items-center gap-3">
-          <span data-now title="Dhan available now — sizes the lots">
-            <b data-balance className="text-foreground">₹{Math.round(balance).toLocaleString('en-IN')}</b>
-          </span>
-          <span data-day-gain title={`Day gain — today's profit after charges ${dayNet >= 0 ? '+' : '−'}₹${Math.abs(Math.round(dayNet)).toLocaleString('en-IN')}, as % of the day-open balance`}>
-            {dayGainPct == null ? '—' : `${dayGainPct > 0 ? '+' : dayGainPct < 0 ? '−' : ''}${Math.abs(dayGainPct).toFixed(2)}%`}
-          </span>
-        </span>
-      </div>
-      {/* settings strip under the balance strip, one set for both sides (Partha 2026-12-15) */}
+      {/* settings strip at the top, one set for both sides; the balance strip moved to the top bar (Partha 2026-12-15) */}
       <TradeSettings
         lines={lines}
         pct={pct} setPct={setPct}

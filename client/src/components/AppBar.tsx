@@ -37,6 +37,7 @@ import {
 import { toast } from 'sonner';
 import { SHOW_AI } from '@/lib/features';
 import { useJourneyDay } from '@/lib/journeyDay';
+import { AppBarBalance } from './BalanceStrip';
 
 /**
  * Pop out one chart window per Phase-1 instrument (NIFTY + BANK). A stable
@@ -632,6 +633,10 @@ function AppBar({ onToggleLeftDrawer, onToggleRightDrawer }: AppBarProps) {
             toolbar) — 2026-08-21. */}
 
         <div className="w-px self-stretch bg-border shrink-0" />
+
+        {/* Day balance: day open · Dhan now · day gain % — own section before NSE / MCX
+            (moved from the trade panel, Partha 2026-12-15); hidden off the trade screen */}
+        <AppBarBalance />
 
         {/* Market status (NSE / MCX open-closed lights) — right side */}
         <div className="px-3 flex items-center shrink-0">

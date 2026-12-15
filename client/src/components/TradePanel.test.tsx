@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
+import { AppBarBalance } from './BalanceStrip';
 
 const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
   id, securityId: id, exchange: 'NSE_FNO', productType: 'INTRADAY',
@@ -114,13 +115,15 @@ describe('trade panel — screen', () => {
     expect(ce.querySelector('[data-lots]')!.textContent).toBe('7');
   });
 
-  it('balance strip on top, then settings, then CALL, then PUT; one % choice sizes both halves', () => {
-    const { container, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    const order = Array.from(container.querySelectorAll('[data-half], [data-testid="trade-settings"], [data-testid="balance-strip"]'))
+  it('settings on top, then CALL, then PUT (balance strip moved to the top bar); one % choice sizes both halves', async () => {
+    const { container, getByTestId } = render(<><TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} /><AppBarBalance /></>);
+    const panel = getByTestId('trade-panel');
+    const order = Array.from(panel.querySelectorAll('[data-half], [data-testid="trade-settings"], [data-testid="balance-strip"]'))
       .map((e) => e.getAttribute('data-half') ?? (e.getAttribute('data-testid') === 'balance-strip' ? 'balance' : 'settings'));
-    expect(order).toEqual(['balance', 'settings', 'ce', 'pe']);
-    // day-open amount on the left, current Dhan amount on the right
-    const strip = container.querySelector('[data-testid="balance-strip"]')!;
+    expect(order).toEqual(['settings', 'ce', 'pe']);
+    // the top bar section: day-open amount first, current Dhan amount next
+    const strip = await waitFor(() => getByTestId('balance-strip'));
+    expect(panel.contains(strip)).toBe(false);
     expect(strip.firstElementChild!.hasAttribute('data-day-open')).toBe(true);
     expect(strip.querySelector('[data-now]')!.textContent).toBe('₹1,00,000');
     // 50%: PUT 50,000 / (80 × 1.02 × 65) → 9 lots
@@ -414,25 +417,28 @@ describe('trade panel — screen', () => {
     expect(kids[1].textContent).toContain('7 lots');
   });
 
-  it('balance strip: values only (words in tooltips), green on a profit day with the day gain % at the end', () => {
+  it('balance strip: values only (words in tooltips), green on a profit day with the day gain % at the end', async () => {
     // closed +1,300 before charges − 50 charges = +1,250 after charges; day open = 1,00,000 → +1.25%
     const lines = [line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, sellCharges: 25 })];
-    const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    const strip = getByTestId('balance-strip');
-    expect(strip.getAttribute('data-day')).toBe('profit');
-    expect(strip.className).toContain('bg-bullish');
+    const { getByTestId } = render(<><TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} /><AppBarBalance /></>);
+    const strip = await waitFor(() => getByTestId('balance-strip'));
+    await waitFor(() => expect(strip.getAttribute('data-day')).toBe('profit'));
+    expect(strip.className).toContain('text-bullish');
+    expect(strip.className).not.toContain('bg-');                            // no background
     expect(strip.textContent).not.toMatch(/available|day open/i);
     expect(strip.querySelector('[data-day-open]')!.getAttribute('title')).toMatch(/At day open/);
     expect(strip.querySelector('[data-now]')!.getAttribute('title')).toMatch(/Dhan available now/);
     const gain = strip.querySelector('[data-day-gain]')!;
     expect(gain.textContent).toBe('+1.25%');
-    expect(strip.lastElementChild!.lastElementChild).toBe(gain);
+    expect(strip.lastElementChild).toBe(gain);                               // gain % at the end
   });
 
-  it('balance strip turns red on a loss day', () => {
+  it('balance strip turns red on a loss day; gone when the trade panel closes', async () => {
     const lines = [line('L', { status: 'CLOSED', soldQty: 65, sellPrice: 90, closedAt: 5 })];
-    const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect(getByTestId('balance-strip').getAttribute('data-day')).toBe('loss');
+    const { getByTestId, queryByTestId, rerender } = render(<><TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} /><AppBarBalance /></>);
+    await waitFor(() => expect(getByTestId('balance-strip').getAttribute('data-day')).toBe('loss'));
+    rerender(<AppBarBalance />);
+    await waitFor(() => expect(queryByTestId('balance-strip')).toBeNull());
   });
 
   it('Exit all CALLs takes every open call, Ctrl only', () => {
