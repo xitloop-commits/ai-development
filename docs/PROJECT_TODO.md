@@ -2,6 +2,42 @@
 
 Single source of truth for open project tasks. Top = highest priority. Add new items at the appropriate slot; mark closed items by deleting (git history of this file = audit trail).
 
+### T201 [UI/EXEC] — New main screen: Strike line + Trade panel — SPEC IN PROGRESS 2026-12-15 📝
+Brainstorm with Partha, 2026-12-15 (after reading the 250-day plan). Replaces the "My orders" table as the centre
+screen (table code kept, hidden — like the chain). Not built yet; more decisions to come.
+**Layout (top → bottom):** reserved space (purpose decided later) · **Strike line** (vertical middle) · **Trade panel**.
+
+**Strike line** — a horizontal Nifty 50 price scale.
+1. Centre = strike nearest **yesterday's Nifty close**; lower strikes to the left, higher to the right.
+2. Range **±300 points** (13 strikes); widens automatically if Nifty or a trade marker goes beyond.
+3. Strikes = **vertical ticks crossing the line**: tall at every 100, short at every 50.
+4. At each strike: **call OI above** the tick, **put OI below**; each with **OI change % (today)** and a note
+   **"getting stronger / weaker" from the last 5 minutes** (OI rising / falling).
+5. Colour: the stretch from the centre to Nifty's current price is **green if above** yesterday's close, **red if below**.
+6. Current Nifty marker shows the **current level**; after the day's first exit it adds the move **since the last
+   exit** in points and % (e.g. "+18 pts · +0.07% since last exit").
+7. **Trade markers** numbered 1, 2, 3… (same # as the trade), placed at **Nifty's price when the order happened**:
+   entry = blue, exit = green (trade in profit) / red (loss). **Full colour only for the current trade and the last
+   closed trade**; older trades same colours, very faded.
+   *Build note:* Nifty's price must be stored with every fill (not recorded today).
+
+**Trade panel** — split in two: **CALL on the left, PUT on the right**. Each half:
+8. Strike: starts at the **at-the-money** strike; change by clicking the strike's call label (above the line) /
+   put label (below) on the strike line, or **◀ ▶ arrows** (50-point steps).
+9. Expiry: **nearest by default**, small switch for **next week's**.
+10. Size: **% buttons 100 / 75 / 50 / 25 / 10 / 5, default 50%**, separate per half. Lots = that % of the **Dhan
+   available balance** ÷ (price × lot size), rounded down, after a small buffer (charges + 2% price cushion —
+   default taken, Partha did not object). Lots update at once on a click and as price / balance change.
+   Balance read from Dhan **at day open and after every trade close**. (Sizing only — does not touch the 250-day
+   engine pools, which are never re-read from Dhan.)
+11. **Buy = market order, no confirm, Ctrl+click only** (plain click = hint "Hold Ctrl and click to buy").
+12. Open trades of that side, one row each: #, strike, lots, **points**, **% profit on capital used**,
+   **% profit on whole capital (Dhan balance at day open)**, **profit ₹**, **Exit (Ctrl+click only, market)**.
+   Every money figure shows **before charges (top) and after charges (below)**; hover = charges breakdown.
+
+**Still to decide:** use of the reserved space above the strike line; "Exit all" per side; journey items from the
+250-day plan (day N, target, progress, loss limit, day complete) — where they go.
+
 ### T200 [UI/EXEC] — "My orders" main screen: every order on its own line — BUILT + LIVE 2026-12-09 🚧
 Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre screen (chain code kept, hidden).
 **Decisions:**
