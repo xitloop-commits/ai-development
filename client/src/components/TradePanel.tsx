@@ -57,7 +57,8 @@ export function pctForKey(digit: string, cur: number): number | null {
   return i < 0 ? list[0] : list[(i + 1) % list.length];
 }
 export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'exit' }> = {
-  ArrowUp: { side: 'active', act: 'buy' },   // Shift+↑ buys the ACTIVE side (Partha 2026-12-15)
+  ArrowUp: { side: 'ce', act: 'buy' },       // Shift+↑ makes CALL active AND buys CALL (Partha 2026-12-15)
+  ArrowDown: { side: 'pe', act: 'buy' },     // Shift+↓ makes PUT active AND buys PUT (Partha 2026-12-15)
   ArrowLeft: { side: 'ce', act: 'exit' },
   ArrowRight: { side: 'pe', act: 'exit' },
 };
@@ -321,7 +322,7 @@ export function TradePanel({
   useEffect(() => () => setDayBalance(null), []);
 
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
-  // Shift+↑ buy CALL · Shift+↓ buy PUT · Shift+← exit all CALLs · Shift+→ exit all PUTs.
+  // Shift+↑ switch to CALL + buy CALL · Shift+↓ switch to PUT + buy PUT · Shift+← exit all CALLs · Shift+→ exit all PUTs.
   const keyActs = useRef<KeyActs>({});
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
   const [picked, setPicked] = useState<Side | null>(null);
@@ -383,6 +384,7 @@ export function TradePanel({
         return;
       }
       if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
+      if (k.act === 'buy' && k.side !== 'active') setPicked(k.side);   // the side bought becomes the active side
       const a = keyActs.current[k.side === 'active' ? activeRef.current : k.side];
       if (a) (k.act === 'buy' ? a.buy : a.exitAll)();
     };
@@ -435,7 +437,7 @@ export function TradePanel({
   );
 }
 
-/** Hold Space: the order the next Shift+↑ would place, from the settings right now (Partha 2026-12-15). */
+/** Hold Space: the order the active side's buy key would place, from the settings right now (Partha 2026-12-15). */
 function OrderPreview({ side, o, pct, slPct, exits, autoExit }: {
   side: Side; o?: OrderPeek; pct: number; slPct: number; exits: ExitSettings; autoExit: boolean;
 }) {
@@ -458,7 +460,7 @@ function OrderPreview({ side, o, pct, slPct, exits, autoExit }: {
   return (
     <div data-testid="order-preview" className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
       <div className={`pointer-events-auto bg-card border-2 rounded-lg p-4 w-80 shadow-xl text-[0.75rem] ${isCall ? 'border-bullish/60' : 'border-bearish/60'}`}>
-        <h3 className="text-sm font-bold text-foreground mb-2">Next order <span className="font-normal text-muted-foreground">(Shift+↑)</span></h3>
+        <h3 className="text-sm font-bold text-foreground mb-2">Next order <span className="font-normal text-muted-foreground">({isCall ? 'Shift+↑' : 'Shift+↓'})</span></h3>
         {o ? (
           <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
             {rows.map(([k, v]) => (
@@ -477,7 +479,8 @@ function OrderPreview({ side, o, pct, slPct, exits, autoExit }: {
 /** Every trade-panel key (Partha 2026-12-15) — the ? overlay lists these. */
 export const KEY_HELP: Array<[string, string]> = [
   ['↑ / ↓', 'Active side: CALL / PUT'],
-  ['Shift + ↑', 'Buy the active side (market, with the settings shown)'],
+  ['Shift + ↑', 'Switch to CALL and buy CALL (market, with the settings shown)'],
+  ['Shift + ↓', 'Switch to PUT and buy PUT'],
   ['Shift + ←', 'Exit all open CALL trades'],
   ['Shift + →', 'Exit all open PUT trades'],
   ['1 / 7 / 5 / 2', 'Use Capital: 1 = 100% ⇄ 10% · 7 = 75% · 5 = 50% ⇄ 5% · 2 = 25%'],
@@ -759,11 +762,11 @@ function Half({
             disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
             onClick={buy}
             title={!BUY_ENABLED ? 'Buying is switched off until the server side is finished'
-              : `Hold Ctrl and click${active ? ' — or press Shift+↑ (active side)' : ''} to buy (market order)`}
+              : `Hold Ctrl and click — or press ${isCall ? 'Shift+↑' : 'Shift+↓'} — to buy (market order)`}
             className={`rounded px-3 py-0.5 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
           >
             {sending ? '…' : `Buy ${label}`}
-            {active && <kbd data-key-hint className="ml-1.5 text-[0.5625rem] font-normal opacity-75">⇧↑</kbd>}
+            <kbd data-key-hint className="ml-1.5 text-[0.5625rem] font-normal opacity-75">{isCall ? '⇧↑' : '⇧↓'}</kbd>
           </button>
         </div>
       </div>

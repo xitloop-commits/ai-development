@@ -499,8 +499,8 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
 
   it('tradeKey: Shift + arrow only — not plain, not with Ctrl/Alt, not while typing', () => {
     const ev = (o: any) => ({ key: 'ArrowUp', shiftKey: true, ctrlKey: false, altKey: false, metaKey: false, target: null, ...o });
-    expect(tradeKey(ev({}))).toEqual({ side: 'active', act: 'buy' });
-    expect(tradeKey(ev({ key: 'ArrowDown' }))).toBeNull();                                   // Shift+↓ free
+    expect(tradeKey(ev({}))).toEqual({ side: 'ce', act: 'buy' });                            // Shift+↑ = CALL buy
+    expect(tradeKey(ev({ key: 'ArrowDown' }))).toEqual({ side: 'pe', act: 'buy' });          // Shift+↓ = PUT buy
     expect(tradeKey(ev({ key: 'ArrowLeft' }))).toEqual({ side: 'ce', act: 'exit' });
     expect(tradeKey(ev({ key: 'ArrowRight' }))).toEqual({ side: 'pe', act: 'exit' });
     expect(tradeKey(ev({ shiftKey: false }))).toEqual({ side: 'ce', act: 'select' });            // plain ↑ = CALL side
@@ -512,18 +512,18 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(tradeKey(ev({ target: document.createElement('select') }))).toBeNull();
   });
 
-  it('Shift+↑ buys the ACTIVE side — same order as the click; ↓ then Shift+↑ buys PUT', async () => {
+  it('Shift+↑ = switch to CALL + buy CALL; Shift+↓ = switch to PUT + buy PUT', async () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect(getByTestId('ce-buy').textContent).toContain('⇧↑');                // hint on the active side only
-    expect(getByTestId('pe-buy').textContent).not.toContain('⇧↑');
+    const activeOf = () => (['ce', 'pe'] as const).find((s) => getByTestId(`${s}-buy`).closest('[data-half]')?.getAttribute('data-active') === 'true');
+    expect(getByTestId('ce-buy').textContent).toContain('⇧↑');                // each button shows its own key
+    expect(getByTestId('pe-buy').textContent).toContain('⇧↓');
+    await waitFor(() => expect((getByTestId('pe-buy') as HTMLButtonElement).disabled).toBe(false));
+    key('ArrowDown');
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'PUT_BUY', manualExitOnly: true, orderType: 'MARKET' }));
+    expect(activeOf()).toBe('pe');
     key('ArrowUp');
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CALL_BUY', manualExitOnly: true, orderType: 'MARKET' }));
-    key('ArrowDown', { shiftKey: false });                                     // PUT side active
-    expect(getByTestId('pe-buy').textContent).toContain('⇧↑');
-    await waitFor(() => expect((getByTestId('pe-buy') as HTMLButtonElement).disabled).toBe(false));
-    key('ArrowUp');
-    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'PUT_BUY' }));
-    key('ArrowDown');                                                          // Shift+↓ does nothing
+    expect(activeOf()).toBe('ce');
     expect(placeMutate).toHaveBeenCalledTimes(2);
   });
 
@@ -660,7 +660,7 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(queryByTestId('key-help')).toBeNull();
     key('?');
     const keys = Array.from(getByTestId('key-help').querySelectorAll('[data-help-key]')).map((k) => k.textContent);
-    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ←', 'Shift + →', '1 / 7 / 5 / 2', 'S', 'T', 'X', 'Space (hold)', '? (hold)']);
+    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ↓', 'Shift + ←', 'Shift + →', '1 / 7 / 5 / 2', 'S', 'T', 'X', 'Space (hold)', '? (hold)']);
     key('?', { repeat: true });
     expect(queryByTestId('key-help')).not.toBeNull();
     fireEvent.keyUp(window, { key: '?' });
