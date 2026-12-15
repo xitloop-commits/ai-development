@@ -34,8 +34,9 @@ screen (table code kept, hidden — like the chain). Not built yet; more decisio
 12. Open trades of that side, one row each: #, strike, lots, **points**, **% profit on capital used**,
    **% profit on whole capital (Dhan balance at day open)**, **profit ₹**, **Exit (Ctrl+click only, market)**.
    Every money figure shows **before charges (top) and after charges (below)**; hover = charges breakdown.
+13. **"Exit all CALLs" / "Exit all PUTs"** at the top of each half — market, **Ctrl+click only**.
 
-**Still to decide:** use of the reserved space above the strike line; "Exit all" per side; journey items from the
+**Still to decide:** use of the reserved space above the strike line; journey items from the
 250-day plan (day N, target, progress, loss limit, day complete) — where they go.
 
 ### T200 [UI/EXEC] — "My orders" main screen: every order on its own line — BUILT + LIVE 2026-12-09 🚧
