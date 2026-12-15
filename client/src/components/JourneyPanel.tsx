@@ -144,7 +144,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
 
 // money columns may shrink (minmax 0) so the table always fits its column — no sideways scroll (Partha 2026-12-15)
 const M = 'minmax(0,1fr)';
-const GRID_COLS = `1.75rem 3.75rem ${M} 2rem ${M} ${M} 2.5rem ${M} ${M} 2.25rem`;
+const GRID_COLS = `1.75rem 3.75rem ${M} 2rem ${M} ${M} 2.5rem ${M} ${M} 3rem`;
 /** Softer text for completed days + today (not as bright as plain white). */
 const SOFT_TEXT = 'text-foreground/60 [&_.text-bullish]:text-bullish/60 [&_.text-bearish]:text-bearish/60';
 /** Very light cell borders across the whole table (Partha 2026-12-15) — every column + row. */
@@ -193,10 +193,12 @@ function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSumma
   }, []);
   return (
     <div data-testid="journey-grid" className="flex-1 min-h-0 flex flex-col">
-      <div data-grid-head className={`grid text-[0.5625rem] uppercase text-muted-foreground px-2 border-y border-white/[0.06] ${CELL_LINES}`} style={{ gridTemplateColumns: GRID_COLS }}>
+      {/* header INSIDE the scroll area (sticky) — same width as the rows even when a scrollbar
+          takes space, so every column lines up (Partha 2026-12-15) */}
+      <div ref={box} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+      <div data-grid-head className={`sticky top-0 z-10 bg-background grid text-[0.5625rem] uppercase text-muted-foreground px-2 border-y border-white/[0.06] ${CELL_LINES}`} style={{ gridTemplateColumns: GRID_COLS }}>
         {GRID_HEAD.map(([h, tip], k) => <span key={k} data-col={h} title={tip || undefined} className="text-right first:text-left">{h}</span>)}
       </div>
-      <div ref={box} className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
         {rows.map((r, i) => (
           <Fragment key={r.day}>
           <div
