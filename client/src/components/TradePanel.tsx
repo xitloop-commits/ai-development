@@ -43,15 +43,14 @@ export type Side = 'ce' | 'pe';
  * Keyboard trading (Partha 2026-12-15): Shift + arrow. ONE listener (the panel's) —
  * the old hotkey system broke on several competing listeners.
  */
-export const TRADE_KEYS: Record<string, { side: Side; act: 'buy' | 'exit' }> = {
-  ArrowUp: { side: 'ce', act: 'buy' },
-  ArrowDown: { side: 'pe', act: 'buy' },
+export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'exit' }> = {
+  ArrowUp: { side: 'active', act: 'buy' },   // Shift+↑ buys the ACTIVE side (Partha 2026-12-15)
   ArrowLeft: { side: 'ce', act: 'exit' },
   ArrowRight: { side: 'pe', act: 'exit' },
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side; act: 'buy' | 'exit' | 'select' } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
@@ -284,6 +283,7 @@ export function TradePanel({
   const keyActs = useRef<KeyActs>({});
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
   const [picked, setPicked] = useState<Side | null>(null);
+  const activeRef = useRef<Side>('ce');
   const popupOpen = useRef(false);
   popupOpen.current = slAsk != null;
   useEffect(() => {
@@ -291,15 +291,16 @@ export function TradePanel({
       const k = tradeKey(e);
       if (!k) return;
       e.preventDefault();
-      if (k.act === 'select') { setPicked(k.side); return; }
+      if (k.act === 'select') { setPicked(k.side as Side); return; }
       if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
-      const a = keyActs.current[k.side];
+      const a = keyActs.current[k.side === 'active' ? activeRef.current : k.side];
       if (a) (k.act === 'buy' ? a.buy : a.exitAll)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const activeSide = picked ?? defaultSide(lines);
+  activeRef.current = activeSide;
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
@@ -591,11 +592,11 @@ function Half({
             disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
             onClick={buy}
             title={!BUY_ENABLED ? 'Buying is switched off until the server side is finished'
-              : `Hold Ctrl and click — or press Shift+${isCall ? '↑' : '↓'} — to buy (market order)`}
+              : `Hold Ctrl and click${active ? ' — or press Shift+↑ (active side)' : ''} to buy (market order)`}
             className={`rounded px-3 py-0.5 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
           >
             {sending ? '…' : `Buy ${label}`}
-            <kbd data-key-hint className="ml-1.5 text-[0.5625rem] font-normal opacity-75">⇧{isCall ? '↑' : '↓'}</kbd>
+            {active && <kbd data-key-hint className="ml-1.5 text-[0.5625rem] font-normal opacity-75">⇧↑</kbd>}
           </button>
         </div>
       </div>

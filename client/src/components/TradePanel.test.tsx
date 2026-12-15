@@ -491,8 +491,8 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
 
   it('tradeKey: Shift + arrow only — not plain, not with Ctrl/Alt, not while typing', () => {
     const ev = (o: any) => ({ key: 'ArrowUp', shiftKey: true, ctrlKey: false, altKey: false, metaKey: false, target: null, ...o });
-    expect(tradeKey(ev({}))).toEqual({ side: 'ce', act: 'buy' });
-    expect(tradeKey(ev({ key: 'ArrowDown' }))).toEqual({ side: 'pe', act: 'buy' });
+    expect(tradeKey(ev({}))).toEqual({ side: 'active', act: 'buy' });
+    expect(tradeKey(ev({ key: 'ArrowDown' }))).toBeNull();                                   // Shift+↓ free
     expect(tradeKey(ev({ key: 'ArrowLeft' }))).toEqual({ side: 'ce', act: 'exit' });
     expect(tradeKey(ev({ key: 'ArrowRight' }))).toEqual({ side: 'pe', act: 'exit' });
     expect(tradeKey(ev({ shiftKey: false }))).toEqual({ side: 'ce', act: 'select' });            // plain ↑ = CALL side
@@ -504,14 +504,19 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(tradeKey(ev({ target: document.createElement('select') }))).toBeNull();
   });
 
-  it('Shift+↑ buys CALL, Shift+↓ buys PUT — same order as the click', async () => {
+  it('Shift+↑ buys the ACTIVE side — same order as the click; ↓ then Shift+↑ buys PUT', async () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('ce-buy').textContent).toContain('⇧↑');                // hint on the active side only
+    expect(getByTestId('pe-buy').textContent).not.toContain('⇧↑');
     key('ArrowUp');
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CALL_BUY', manualExitOnly: true, orderType: 'MARKET' }));
+    key('ArrowDown', { shiftKey: false });                                     // PUT side active
+    expect(getByTestId('pe-buy').textContent).toContain('⇧↑');
     await waitFor(() => expect((getByTestId('pe-buy') as HTMLButtonElement).disabled).toBe(false));
-    key('ArrowDown');
+    key('ArrowUp');
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'PUT_BUY' }));
-    expect(getByTestId('ce-buy').textContent).toContain('⇧↑');
+    key('ArrowDown');                                                          // Shift+↓ does nothing
+    expect(placeMutate).toHaveBeenCalledTimes(2);
   });
 
   it('no repeat: a held key or a second press while sending places ONE order', () => {
