@@ -99,12 +99,4 @@ describe('journey column', () => {
     expect(dates).toEqual(['15/12/26', '', '', '16/12/26']);
   });
 
-  it('auto exit at target: switch is OFF by default; ticking it turns it on (server side)', async () => {
-    const { getByTestId } = render(<JourneyPanel lines={[]} />);
-    const box = getByTestId('journey-auto-exit') as HTMLInputElement;
-    expect(box.checked).toBe(false);
-    fireEvent.click(box);
-    await Promise.resolve();
-    expect(setAutoExit).toHaveBeenCalledWith({ on: true });
-  });
 });

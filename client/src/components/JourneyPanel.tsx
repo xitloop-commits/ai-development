@@ -70,15 +70,14 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   useTicksVersion(openKeys, 500);
 
   const [gear, setGear] = useState(false);
-  const autoExit = trpc.journey.setAutoExit.useMutation();
 
   if (!q.data) {
     return <div data-testid="journey" className="p-3 text-[0.6875rem] text-muted-foreground">{q.isError ? 'Journey unavailable' : 'Loading journey…'}</div>;
   }
-  const { config, closes: past, holidays, today, autoExitAtTarget } = q.data as {
-    config: JourneyConfig; closes: JourneyClose[]; holidays: string[]; today: string; autoExitAtTarget?: boolean;
+  // ("Auto exit at target" moved to the trade panel's settings strip, 2026-12-15.)
+  const { config, closes: past, holidays, today } = q.data as {
+    config: JourneyConfig; closes: JourneyClose[]; holidays: string[]; today: string;
   };
-  const autoOn = autoExitAtTarget === true;
   const t = todayFromLines(lines, (l) => getTickFromStore(l.exchange, l.securityId)?.ltp ?? null);
   const j = journeyToday(config, [...past, ...t.closes], today, t.open, t.charges);
   const s = j.state;
@@ -94,28 +93,6 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
           <span data-day className="text-[0.875rem] font-bold">Day {s.day} <span className="text-muted-foreground font-normal">of {JOURNEY_DAYS}</span></span>
           <span className="text-muted-foreground">{dmy(today)}</span>
           <span data-remaining className="ml-auto text-muted-foreground">{j.daysRemaining} days left</span>
-          {/* Auto exit at target — runs on the server; OFF by default (Partha 2026-12-15) */}
-          <label
-            title="When on: once today's profit (after charges) reaches the target, ALL open trades are sold at market — works even with this screen closed"
-            className={`flex items-center gap-1 text-[0.625rem] ${autoOn ? 'text-bullish font-semibold' : 'text-muted-foreground'}`}
-          >
-            <input
-              data-testid="journey-auto-exit"
-              type="checkbox"
-              checked={autoOn}
-              disabled={autoExit.isPending}
-              onChange={async (e) => {
-                try {
-                  await autoExit.mutateAsync({ on: e.target.checked });
-                  toast.success(e.target.checked ? 'Auto exit at target: ON' : 'Auto exit at target: OFF');
-                } catch (err: any) {
-                  toast.error(`Could not change: ${err?.message ?? err}`);
-                }
-                void q.refetch();
-              }}
-            />
-            Auto exit at target
-          </label>
           <button data-testid="journey-gear" title="Daily target % and reserve %" className="text-muted-foreground hover:text-foreground" onClick={() => setGear((g) => !g)}>⚙</button>
         </div>
         {gear && <RatesEditor targetPct={s.targetPct} reservePct={s.reservePct} onDone={() => { setGear(false); void q.refetch(); }} />}

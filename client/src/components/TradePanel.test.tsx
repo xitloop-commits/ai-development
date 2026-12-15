@@ -18,6 +18,7 @@ const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
 const exitMutate = vi.fn(async () => ({ failed: [] }));
 const placeMutate = vi.fn(async () => ({}));
 const toastMessage = vi.fn();
+const setAutoExit = vi.fn(async () => ({}));
 
 vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/trpc', () => ({
@@ -32,6 +33,10 @@ vi.mock('@/lib/trpc', () => ({
       },
     },
     executor: { placeTrade: { useMutation: () => ({ mutateAsync: placeMutate }) } },
+    journey: {
+      get: { useQuery: () => ({ data: { autoExitAtTarget: false }, refetch: vi.fn() }) },
+      setAutoExit: { useMutation: () => ({ mutateAsync: setAutoExit, isPending: false }) },
+    },
     myOrders: { exitLines: { useMutation: () => ({ mutateAsync: exitMutate }) } },
   },
 }));
@@ -84,16 +89,31 @@ describe('trade panel — screen', () => {
     expect(halves).toEqual(['ce', 'pe']);
     const ce = container.querySelector('[data-half="ce"]')!;
     expect(ce.querySelector('[data-strike-pick]')!.textContent).toBe('25,900');
-    expect(ce.querySelector(`[data-testid="ce-pct-${DEFAULT_PCT}"]`)!.hasAttribute('data-active')).toBe(true);
+    expect(container.querySelector(`[data-testid="pct-${DEFAULT_PCT}"]`)!.hasAttribute('data-active')).toBe(true);
     expect(ce.querySelector('[data-lots]')!.textContent).toBe('7');
   });
 
-  it('% buttons change the lots, separately per half', () => {
+  it('settings strip on top, then CALL, then PUT; one % choice sizes both halves', () => {
     const { container, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    fireEvent.click(getByTestId('ce-pct-10'));
-    expect(container.querySelector('[data-half="ce"] [data-lots]')!.textContent).toBe('1');
-    // PUT half still on 50%: 50,000 / (80 × 1.02 × 65) → 9 lots
+    const order = Array.from(container.querySelectorAll('[data-half], [data-testid="trade-settings"]'))
+      .map((e) => e.getAttribute('data-half') ?? 'settings');
+    expect(order).toEqual(['settings', 'ce', 'pe']);
+    // 50%: PUT 50,000 / (80 × 1.02 × 65) → 9 lots
     expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('9');
+    fireEvent.click(getByTestId('pct-10'));
+    expect(container.querySelector('[data-half="ce"] [data-lots]')!.textContent).toBe('1');
+    expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('1');
+  });
+
+  it('auto exit at target + show all trades live in the strip', () => {
+    const onShowAll = vi.fn();
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} onShowAll={onShowAll} />);
+    expect((getByTestId('auto-exit') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(getByTestId('auto-exit'));
+    expect(setAutoExit).toHaveBeenCalledWith({ on: true });
+    expect((getByTestId('show-all-trades') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(getByTestId('show-all-trades'));
+    expect(onShowAll).toHaveBeenCalledWith(true);
   });
 
   it('▲ / ▼ move the strike 50 points', () => {
@@ -107,8 +127,8 @@ describe('trade panel — screen', () => {
 
   it('stop loss is off by default', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect((getByTestId('ce-sl') as HTMLInputElement).checked).toBe(false);
-    expect((getByTestId('ce-sl-pct') as HTMLInputElement).disabled).toBe(true);
+    expect((getByTestId('sl') as HTMLInputElement).checked).toBe(false);
+    expect((getByTestId('sl-pct') as HTMLInputElement).disabled).toBe(true);
   });
 
   it('Buy: plain click only hints; Ctrl+click sends a MARKET, manual-exit order', async () => {
@@ -126,7 +146,7 @@ describe('trade panel — screen', () => {
 
   it('stop loss ticked → sent as a price that % below the buy', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    fireEvent.click(getByTestId('pe-sl'));
+    fireEvent.click(getByTestId('sl'));
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
     expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({ type: 'PUT_BUY', stopLossPrice: 64 })); // 80 − 20%
   });

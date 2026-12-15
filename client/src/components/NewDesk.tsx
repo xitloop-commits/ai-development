@@ -14,12 +14,22 @@ import { TradePanel, type Side } from '@/components/TradePanel';
 import { JourneyPanel } from '@/components/JourneyPanel';
 import type { LedgerLine } from '@shared/orderLedger';
 
+const SHOW_ALL_KEY = 't201.strikeLine.showAllTrades';
+
 export function NewDesk() {
   // Today's orders (main account) — trade markers on the strike line.
   const ledger = trpc.myOrders.ledger.useQuery(undefined, { refetchInterval: 1000, refetchOnWindowFocus: false });
   const lines = (ledger.data?.lines ?? []) as LedgerLine[];
   // Strike per trade-panel half; null = follow at-the-money.
   const [strikes, setStrikes] = useState<Record<Side, number | null>>({ ce: null, pe: null });
+  // Strike line "Show all trades" — switch in the trade settings strip; default off, remembered.
+  const [showAll, setShowAllState] = useState<boolean>(() => {
+    try { return window.localStorage.getItem(SHOW_ALL_KEY) === '1'; } catch { return false; }
+  });
+  const setShowAll = (v: boolean) => {
+    try { window.localStorage.setItem(SHOW_ALL_KEY, v ? '1' : '0'); } catch { /* ignore */ }
+    setShowAllState(v);
+  };
   const pick = (side: Side, k: number | null) => setStrikes((s) => ({ ...s, [side]: k }));
 
   return (
@@ -28,10 +38,10 @@ export function NewDesk() {
         <JourneyPanel lines={lines} />
       </section>
       <section data-testid="strike-line-area" className="w-[35%] min-w-0">
-        <StrikeLine lines={lines} picked={strikes} onPick={pick} />
+        <StrikeLine lines={lines} picked={strikes} onPick={pick} showAll={showAll} />
       </section>
       <section data-testid="trade-panel-area" className="flex-1 min-w-0 border-l border-border/40">
-        <TradePanel lines={lines} strikes={strikes} onStrike={pick} />
+        <TradePanel lines={lines} strikes={strikes} onStrike={pick} showAll={showAll} onShowAll={setShowAll} />
       </section>
     </div>
   );

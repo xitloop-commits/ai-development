@@ -16,7 +16,7 @@
  *   - yesterday's close and today's open markers show how far Nifty now is from
  *     them, in points and % (Partha 2026-12-15).
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { trpc } from '@/lib/trpc';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
@@ -115,8 +115,6 @@ export function visibleMarkers(markers: Marker[], showAll: boolean): Marker[] {
   return showAll ? markers : markers.filter((m) => !m.faded);
 }
 
-const SHOW_ALL_KEY = 't201.strikeLine.showAllTrades';
-
 /** "+12 pts · +0.05%" — how far Nifty now is from a level. */
 export function distance(spot: number, level: number): { pts: number; pct: number } | null {
   if (!(spot > 0) || !(level > 0)) return null;
@@ -135,12 +133,15 @@ export function StrikeLine({
   lines,
   picked,
   onPick,
+  showAll = false,
 }: {
   lines: LedgerLine[];
   /** Strikes picked in the trade panel (highlighted here). */
   picked?: { ce: number | null; pe: number | null };
   /** Click a strike's call OI (left) / put OI (right) → pick it for that half. */
   onPick?: (side: 'ce' | 'pe', strike: number) => void;
+  /** "Show all trades" (switch in the trade panel's settings strip): off = open + last trade only. */
+  showAll?: boolean;
 }) {
   // Nearest expiry's chain: strikes + leg IDs (+ OI fallbacks before ticks arrive).
   const expiryQuery = trpc.broker.expiryList.useQuery(
@@ -168,13 +169,6 @@ export function StrikeLine({
   const anchor = prevClose || spot;
   const centre = anchor > 0 ? Math.round(anchor / STEP) * STEP : 0;
 
-  const [showAll, setShowAll] = useState<boolean>(() => {
-    try { return window.localStorage.getItem(SHOW_ALL_KEY) === '1'; } catch { return false; }
-  });
-  const toggleAll = () => setShowAll((v) => {
-    try { window.localStorage.setItem(SHOW_ALL_KEY, v ? '0' : '1'); } catch { /* ignore */ }
-    return !v;
-  });
   const markers = useMemo(() => visibleMarkers(tradeMarkers(lines), showAll), [lines, showAll]);
   const exitNifty = useMemo(() => lastExitNifty(lines), [lines]);
   const { lo, hi } = useMemo(
@@ -244,11 +238,6 @@ export function StrikeLine({
 
   return (
     <div data-testid="strike-line" className="relative h-full w-full select-none">
-      {/* Show all trades — off: open + last trade only (Partha 2026-12-15) */}
-      <label className="absolute z-[5] top-1 right-2 flex items-center gap-1 text-[0.5625rem] text-muted-foreground cursor-pointer">
-        <input data-testid="show-all-trades" type="checkbox" checked={showAll} onChange={toggleAll} />
-        Show all trades
-      </label>
       {/* inner area keeps the top / bottom labels inside the column */}
       <div className="absolute inset-x-0 top-6 bottom-6">
         {/* the line */}

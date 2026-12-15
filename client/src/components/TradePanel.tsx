@@ -105,12 +105,22 @@ export function TradePanel({
   lines,
   strikes,
   onStrike,
+  showAll = false,
+  onShowAll,
 }: {
   lines: LedgerLine[];
   /** Picked strike per side (null = follow at-the-money). */
   strikes: Record<Side, number | null>;
   onStrike: (side: Side, strike: number | null) => void;
+  /** Strike line "Show all trades" (switch lives in the settings strip). */
+  showAll?: boolean;
+  onShowAll?: (v: boolean) => void;
 }) {
+  // Trade settings — ONE set for both CALL and PUT (settings strip, Partha 2026-12-15).
+  const [pct, setPct] = useState<number>(DEFAULT_PCT);
+  const [nextWeek, setNextWeek] = useState(false);
+  const [slOn, setSlOn] = useState(false);
+  const [slPct, setSlPct] = useState<number>(DEFAULT_SL_PCT);
   // Nifty now → at-the-money default.
   useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 1000);
   const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
@@ -160,9 +170,17 @@ export function TradePanel({
     }
   }, [exitMutation]);
 
-  const common = { lines, expiries, atm, balance, dayOpenBalance, exit, busy };
+  const expiry = expiries[nextWeek ? 1 : 0] ?? '';
+  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct };
   return (
-    <div data-testid="trade-panel" className="h-full w-full flex flex-col">
+    <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
+      {/* settings strip on TOP, one set for both sides (Partha 2026-12-15) */}
+      <TradeSettings
+        pct={pct} setPct={setPct}
+        expiries={expiries} nextWeek={nextWeek} setNextWeek={setNextWeek}
+        slOn={slOn} setSlOn={setSlOn} slPct={slPct} setSlPct={setSlPct}
+        showAll={showAll} onShowAll={onShowAll}
+      />
       <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} {...common} />
       <div className="h-px bg-border shrink-0" />
       <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} {...common} />
@@ -175,29 +193,27 @@ export function TradePanel({
 }
 
 function Half({
-  side, strike, onStrike, lines, expiries, atm, balance, dayOpenBalance, exit, busy,
+  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct,
 }: {
   side: Side;
   strike: number | null;
   onStrike: (k: number | null) => void;
   lines: LedgerLine[];
-  expiries: string[];
+  expiry: string;
   atm: number;
   balance: number;
   dayOpenBalance: number | null;
   exit: (ids: string[]) => void;
   busy: Set<string>;
+  pct: number;
+  slOn: boolean;
+  slPct: number;
 }) {
   const isCall = side === 'ce';
   const label = isCall ? 'CALL' : 'PUT';
-  const [pct, setPct] = useState<number>(DEFAULT_PCT);
-  const [nextWeek, setNextWeek] = useState(false);
-  const [slOn, setSlOn] = useState(false);
-  const [slPct, setSlPct] = useState<number>(DEFAULT_SL_PCT);
   const [sending, setSending] = useState(false);
 
   const k = strike ?? atm;
-  const expiry = expiries[nextWeek ? 1 : 0] ?? '';
   const chainQuery = trpc.broker.optionChain.useQuery(
     { underlying: NIFTY_ID, expiry, exchangeSegment: NIFTY_SEG },
     { enabled: !!expiry, refetchInterval: 15_000, refetchOnWindowFocus: false },
@@ -280,59 +296,17 @@ function Half({
             <button className="ml-1 text-[0.5625rem] text-info-cyan hover:underline" onClick={() => onStrike(null)}>ATM</button>
           )}
         </div>
-        <div className="ml-auto flex rounded border border-border text-[0.625rem] overflow-hidden">
-          {[false, true].map((nw) => (
-            <button
-              key={String(nw)}
-              data-testid={`${side}-expiry-${nw ? 'next' : 'near'}`}
-              data-active={nextWeek === nw || undefined}
-              className={`px-2 py-0.5 ${nextWeek === nw ? 'bg-secondary text-foreground font-semibold' : 'text-muted-foreground'}`}
-              onClick={() => setNextWeek(nw)}
-            >
-              {nw ? 'Next week' : 'This week'}{expiries[nw ? 1 : 0] ? ` · ${expiries[nw ? 1 : 0].slice(8, 10)}/${expiries[nw ? 1 : 0].slice(5, 7)}` : ''}
-            </button>
-          ))}
-        </div>
+        <span className="ml-auto text-[0.625rem] text-muted-foreground">{expiry ? `exp ${expiry.slice(8, 10)}/${expiry.slice(5, 7)}` : ''}</span>
       </div>
 
-      {/* price · % buttons · lots · SL · Buy */}
-      <div className="flex items-center gap-2 flex-wrap">
+      {/* price · lots · Buy (settings are in the strip at the top) */}
+      <div className="flex items-center gap-2">
         <span className="text-[0.6875rem] text-muted-foreground">Price</span>
         <span data-price className="text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
-        <div className="flex rounded border border-border overflow-hidden ml-1">
-          {PCTS.map((p) => (
-            <button
-              key={p}
-              data-testid={`${side}-pct-${p}`}
-              data-active={pct === p || undefined}
-              className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${pct === p ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
-              onClick={() => setPct(p)}
-            >
-              {p}%
-            </button>
-          ))}
-        </div>
         <span className="text-[0.6875rem]">
           <b data-lots className="tabular-nums">{lots}</b> lot{lots === 1 ? '' : 's'}
           <span className="text-muted-foreground"> · ₹{Math.round(lots * lotSize * price).toLocaleString('en-IN')}</span>
         </span>
-      </div>
-      <div className="flex items-center gap-2">
-        <label className="flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
-          <input data-testid={`${side}-sl`} type="checkbox" checked={slOn} onChange={(e) => setSlOn(e.target.checked)} />
-          Stop loss
-        </label>
-        <input
-          data-testid={`${side}-sl-pct`}
-          type="number"
-          min={1}
-          max={90}
-          disabled={!slOn}
-          value={slPct}
-          onChange={(e) => setSlPct(Math.max(1, Math.min(90, Number(e.target.value) || DEFAULT_SL_PCT)))}
-          className="w-12 rounded border border-border bg-background px-1 text-[0.6875rem] tabular-nums disabled:opacity-40"
-        />
-        <span className="text-[0.6875rem] text-muted-foreground">% below buy</span>
         <button
           data-testid={`${side}-buy`}
           disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
@@ -398,6 +372,93 @@ function Half({
 }
 
 const ROW_COLS = '1.5rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
+
+/**
+ * Trade settings strip — at the TOP of the panel, ONE set for both CALL and PUT (Partha 2026-12-15):
+ * % of balance, stop loss, expiry, auto exit at target (server), show all trades.
+ */
+function TradeSettings({
+  pct, setPct, expiries, nextWeek, setNextWeek, slOn, setSlOn, slPct, setSlPct, showAll, onShowAll,
+}: {
+  pct: number; setPct: (p: number) => void;
+  expiries: string[]; nextWeek: boolean; setNextWeek: (v: boolean) => void;
+  slOn: boolean; setSlOn: (v: boolean) => void; slPct: number; setSlPct: (v: number) => void;
+  showAll: boolean; onShowAll?: (v: boolean) => void;
+}) {
+  const journey = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
+  const autoOn = (journey.data as { autoExitAtTarget?: boolean } | undefined)?.autoExitAtTarget === true;
+  const setAuto = trpc.journey.setAutoExit.useMutation();
+  const toggleAuto = async (on: boolean) => {
+    try {
+      await setAuto.mutateAsync({ on });
+      toast.success(on ? 'Auto exit at target: ON' : 'Auto exit at target: OFF');
+    } catch (e: any) {
+      toast.error(`Could not change: ${e?.message ?? e}`);
+    }
+    void journey.refetch();
+  };
+  return (
+    <div data-testid="trade-settings" className="shrink-0 border-b border-border bg-secondary/20 px-3 py-1.5 flex flex-col gap-1.5 text-[0.6875rem]">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Size</span>
+        <div className="flex rounded border border-border overflow-hidden">
+          {PCTS.map((p) => (
+            <button
+              key={p}
+              data-testid={`pct-${p}`}
+              data-active={pct === p || undefined}
+              className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${pct === p ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
+              onClick={() => setPct(p)}
+            >
+              {p}%
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex rounded border border-border text-[0.625rem] overflow-hidden">
+          {[false, true].map((nw) => (
+            <button
+              key={String(nw)}
+              data-testid={`expiry-${nw ? 'next' : 'near'}`}
+              data-active={nextWeek === nw || undefined}
+              className={`px-2 py-0.5 ${nextWeek === nw ? 'bg-secondary text-foreground font-semibold' : 'text-muted-foreground'}`}
+              onClick={() => setNextWeek(nw)}
+            >
+              {nw ? 'Next week' : 'This week'}{expiries[nw ? 1 : 0] ? ` · ${expiries[nw ? 1 : 0].slice(8, 10)}/${expiries[nw ? 1 : 0].slice(5, 7)}` : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <label className="flex items-center gap-1 text-muted-foreground">
+          <input data-testid="sl" type="checkbox" checked={slOn} onChange={(e) => setSlOn(e.target.checked)} />
+          Stop loss
+          <input
+            data-testid="sl-pct"
+            type="number"
+            min={1}
+            max={90}
+            disabled={!slOn}
+            value={slPct}
+            onChange={(e) => setSlPct(Math.max(1, Math.min(90, Number(e.target.value) || DEFAULT_SL_PCT)))}
+            className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"
+          />
+          % below buy
+        </label>
+        <label
+          title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed"
+          className={`flex items-center gap-1 ${autoOn ? 'text-bullish font-semibold' : 'text-muted-foreground'}`}
+        >
+          <input data-testid="auto-exit" type="checkbox" checked={autoOn} disabled={setAuto.isPending} onChange={(e) => void toggleAuto(e.target.checked)} />
+          Auto exit at target
+        </label>
+        <label className="flex items-center gap-1 text-muted-foreground" title="Strike line: off = only open trades + the last trade">
+          <input data-testid="show-all-trades" type="checkbox" checked={showAll} onChange={(e) => onShowAll?.(e.target.checked)} />
+          Show all trades
+        </label>
+      </div>
+    </div>
+  );
+}
 
 /** Before charges (top) / after charges (below). */
 function Pair({ top, bottom, n, nNet, attr, title }: { top: string; bottom: string; n: number; nNet: number; attr: string; title?: string }) {
