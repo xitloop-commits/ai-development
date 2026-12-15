@@ -27,6 +27,7 @@ import {
   DHAN_WS_EXCHANGE_SEGMENT,
   DHAN_WS_MAX_INSTRUMENTS_PER_MSG,
   DHAN_WS_DISCONNECT_CODES,
+  FEED_MODE_RANK,
 } from "./constants.js";
 
 import { createLogger, type Logger } from "../../logger.js";
@@ -377,7 +378,8 @@ export class DhanWebSocket extends EventEmitter {
       // Queue subscriptions — they'll be sent on reconnect
       for (const inst of instruments) {
         const key = `${inst.exchange}:${inst.securityId}`;
-        this.subscriptions.set(key, inst);
+        const had = this.subscriptions.get(key);
+        if (!had || FEED_MODE_RANK[inst.mode || "full"] > FEED_MODE_RANK[had.mode || "full"]) this.subscriptions.set(key, inst);
       }
       return;
     }
@@ -385,7 +387,11 @@ export class DhanWebSocket extends EventEmitter {
     const newInstruments: SubscriptionEntry[] = [];
     for (const inst of instruments) {
       const key = `${inst.exchange}:${inst.securityId}`;
-      if (!this.subscriptions.has(key)) {
+      const had = this.subscriptions.get(key);
+      // New, or asked for a RICHER mode than held (ticker < quote < full) →
+      // (re)send so Dhan switches it up. Never downgrade: another screen may
+      // need the richer data (T201: Nifty's day open needs 'quote').
+      if (!had || FEED_MODE_RANK[inst.mode || "full"] > FEED_MODE_RANK[had.mode || "full"]) {
         this.subscriptions.set(key, inst);
         newInstruments.push(inst);
       }

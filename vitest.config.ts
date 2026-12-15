@@ -25,6 +25,11 @@ export default defineConfig(({ mode }) => {
     // uses; pulling it in here keeps test JSX behaviour identical to dev.
     plugins: [react()],
     resolve: {
+      // One React for everything: component code and @testing-library's
+      // react-dom must share it, or hooks see a null dispatcher
+      // ("Cannot read properties of null (reading 'useMemo')") — seen
+      // intermittently 2026-12-10 → 12-15.
+      dedupe: ["react", "react-dom"],
       alias: {
         "@": path.resolve(templateRoot, "client", "src"),
         "@shared": path.resolve(templateRoot, "shared"),

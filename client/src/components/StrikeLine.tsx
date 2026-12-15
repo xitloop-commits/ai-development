@@ -120,15 +120,21 @@ export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
   useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 250);
   const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
   const spot = idx && idx.ltp > 0 ? idx.ltp : 0;
-  const prevClose = idx && idx.prevClose > 0 ? idx.prevClose : 0;
+  // Yesterday's close: the prev-close packet (sent once, when the server first
+  // subscribes) — else the quote packet's "close", which for an index is
+  // yesterday's close (25,931.5 on 2026-12-15 while prevClose was 0).
+  const prevClose = idx && idx.prevClose > 0 ? idx.prevClose : idx && idx.dayClose > 0 ? idx.dayClose : 0;
+  const dayOpen = idx && idx.dayOpen > 0 ? idx.dayOpen : 0;
+  const dayHigh = idx && idx.dayHigh > 0 ? idx.dayHigh : 0;
+  const dayLow = idx && idx.dayLow > 0 ? idx.dayLow : 0;
   const anchor = prevClose || spot;
   const centre = anchor > 0 ? Math.round(anchor / STEP) * STEP : 0;
 
   const markers = useMemo(() => tradeMarkers(lines), [lines]);
   const exitNifty = useMemo(() => lastExitNifty(lines), [lines]);
   const { lo, hi } = useMemo(
-    () => strikeRange(centre, [spot, ...markers.map((m) => m.price)]),
-    [centre, spot, markers],
+    () => strikeRange(centre, [spot, dayHigh, dayLow, ...markers.map((m) => m.price)]),
+    [centre, spot, dayHigh, dayLow, markers],
   );
   const strikes = useMemo(() => {
     const s: number[] = [];
@@ -140,7 +146,8 @@ export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
   const inView = useMemo(() => rows.filter((r) => r.strike >= lo && r.strike <= hi), [rows, lo, hi]);
   const legSig = inView.map((r) => `${r.callSecurityId ?? ''}|${r.putSecurityId ?? ''}`).join(',');
   const subs = useMemo<SubscribeInstrument[]>(() => {
-    const out: SubscribeInstrument[] = [{ securityId: NIFTY_ID, exchange: NIFTY_SEG, mode: 'ticker' }];
+    // 'quote' (not 'ticker') — it carries the day's open for the "from open" points.
+    const out: SubscribeInstrument[] = [{ securityId: NIFTY_ID, exchange: NIFTY_SEG, mode: 'quote' }];
     for (const pair of legSig ? legSig.split(',') : []) {
       const [ce, pe] = pair.split('|');
       if (ce) out.push({ securityId: ce, exchange: FNO, mode: 'full' });
@@ -187,6 +194,7 @@ export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
   const up = spot >= anchor;
   const segLo = Math.min(anchor, spot || anchor);
   const segHi = Math.max(anchor, spot || anchor);
+  const fromOpen = dayOpen > 0 && spot > 0 ? spot - dayOpen : null;
   const since = exitNifty && spot > 0 ? { pts: spot - exitNifty, pct: ((spot - exitNifty) / exitNifty) * 100 } : null;
 
   return (
@@ -249,20 +257,57 @@ export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
           </div>
         ))}
 
-        {/* yesterday's close */}
+        {/* tiny markers on the line: yesterday's close (yellow), today's open
+            (green when Nifty is above it now, red when below) — Partha 2026-12-15 */}
         {prevClose > 0 && (
-          <div className="absolute left-1/2 -translate-y-1/2 translate-x-[3.25rem] text-[0.5625rem] text-muted-foreground whitespace-nowrap" style={{ top: y(anchor) }}>
-            prev close {fmtNum(prevClose)}
-          </div>
+          <div
+            data-mark="prev-close"
+            title={`Yesterday's close ${fmtNum(prevClose)}`}
+            className="absolute z-[2] left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-yellow-400 ring-1 ring-background"
+            style={{ top: y(prevClose) }}
+          />
+        )}
+        {dayOpen > 0 && (
+          <div
+            data-mark="day-open"
+            data-tone={spot >= dayOpen ? 'green' : 'red'}
+            title={`Today's open ${fmtNum(dayOpen)}`}
+            className={`absolute z-[2] left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rotate-45 ring-1 ring-background ${spot >= dayOpen ? 'bg-bullish' : 'bg-bearish'}`}
+            style={{ top: y(dayOpen) }}
+          />
+        )}
+
+        {/* day high ▲ / day low ▼ (Partha 2026-12-15) */}
+        {dayHigh > 0 && (
+          <div
+            data-mark="day-high"
+            title={`Today's high ${fmtNum(dayHigh)}`}
+            className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[0.5rem] leading-none text-muted-foreground"
+            style={{ top: y(dayHigh) }}
+          >▲</div>
+        )}
+        {dayLow > 0 && (
+          <div
+            data-mark="day-low"
+            title={`Today's low ${fmtNum(dayLow)}`}
+            className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[0.5rem] leading-none text-muted-foreground"
+            style={{ top: y(dayLow) }}
+          >▼</div>
         )}
 
         {/* Nifty now */}
         {spot > 0 && (
           <div data-testid="nifty-now" className="absolute z-[3] left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center" style={{ top: y(spot) }}>
-            <div className="whitespace-nowrap rounded border border-border bg-background/95 px-1.5 text-[0.75rem] font-bold tabular-nums shadow">
+            {/* small + see-through so it doesn't hide the strikes (Partha 2026-12-15) */}
+            <div className="whitespace-nowrap rounded bg-background/50 px-1 text-[0.5625rem] tabular-nums opacity-75">
               <span className={up ? 'text-bullish' : 'text-bearish'}>●</span> {fmtNum(spot)}
+              {fromOpen != null && (
+                <span data-from-open className={`ml-1 ${fromOpen >= 0 ? 'text-bullish' : 'text-bearish'}`}>
+                  {signed(fromOpen)} pts from open
+                </span>
+              )}
               {since && (
-                <span data-since className={`ml-1.5 text-[0.6875rem] ${since.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}>
+                <span data-since className={`ml-1 ${since.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}>
                   {signed(since.pts)} pts · {signed(since.pct, 2)}% since last exit
                 </span>
               )}

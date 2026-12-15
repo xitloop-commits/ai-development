@@ -217,3 +217,10 @@ export const DHAN_WS_PING_INTERVAL_MS = 10_000;
 
 /** Connection timeout (ms) — server disconnects after 40s no pong */
 export const DHAN_WS_TIMEOUT_MS = 40_000;
+
+/**
+ * Feed modes from poorest to richest. A later request for a richer mode
+ * upgrades a held subscription (never downgrades) — T201, Nifty's day open
+ * needs 'quote' while other screens hold it as 'ticker'.
+ */
+export const FEED_MODE_RANK: Record<string, number> = { ticker: 0, quote: 1, full: 2 };

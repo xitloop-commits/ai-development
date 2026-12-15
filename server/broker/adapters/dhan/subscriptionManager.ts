@@ -17,6 +17,7 @@ import type {
 } from "../../types.js";
 import {
   DHAN_WS_MAX_INSTRUMENTS_PER_CONN,
+  FEED_MODE_RANK,
 } from "./constants.js";
 
 import { createLogger } from "../../logger.js";
@@ -73,6 +74,11 @@ export class SubscriptionManager {
       const existing = this.subscriptions.get(key);
       if (existing) {
         existing.refCount += 1;
+        // Richer mode asked for → upgrade the held one (never downgrade).
+        if (FEED_MODE_RANK[inst.mode] > FEED_MODE_RANK[existing.mode]) {
+          existing.mode = inst.mode;
+          toAdd.push({ exchange: inst.exchange, securityId: inst.securityId, mode: inst.mode });
+        }
         continue;
       }
       if (this.subscriptions.size >= this.maxInstruments) {

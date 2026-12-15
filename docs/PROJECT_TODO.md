@@ -26,6 +26,11 @@ higher".)
    closed trade**; older trades same colours, very faded.
    *Build note:* Nifty's price must be stored with every fill (not recorded today).
 
+*(2026-12-15 live tweaks)* Nifty-now label **small + see-through**, showing **points from today's open** (plus the
+since-last-exit move once there is an exit). **Tiny markers on the line:** yesterday's close **yellow** ●, today's open
+◆ **green / red** (Nifty now above / below it), **day high ▲ / day low ▼** (grey). Yesterday's close falls back to the
+quote's "close" when Dhan's one-off prev-close packet was missed.
+
 **Trade panel** — split in two: **CALL on the left, PUT on the right**. Each half:
 8. Strike: starts at the **at-the-money** strike; change by clicking the strike's call label (above the line) /
    put label (below) on the strike line, or **◀ ▶ arrows** (50-point steps).

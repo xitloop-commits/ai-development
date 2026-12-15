@@ -16,7 +16,7 @@ const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
 });
 
 // Yesterday's close 25,940 → centre 25,950; Nifty now 25,853.8 (down).
-const IDX = { ltp: 25_853.8, prevClose: 25_940 };
+const IDX = { ltp: 25_853.8, prevClose: 25_940, dayOpen: 25_900, dayHigh: 25_960, dayLow: 25_820 };
 const ROWS = [25_900, 25_950].map((strike) => ({
   strike,
   callOI: 1_000_000, callOIChange: 200_000, callSecurityId: `C${strike}`,
@@ -106,11 +106,32 @@ describe('strike line — screen', () => {
   it('red when Nifty is below yesterday\'s close; shows the level, then the move since the last exit', () => {
     const { container, rerender } = render(<StrikeLine lines={[]} />);
     expect(container.querySelector('[data-move]')!.getAttribute('data-move')).toBe('down');
-    expect(screen.getByTestId('nifty-now').textContent).toBe('● 25,853.8');
+    expect(screen.getByTestId('nifty-now').textContent).toBe('● 25,853.8−46 pts from open');
     rerender(
       <StrikeLine lines={[line('A', { buyNifty: 25_900, sellNifty: 25_880, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 5 })]} />,
     );
     expect(container.querySelector('[data-since]')!.textContent).toBe('−26 pts · −0.10% since last exit');
     expect(container.querySelector('[data-marker="exit-1"]')!.getAttribute('data-tone')).toBe('red');
+  });
+
+  it("tiny markers: yesterday's close yellow, today's open green / red vs Nifty now, day high / low", () => {
+    const { container } = render(<StrikeLine lines={[]} />);
+    expect(container.querySelector('[data-mark="prev-close"]')!.className).toContain('bg-yellow-400');
+    // Nifty 25,853.8 is below the 25,900 open → red
+    expect(container.querySelector('[data-mark="day-open"]')!.getAttribute('data-tone')).toBe('red');
+    expect(container.querySelector('[data-mark="day-high"]')!.getAttribute('title')).toBe("Today's high 25,960");
+    expect(container.querySelector('[data-mark="day-low"]')!.getAttribute('title')).toBe("Today's low 25,820");
+  });
+
+  it("yesterday's close falls back to the quote's close when the prev-close packet never came", () => {
+    const saved = { ...TICKS['IDX_I:13'] };
+    TICKS['IDX_I:13'] = { ...saved, prevClose: 0, dayClose: 25_931.5 };
+    try {
+      const { container } = render(<StrikeLine lines={[]} />);
+      expect(container.querySelector('[data-mark="prev-close"]')!.getAttribute('title')).toBe("Yesterday's close 25,931.5");
+      expect(container.querySelectorAll('[data-strike]')[6].getAttribute('data-strike')).toBe('25950'); // centre
+    } finally {
+      TICKS['IDX_I:13'] = saved;
+    }
   });
 });
