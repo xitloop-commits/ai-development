@@ -140,6 +140,9 @@ export function TradePanel({
   // Expiry is NOT saved — it always starts on this week so it can't stick on an old date.
   const [pct, setPct] = useSaved<number>('t201.trade.pct', DEFAULT_PCT, (v) => (PCTS as readonly number[]).includes(v as number));
   const [nextWeek, setNextWeek] = useState(false);
+  // Trade-list toggles (Partha 2026-12-15): which rows show in both halves; remembered.
+  const [show, setShow] = useSaved<RowFilter>('t201.trade.rowFilter', DEFAULT_ROWS,
+    (v) => !!v && typeof v === 'object' && ['open', 'closed', 'gained', 'lost'].every((k) => typeof (v as any)[k] === 'boolean'));
   const [slOn, setSlOn] = useSaved<boolean>('t201.trade.slOn', false, (v) => typeof v === 'boolean');
   const [slPct, setSlPct] = useSaved<number>('t201.trade.slPct', DEFAULT_SL_PCT,
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
@@ -233,7 +236,7 @@ export function TradePanel({
   };
 
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
-  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct };
+  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* settings strip on TOP, one set for both sides (Partha 2026-12-15) */}
@@ -307,7 +310,7 @@ function SlConfirm({ ask, busy, onConfirm, onCancel }: {
 }
 
 function Half({
-  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct,
+  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow,
 }: {
   side: Side;
   strike: number | null;
@@ -322,6 +325,8 @@ function Half({
   pct: number;
   slOn: boolean;
   slPct: number;
+  show: RowFilter;
+  setShow: (f: RowFilter) => void;
 }) {
   const isCall = side === 'ce';
   const label = isCall ? 'CALL' : 'PUT';
@@ -403,6 +408,15 @@ function Half({
   };
 
   const openIds = open.map((l) => l.id);
+  // Money per row once (live price for open trades) → toggles, counts and the bottom total.
+  const rowsM = all.map((l) => {
+    const isOpen = l.status === 'OPEN';
+    const t = isOpen ? getTickFromStore(l.exchange, l.securityId) : undefined;
+    return { l, isOpen, m: rowMoney(l, t?.ltp ?? null, dayOpenBalance) };
+  });
+  const shown = rowsM.filter((r) => rowVisible(show, r.isOpen, r.m.net));
+  const total = shown.reduce((a, r) => ({ profit: a.profit + r.m.profit, net: a.net + r.m.net }), { profit: 0, net: 0 });
+
   const renderRow = (l: LedgerLine) => {
             const isOpen = l.status === 'OPEN';
             const t = isOpen ? getTickFromStore(l.exchange, l.securityId) : undefined;
@@ -474,7 +488,23 @@ function Half({
       {/* all of this side's trades today — open (with Exit) then closed (dimmed) */}
       <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
         <div className="flex items-center text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
-          <span data-count>{label}s — open {open.length} · closed {all.length - open.length}</span>
+          <div className="flex items-center gap-1 normal-case tracking-normal">
+            {([
+              ['open', 'Open', rowsM.filter((r) => r.isOpen).length],
+              ['closed', 'Closed', rowsM.filter((r) => !r.isOpen).length],
+              ['gained', 'Gained', rowsM.filter((r) => r.m.net >= 0).length],
+              ['lost', 'Lost', rowsM.filter((r) => r.m.net < 0).length],
+            ] as const).map(([key, text, n]) => (
+              <button
+                key={key}
+                data-testid={`${side}-show-${key}`}
+                data-on={show[key] || undefined}
+                title={key === 'gained' || key === 'lost' ? 'after charges' : undefined}
+                onClick={() => setShow({ ...show, [key]: !show[key] })}
+                className={`rounded border px-1.5 py-0.5 text-[0.5625rem] tabular-nums ${show[key] ? 'border-info-cyan/60 bg-info-cyan/20 text-foreground font-semibold' : 'border-border text-muted-foreground line-through'}`}
+              >{text} {n}</button>
+            ))}
+          </div>
           {open.length > 0 && (
             <button
               data-testid={`${side}-exit-all`}
@@ -492,10 +522,20 @@ function Half({
         </div>
         {/* open trades pinned on top — always in view; only the closed list scrolls (Partha 2026-12-15) */}
         <div data-open-block className="shrink-0 max-h-[60%] overflow-y-auto">
-          {all.filter((l) => l.status === 'OPEN').map(renderRow)}
+          {shown.filter((r) => r.isOpen).map((r) => renderRow(r.l))}
         </div>
         <div data-closed-block className="flex-1 min-h-0 overflow-y-auto">
-          {all.filter((l) => l.status !== 'OPEN').map(renderRow)}
+          {shown.filter((r) => !r.isOpen).map((r) => renderRow(r.l))}
+        </div>
+        {/* sum of the rows shown (Partha 2026-12-15) */}
+        <div data-total className="shrink-0 grid items-center py-0.5 border-t border-border text-[0.6875rem] font-semibold tabular-nums" style={{ gridTemplateColumns: ROW_COLS }}>
+          <span />
+          <span data-total-count className="text-left text-muted-foreground font-normal col-span-2">Total ({shown.length})</span>
+          <span />
+          <span />
+          <span />
+          <Pair top={rs(total.profit)} bottom={rs(total.net)} n={total.profit} nNet={total.net} attr="total" title={`Charges ₹${(total.profit - total.net).toFixed(2)}`} />
+          <span />
         </div>
       </div>
     </section>
@@ -503,6 +543,14 @@ function Half({
 }
 
 const ROW_COLS = '1.5rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
+
+/** Trade-list toggles: status (open / closed) AND result after charges (gained ≥ 0 / lost < 0). */
+export interface RowFilter { open: boolean; closed: boolean; gained: boolean; lost: boolean }
+/** Default = open trades only (Partha 2026-12-15); tap Closed to see the rest. */
+export const DEFAULT_ROWS: RowFilter = { open: true, closed: false, gained: true, lost: true };
+export function rowVisible(f: RowFilter, isOpen: boolean, net: number): boolean {
+  return (isOpen ? f.open : f.closed) && (net < 0 ? f.lost : f.gained);
+}
 
 /**
  * Trade settings strip — at the TOP of the panel, ONE set for both CALL and PUT (Partha 2026-12-15):
