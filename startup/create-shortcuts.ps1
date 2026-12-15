@@ -10,11 +10,7 @@ if (Test-Path $blank) { Remove-Item $blank -Force }
 $shortcuts = @(
     [pscustomobject]@{ Name='Lubas';         Bat='start.bat';     Inst='';           Icon="$icons\launcher.ico,0"        },
     [pscustomobject]@{ Name='Start All';   Bat='start-all.bat'; Inst='';           Icon="$icons\start_all.ico,0"       },
-    [pscustomobject]@{ Name='API Server';  Bat='start-api.bat'; Inst='';           Icon="$icons\api_server.ico,0"      },
-    [pscustomobject]@{ Name='nifty50';     Bat='start-tfa.bat'; Inst=' nifty50';   Icon="$icons\tfa_nifty50.ico,0"    },
-    [pscustomobject]@{ Name='banknifty';   Bat='start-tfa.bat'; Inst=' banknifty'; Icon="$icons\tfa_banknifty.ico,0"  },
-    [pscustomobject]@{ Name='crudeoil';    Bat='start-tfa.bat'; Inst=' crudeoil';  Icon="$icons\tfa_crudeoil.ico,0"   },
-    [pscustomobject]@{ Name='naturalgas';  Bat='start-tfa.bat'; Inst=' naturalgas';Icon="$icons\tfa_naturalgas.ico,0" }
+    [pscustomobject]@{ Name='API Server';  Bat='start-api.bat'; Inst='';           Icon="$icons\api_server.ico,0"      }
 )
 
 foreach ($s in $shortcuts) {

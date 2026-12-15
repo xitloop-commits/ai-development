@@ -102,7 +102,7 @@ echo.
 echo   Next steps:
 echo     1. Edit .env with your MongoDB URI and other settings
 echo     2. Start API server:   startup\start-api.bat
-echo     3. Start all TFAs:     startup\start-all.bat
+echo     3. Start all:          startup\start-all.bat
 echo     4. Open browser:       http://localhost:3000
 echo.
 pause

@@ -8,7 +8,7 @@ Usage:
     python startup\\status.py
 
 Exit codes (useful for monitoring / hook scripts):
-    0  - API server up AND >=1 live TFA recorder running
+    0  - API server up (TFA no longer required, 2026-12-15)
     1  - degraded or down
 """
 from __future__ import annotations
@@ -117,7 +117,7 @@ def main() -> int:
     if not events:
         print(f"  Lifecycle log: empty (no events recorded yet)")
 
-    return 0 if (server_up and live_tfa >= 1) else 1
+    return 0 if server_up else 1   # TFA not used since 2026-12-15
 
 
 if __name__ == "__main__":

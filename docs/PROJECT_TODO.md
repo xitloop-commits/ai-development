@@ -122,7 +122,9 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    subscription; that account is also already at 5 / 5 connections), raising "feed gave up — max reconnect attempts
    exceeded". Server no longer logs in to it (`SECONDARY_AC_ON = false`, `server/broker/brokerService.ts`); all live
    orders already use the primary account only. Credentials kept in `broker_configs`; flip to `true` to restore
-   (TFA would need it). Takes effect at the next server start. Also: top-bar CHARTS + NIFTY buttons removed.
+   (TFA would need it). Takes effect at the next server start. Also: top-bar CHARTS + NIFTY buttons removed. **TFA start scripts removed** too: `startup/start-tfa.bat`
+   deleted; Start All (`start-all.bat`) no longer opens the 4 TFA windows (server + SEA + blast-paper only); launcher
+   "Record" item and the 4 desktop TFA shortcuts gone; `status.py` / `lubas-status.bat` no longer need a TFA running.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

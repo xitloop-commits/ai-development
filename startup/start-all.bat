@@ -1,6 +1,6 @@
 @echo off
 REM ================================================================
-REM   Lubas -- Start the server + 4 TFA instruments + 2 SEA engines
+REM   Lubas -- Start the server (+ SEA / blast-paper windows)
 REM   in separate windows
 REM
 REM   Pre-flight (this window, blocking):
@@ -10,8 +10,7 @@ REM   (Server handles Dhan token: refreshes via TOTP on startup if
 REM    expired, and again on any 401 via the 401 handler. TFA reads
 REM    the live token from /api/broker/token on every reconnect.)
 REM
-REM   Then launches TFA instruments:
-REM     ALL 4 (nifty50, banknifty, crudeoil, naturalgas)
+REM   TFA recorders are no longer started (removed 2026-12-15).
 REM   Trading stays nifty-only: SEA runs nifty50 alone.
 REM
 REM   Each instrument runs in its own cmd window so logs and
@@ -134,34 +133,8 @@ echo   ^(Dhan token refresh is handled by server startup ^& 401 handler.^)
 :health_done
 
 echo.
-echo ============================================================
-echo   Lubas -- Starting all TFA instruments
-echo   Python: !PYTHON_CMD!
-echo   Extra args: !EXTRA_ARGS!
-echo ============================================================
-echo.
-
-REM ── RECORDERS: ALL instruments back ON (Partha 2026-09-15) ───
-REM Data collection for every instrument so future blast replication
-REM has fresh history. TRADING stays nifty-only: SEA runs nifty50
-REM alone; MCX/banknifty SEA remain off until the blast gate passes.
-echo [1/4] Starting crudeoil...
-start "TFA: crudeoil" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-tfa.bat crudeoil !EXTRA_ARGS!"
-
-timeout /t 5 /nobreak >nul
-
-echo [2/4] Starting naturalgas...
-start "TFA: naturalgas" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-tfa.bat naturalgas !EXTRA_ARGS!"
-
-timeout /t 5 /nobreak >nul
-
-echo [3/4] Starting nifty50...
-start "TFA: nifty50" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-tfa.bat nifty50 !EXTRA_ARGS!"
-
-timeout /t 5 /nobreak >nul
-
-echo [4/4] Starting banknifty...
-start "TFA: banknifty" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-tfa.bat banknifty !EXTRA_ARGS!"
+REM TFA recorders REMOVED (Partha 2026-12-15): TFA / AI not used and the
+REM secondary Dhan account they ran on is turned off. start-tfa.bat deleted.
 
 echo.
 echo ============================================================
@@ -196,10 +169,10 @@ start "Blast-Paper: crudeoil" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call 
 
 echo.
 echo ============================================================
-echo   All 4 TFA recorders launched; SEA on nifty50 only.
-echo   Close the "TFA: *" / "SEA: *" windows to stop.
+echo   Server started; SEA on nifty50 only ^(no TFA^).
+echo   Close the "SEA: *" windows to stop.
 echo ============================================================
 echo.
 
 REM Emit lifecycle event for the central log + Telegram (yow-partha).
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0_emit-lifecycle.ps1" -Event start -Result starting -Process start-all -TfaCount 4 -Detail "All 4 TFA recorders + SEA on nifty50 only" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0_emit-lifecycle.ps1" -Event start -Result starting -Process start-all -TfaCount 0 -Detail "Server + SEA on nifty50 only (no TFA)" >nul 2>&1

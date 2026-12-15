@@ -5,7 +5,7 @@ REM
 REM   Usage:  startup\lubas-status.bat
 REM
 REM   Exit codes:
-REM     0  - API server up AND >=1 live TFA recorder running
+REM     0  - API server up (TFA no longer required, 2026-12-15)
 REM     1  - degraded or down (or Python missing)
 REM ================================================================
 

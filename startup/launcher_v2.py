@@ -3367,7 +3367,7 @@ def _draw_root(
 def main() -> None:
     items = [
         RootItem("API Server   (Lubas broker / tRPC server)", "A", act_api_server),
-        RootItem("Record       (ticks → data/raw/)",       "Q", act_record),
+        # "Record" (start TFA) removed 2026-12-15 — TFA / AI not used, start-tfa.bat deleted.
         RootItem("Replay       (raw → data/features/)",    "F", act_replay),
         RootItem("Train        (features → models/)",      "T", act_train),
         RootItem("Evaluate     (score + compare 2 model versions)", "B", act_evaluate),
