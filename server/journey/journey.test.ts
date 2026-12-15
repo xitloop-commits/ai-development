@@ -132,6 +132,21 @@ describe("journey — settings, funds, today, grid", () => {
     expect(grid.find((g) => g.capital >= 100_00_00_000)!.targetPct).toBe(1);
   });
 
+  it("a change never re-judges trades closed before it (no rewind from a lower target)", () => {
+    // Day 1 done (+2,700) at 10:05, then −1,500 at 10:20 on Day 2 (target 2,835 at 5%)
+    const closes = [trade("2026-12-15", 2_700, 0, 5), trade("2026-12-15", -1_500, 10, 20)];
+    const base = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 0 }] });
+    expect(replayJourney(base, closes).day).toBe(2);
+    // lowering Day 2 to 2% WITHOUT a time → the −1,500 now ≥ the 1,134 target → clawback → back to Day 1
+    const noTime = cfg({ rates: withRates(base, "2026-12-15", { targetPct: 2, reservePct: 0 }, 2) });
+    expect(replayJourney(noTime, closes).day).toBe(1);
+    // the same change stamped AFTER those trades → they keep 5%: still Day 2, now at 2%
+    const stamped = cfg({ rates: withRates(base, "2026-12-15", { targetPct: 2, reservePct: 0 }, 2, at("2026-12-15", 30)) });
+    const s = journeyToday(stamped, closes, "2026-12-15", { net: 0, count: 0 }).state;
+    expect(s.day).toBe(2);
+    expect(s.targetPct).toBe(2);
+  });
+
   it("a change applies from the CURRENT day only — days done earlier the same date keep their %", () => {
     // 3 × the 5% target booked on 15/12 → Days 1–3 done, Day 4 current (all dated 15/12)
     const base = cfg({ rates: [{ from: "2026-12-15", targetPct: 5, reservePct: 0 }] });

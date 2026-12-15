@@ -30,7 +30,7 @@ const journeySchema = new Schema<JourneyDoc>(
     key: { type: String, required: true, unique: true },
     startDate: { type: String, required: true },
     startCapital: { type: Number, required: true },
-    rates: [{ _id: false, from: String, fromDay: Number, targetPct: Number, reservePct: Number }],
+    rates: [{ _id: false, from: String, fromDay: Number, at: Number, targetPct: Number, reservePct: Number }],
     fundAdds: [{ _id: false, date: String, amount: Number }],
     /** Sell all open trades once the day's target is reached. OFF by default (Partha 2026-12-15). */
     autoExitAtTarget: { type: Boolean, default: false },
@@ -56,10 +56,11 @@ async function settingsRates(): Promise<{ targetPct: number; reservePct: number 
  * a change applies to the current day and on — never to days already done.)
  */
 export function withRates(
-  cfg: JourneyConfig, date: string, r: { targetPct: number; reservePct: number }, fromDay?: number,
+  cfg: JourneyConfig, date: string, r: { targetPct: number; reservePct: number }, fromDay?: number, at?: number,
 ): JourneyConfig["rates"] {
   const same = (x: JourneyConfig["rates"][number]) => x.from === date && (x.fromDay ?? null) === (fromDay ?? null);
-  return sortRates([...cfg.rates.filter((x) => !same(x)), { from: date, ...(fromDay != null ? { fromDay } : {}), ...r }]);
+  return sortRates([...cfg.rates.filter((x) => !same(x)),
+    { from: date, ...(fromDay != null ? { fromDay } : {}), ...(at != null ? { at } : {}), ...r }]);
 }
 
 export async function loadConfig(): Promise<JourneyConfig> {
@@ -74,8 +75,8 @@ export async function loadConfig(): Promise<JourneyConfig> {
   }
   const cfg: JourneyConfig = {
     startDate: doc.startDate, startCapital: doc.startCapital,
-    rates: (doc.rates ?? []).map(({ from, fromDay, targetPct, reservePct }) =>
-      ({ from, ...(fromDay != null ? { fromDay } : {}), targetPct, reservePct })),
+    rates: (doc.rates ?? []).map(({ from, fromDay, at, targetPct, reservePct }) =>
+      ({ from, ...(fromDay != null ? { fromDay } : {}), ...(at != null ? { at } : {}), targetPct, reservePct })),
     fundAdds: (doc.fundAdds ?? []).map(({ date, amount }) => ({ date, amount })),
   };
   // Settings changed elsewhere (the Settings page) → applies from today.
@@ -83,7 +84,7 @@ export async function loadConfig(): Promise<JourneyConfig> {
   if (inForce.targetPct !== now.targetPct || inForce.reservePct !== now.reservePct) {
     // replaces today's latest entry (keeps its start day) so days already done keep theirs
     const lastToday = sortRates(cfg.rates).filter((x) => x.from === today).pop();
-    cfg.rates = withRates(cfg, today, now, lastToday?.fromDay);
+    cfg.rates = withRates(cfg, today, now, lastToday?.fromDay, Date.now());
     await JourneyModel.updateOne({ key: "live" }, { $set: { rates: cfg.rates } });
   }
   return cfg;
@@ -146,7 +147,9 @@ export const journeyRouter = router({
     .mutation(async ({ input }) => {
       const today = istToday();
       const cfg = await loadConfig();
-      const rates = withRates(cfg, today, { targetPct: input.targetPct, reservePct: input.reservePct }, input.fromDay);
+      // stamped with NOW: earlier trades keep the old rates (Partha 2026-12-15 — a change
+      // re-judged today's earlier trades and rewound the journey a day)
+      const rates = withRates(cfg, today, { targetPct: input.targetPct, reservePct: input.reservePct }, input.fromDay, Date.now());
       await JourneyModel.updateOne({ key: "live" }, { $set: { rates } });
       const broker = await getActiveBrokerConfig();
       if (broker) await updateBrokerSettings(broker.brokerId, { dailyTargetPercent: input.targetPct } as any);
