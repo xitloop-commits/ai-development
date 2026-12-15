@@ -847,7 +847,7 @@ function TradeSettings({
   return (
     <div data-testid="trade-settings" className="shrink-0 border-b border-border bg-secondary/20 px-3 py-1.5 flex flex-col gap-1.5 text-[0.6875rem]">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Size</span>
+        <span className="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Use Capital</span>
         <div className="flex rounded border border-border overflow-hidden">
           {PCTS.map((p) => (
             <button
