@@ -245,7 +245,7 @@ export function TradePanel({
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow };
   return (
-    <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
+    <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-6">
       {/* balance strip at the very TOP, above the settings (Partha 2026-12-15): values only, words in
           the tooltips; day-open amount left, Dhan available now + day gain % right; the strip turns
           green on a profit day (red on a loss). Gain = today's trades after charges (open ones at the
@@ -515,7 +515,7 @@ function Half({
       </div>
 
       {/* all of this side's trades today — open (with Exit) then closed (dimmed) */}
-      <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
+      <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1 pb-3">
         {/* list header: Open ⇄ Closed (left) · total of the rows shown (centre) · Exit all + All/Gained/Lost (right) */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
           <div className="flex items-center gap-1 normal-case tracking-normal">
