@@ -50,15 +50,23 @@ export const TRADE_KEYS: Record<string, { side: Side; act: 'buy' | 'exit' }> = {
   ArrowRight: { side: 'pe', act: 'exit' },
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
-export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }) {
-  if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return null;
+export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
+  { side: Side; act: 'buy' | 'exit' | 'select' } | null {
+  if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
+  // plain ↑ / ↓ only switch the active side (Partha 2026-12-15) — never an order
+  if (!e.shiftKey) return e.key === 'ArrowUp' ? { side: 'ce', act: 'select' } : e.key === 'ArrowDown' ? { side: 'pe', act: 'select' } : null;
   return TRADE_KEYS[e.key] ?? null;
 }
 type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void }>>;
 
 /** Active side(s) = those with open trades; none open → CALL (Partha 2026-12-15). */
+/** Starting active side before ↑ / ↓ is pressed: the side with open trades; none (or both) → CALL. */
+export function defaultSide(lines: LedgerLine[]): Side {
+  const a = activeSidesOf(lines);
+  return a.pe && !a.ce ? 'pe' : 'ce';
+}
 export function activeSidesOf(lines: LedgerLine[]): Record<Side, boolean> {
   const ce = lines.some((l) => l.status === 'OPEN' && l.contract.optionType === 'CE');
   const pe = lines.some((l) => l.status === 'OPEN' && l.contract.optionType === 'PE');
@@ -274,6 +282,8 @@ export function TradePanel({
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
   // Shift+↑ buy CALL · Shift+↓ buy PUT · Shift+← exit all CALLs · Shift+→ exit all PUTs.
   const keyActs = useRef<KeyActs>({});
+  // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
+  const [picked, setPicked] = useState<Side | null>(null);
   const popupOpen = useRef(false);
   popupOpen.current = slAsk != null;
   useEffect(() => {
@@ -281,6 +291,7 @@ export function TradePanel({
       const k = tradeKey(e);
       if (!k) return;
       e.preventDefault();
+      if (k.act === 'select') { setPicked(k.side); return; }
       if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
       const a = keyActs.current[k.side];
       if (a) (k.act === 'buy' ? a.buy : a.exitAll)();
@@ -288,7 +299,7 @@ export function TradePanel({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const activeSides = activeSidesOf(lines);
+  const activeSide = picked ?? defaultSide(lines);
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
@@ -323,9 +334,9 @@ export function TradePanel({
         exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
       />
-      <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} active={activeSides.ce} {...common} />
+      <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} active={activeSide === 'ce'} {...common} />
       <div className="h-px bg-border shrink-0" />
-      <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} active={activeSides.pe} {...common} />
+      <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} active={activeSide === 'pe'} {...common} />
       {slAsk && <SlConfirm ask={slAsk} busy={applySl.isPending} onConfirm={confirmSl} onCancel={cancelSl} />}
     </div>
   );
@@ -401,7 +412,7 @@ function Half({
   show: RowFilter;
   setShow: (f: RowFilter) => void;
   keyActs: React.MutableRefObject<KeyActs>;
-  /** Side with open trades (CALL when none is open) — very light green / red (Partha 2026-12-15). */
+  /** Active side — plain ↑ / ↓ switches it; very light green / red (Partha 2026-12-15). */
   active: boolean;
 }) {
   const isCall = side === 'ce';

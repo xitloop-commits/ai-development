@@ -495,7 +495,9 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(tradeKey(ev({ key: 'ArrowDown' }))).toEqual({ side: 'pe', act: 'buy' });
     expect(tradeKey(ev({ key: 'ArrowLeft' }))).toEqual({ side: 'ce', act: 'exit' });
     expect(tradeKey(ev({ key: 'ArrowRight' }))).toEqual({ side: 'pe', act: 'exit' });
-    expect(tradeKey(ev({ shiftKey: false }))).toBeNull();
+    expect(tradeKey(ev({ shiftKey: false }))).toEqual({ side: 'ce', act: 'select' });            // plain ↑ = CALL side
+    expect(tradeKey(ev({ shiftKey: false, key: 'ArrowDown' }))).toEqual({ side: 'pe', act: 'select' });
+    expect(tradeKey(ev({ shiftKey: false, key: 'ArrowLeft' }))).toBeNull();
     expect(tradeKey(ev({ ctrlKey: true }))).toBeNull();
     expect(tradeKey(ev({ key: 'b' }))).toBeNull();
     expect(tradeKey(ev({ target: document.createElement('input') }))).toBeNull();
@@ -533,6 +535,18 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(exitMutate).toHaveBeenLastCalledWith({ lineIds: ['C1', 'C2'] });
     key('ArrowRight');
     expect(exitMutate).toHaveBeenLastCalledWith({ lineIds: ['P1'] });
+  });
+
+  it('plain ↑ / ↓ switch the active side (tint) — never an order', () => {
+    const { container } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const half = (s: string) => container.querySelector(`[data-half="${s}"]`)!;
+    expect(half('ce').getAttribute('data-active')).toBe('true');
+    key('ArrowDown', { shiftKey: false });
+    expect(half('pe').getAttribute('data-active')).toBe('true');
+    expect(half('ce').getAttribute('data-active')).toBeNull();
+    key('ArrowUp', { shiftKey: false });
+    expect(half('ce').getAttribute('data-active')).toBe('true');
+    expect(placeMutate).not.toHaveBeenCalled();
   });
 
   it('active side: open trades → that side tinted; none open → CALL', () => {
