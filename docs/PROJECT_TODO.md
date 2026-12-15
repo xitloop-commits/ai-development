@@ -41,7 +41,13 @@ screen (table code kept, hidden — like the chain). Not built yet; more decisio
 (`server/portfolio/compounding.ts`). The app's live book is stale: Day 1 on a phantom ₹1,00,000 since 29 Sep, and it
 never sees trades placed from the Dhan app / My orders. **Decision: follow the APP's rules** (clawback rewinds on a
 loss, reserve % from the setting, day completes only with no open trade + target reached), **restart the live
-journey from ₹54,000 on 5 Nov 2026**, fed from actual trades.
+journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh TODAY, 15 Dec 2026 = Day 1**, capital
+**₹54,000** (changes only when funds are added — not re-read from Dhan); nothing carried over from 5 Nov / December.
+- **Daily target % and reserve %** come from **Settings**; a **⚙ icon** in the top section changes them on the spot
+  (applies from the current day on; completed days keep their values).
+- **Today's profit** = booked profit **from Dhan** (read at app start + after every trade close) **+ live profit of
+  open trades** (ticks). Shown before / after charges (charges from the app's calculator); completion uses after-charges.
+- Top section shows the **current day** by default; an **expand button** opens the **full 250-day grid** (like the sheet).
 
 **Still to decide:** use of the reserved space above the strike line; journey items from the
 250-day plan (day N, target, progress, loss limit, day complete) — where they go.
