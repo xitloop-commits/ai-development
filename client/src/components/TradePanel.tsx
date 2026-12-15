@@ -216,7 +216,8 @@ export function TradePanel({
   // Size %, stop loss on/off and stop-loss % survive restarts (browser storage, Partha 2026-12-15).
   // Expiry is NOT saved — it always starts on this week so it can't stick on an old date.
   const [pct, setPct] = useSaved<number>('t201.trade.pct', DEFAULT_PCT, (v) => (PCTS as readonly number[]).includes(v as number));
-  const [nextWeek, setNextWeek] = useState(false);
+  // picked expiry (null = nearest); a date that drops off the list falls back to the nearest
+  const [pickedExpiry, setPickedExpiry] = useState<string | null>(null);
   // Trade-list toggles (Partha 2026-12-15): which rows show in both halves; remembered.
   const [show, setShow] = useSaved<RowFilter>('t201.trade.rowFilter', DEFAULT_ROWS,
     (v) => !!v && typeof v === 'object' && ['open', 'closed', 'gained', 'lost'].every((k) => typeof (v as any)[k] === 'boolean')
@@ -232,12 +233,12 @@ export function TradePanel({
   const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
   const atm = atmStrike(idx?.ltp ?? 0);
 
-  // Expiries: nearest + next.
+  // Expiries: upcoming ones in THIS month + NEXT month (Partha 2026-12-15), nearest first.
   const expiryQuery = trpc.broker.expiryList.useQuery(
     { underlying: NIFTY_ID, exchangeSegment: NIFTY_SEG },
     { staleTime: 60_000, refetchOnWindowFocus: false },
   );
-  const expiries = useMemo(() => pickExpiries(expiryQuery.data ?? [], istToday(), 2), [expiryQuery.data]);
+  const expiries = useMemo(() => twoMonthExpiries(expiryQuery.data ?? [], istToday()), [expiryQuery.data]);
 
   // Dhan available balance — at start, then after every trade close.
   const marginQuery = trpc.broker.margin.useQuery({ channel: 'live' }, { refetchOnWindowFocus: false, staleTime: Infinity });
@@ -321,7 +322,7 @@ export function TradePanel({
   useEffect(() => { setDayBalance({ dayOpen: dayOpenBalance, now: balance, dayNet: Math.round(dayNet * 100) / 100 }); });
   useEffect(() => () => setDayBalance(null), []);
 
-  const expiry = expiries[nextWeek ? 1 : 0] ?? '';
+  const expiry = (pickedExpiry && expiries.includes(pickedExpiry) ? pickedExpiry : expiries[0]) ?? '';
   // Shift+↑ switch to CALL + buy CALL · Shift+↓ switch to PUT + buy PUT · Shift+← exit all CALLs · Shift+→ exit all PUTs.
   const keyActs = useRef<KeyActs>({});
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
@@ -417,7 +418,7 @@ export function TradePanel({
       <TradeSettings
         lines={lines}
         pct={pct} setPct={setPct}
-        expiries={expiries} nextWeek={nextWeek} setNextWeek={setNextWeek}
+        expiries={expiries} expiry={expiry} setExpiry={setPickedExpiry}
         slPct={slPct} setSlPct={setSlPct}
         exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
@@ -857,6 +858,13 @@ function Half({
   );
 }
 
+/** Upcoming expiries (today included) in this calendar month and the next one, nearest first. */
+export function twoMonthExpiries(list: string[], today: string): string[] {
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+  return pickExpiries(list, today, Infinity).filter((e) => e.slice(0, 7) === today.slice(0, 7) || e.slice(0, 7) === next);
+}
+
 const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 3.5rem 1fr 1fr 1fr 3rem';
 
 /** Points scale (Partha 2026-12-15): 0 = newest open trade's buy price on this side (no trade →
@@ -987,10 +995,10 @@ function PctPick({ testId, value, onPick, list = EXIT_PCTS, disabled }: {
  * % of balance, stop loss, expiry, auto exit at target (server), show all trades.
  */
 function TradeSettings({
-  pct, setPct, expiries, nextWeek, setNextWeek, slPct, setSlPct, exits, setExits, showAll, onShowAll, lines, autoExitToggle,
+  pct, setPct, expiries, expiry, setExpiry, slPct, setSlPct, exits, setExits, showAll, onShowAll, lines, autoExitToggle,
 }: {
   pct: number; setPct: (p: number) => void;
-  expiries: string[]; nextWeek: boolean; setNextWeek: (v: boolean) => void;
+  expiries: string[]; expiry: string; setExpiry: (e: string) => void;
   slPct: number; setSlPct: (v: number) => void;
   exits: ExitSettings; setExits: (e: ExitSettings) => void;
   showAll: boolean; onShowAll?: (v: boolean) => void;
@@ -1032,9 +1040,24 @@ function TradeSettings({
   // X key → flip it (ignored while a change is still being saved)
   if (autoExitToggle) autoExitToggle.current = () => { if (!setAuto.isPending) void toggleAuto(!autoOn); };
   return (
-    <div data-testid="trade-settings" className="shrink-0 border-b border-border bg-secondary/20 px-3 py-1.5 flex flex-col gap-1.5 text-[0.6875rem]">
+    <div data-testid="trade-settings" className="shrink-0 border-b border-border bg-secondary/20 px-3 py-2.5 flex flex-col gap-1.5 text-[0.6875rem]">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Use Capital</span>
+        {/* expiry chips LEFT — this month + next month, no label; Use Capital RIGHT (Partha 2026-12-15) */}
+        <div data-testid="expiry-chips" className="flex rounded border border-border overflow-hidden" title="Expiry — this month and next month; opens on the nearest each time">
+          {expiries.length === 0 && <span className="px-1.5 py-0.5 text-[0.625rem] text-muted-foreground">—</span>}
+          {expiries.map((e) => (
+            <button
+              key={e}
+              data-testid={`expiry-${e}`}
+              data-active={expiry === e || undefined}
+              className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${expiry === e ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
+              onClick={() => setExpiry(e)}
+            >
+              {e.slice(8, 10)}/{e.slice(5, 7)}
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Use Capital</span>
         <div className="flex rounded border border-border overflow-hidden">
           {PCTS.map((p) => (
             <button
@@ -1048,25 +1071,6 @@ function TradeSettings({
               {p}%
             </button>
           ))}
-        </div>
-        {/* expiry dates as select buttons, same look as Size (Partha 2026-12-15) */}
-        <span className="ml-auto text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Expiry</span>
-        <div className="flex rounded border border-border overflow-hidden">
-          {[false, true].map((nw) => {
-            const e = expiries[nw ? 1 : 0];
-            return (
-              <button
-                key={String(nw)}
-                data-testid={`expiry-${nw ? 'next' : 'near'}`}
-                data-active={nextWeek === nw || undefined}
-                title={nw ? 'Next week expiry' : 'This week expiry'}
-                className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${nextWeek === nw ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
-                onClick={() => setNextWeek(nw)}
-              >
-                {e ? `${e.slice(8, 10)}/${e.slice(5, 7)}` : nw ? 'Next' : 'This'}
-              </button>
-            );
-          })}
         </div>
       </div>
       <div className="flex items-center gap-3 flex-wrap">

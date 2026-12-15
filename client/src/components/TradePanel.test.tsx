@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
-import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel } from './TradePanel';
+import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel, twoMonthExpiries } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 import { AppBarBalance } from './BalanceStrip';
 
@@ -39,7 +39,7 @@ vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(.
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
-      expiryList: { useQuery: () => ({ data: ['2026-12-22', '2026-12-29'] }) },
+      expiryList: { useQuery: () => ({ data: ['2026-12-22', '2026-12-29', '2027-01-05', '2027-06-29'] }) },
       margin: { useQuery: () => ({ data: { available: 100_000 }, refetch: vi.fn() }) },
       optionChain: {
         useQuery: () => ({
@@ -136,26 +136,31 @@ describe('trade panel — screen', () => {
     expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('1');
   });
 
-  it('expiry dates are select buttons like Size; picking one switches both halves', () => {
-    const { container, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect(getByTestId('expiry-near').textContent).toBe('22/12');
-    expect(getByTestId('expiry-next').textContent).toBe('29/12');
-    expect(getByTestId('expiry-near').getAttribute('data-active')).toBe('true');
-    fireEvent.click(getByTestId('expiry-next'));
-    expect(getByTestId('expiry-next').getAttribute('data-active')).toBe('true');
-    expect(getByTestId('expiry-near').getAttribute('data-active')).toBeNull();
+  it('expiry chips: only this month + next month (no label), nearest active; picking one switches', () => {
+    expect(twoMonthExpiries(['2026-12-08', '2026-12-15', '2026-12-29', '2027-01-05', '2027-01-25', '2027-02-23', '2027-06-29'], '2026-12-15'))
+      .toEqual(['2026-12-15', '2026-12-29', '2027-01-05', '2027-01-25']);
+    expect(twoMonthExpiries(['2027-01-25', '2027-02-23', '2027-03-30'], '2027-01-26')).toEqual(['2027-02-23']);
+    const { getByTestId, queryByTestId, queryByText } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const chips = Array.from(getByTestId('expiry-chips').querySelectorAll('button')).map((b) => b.textContent);
+    expect(chips).toEqual(['22/12', '29/12', '05/01']);                         // June 2027 left out
+    expect(queryByTestId('expiry-2027-06-29')).toBeNull();
+    expect(getByTestId('expiry-2026-12-22').getAttribute('data-active')).toBe('true');
+    fireEvent.click(getByTestId('expiry-2027-01-05'));
+    expect(getByTestId('expiry-2027-01-05').getAttribute('data-active')).toBe('true');
+    expect(getByTestId('expiry-2026-12-22').getAttribute('data-active')).toBeNull();
+    expect(queryByText('Expiry')).toBeNull();                                    // label removed
   });
 
   it('size % and stop-loss % are remembered after a restart; expiry is not', () => {
     const first = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     fireEvent.click(first.getByTestId('pct-10'));
     fireEvent.change(first.getByTestId('sl-pct'), { target: { value: '30' } });
-    fireEvent.click(first.getByTestId('expiry-next'));
+    fireEvent.click(first.getByTestId('expiry-2026-12-29'));
     first.unmount();
     const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect(again.getByTestId('pct-10').getAttribute('data-active')).toBe('true');
     expect((again.getByTestId('sl-pct') as HTMLInputElement).value).toBe('30');
-    expect(again.getByTestId('expiry-near').getAttribute('data-active')).toBe('true');
+    expect(again.getByTestId('expiry-2026-12-22').getAttribute('data-active')).toBe('true');   // back to nearest
   });
 
   it('a broken saved value falls back to the default', () => {
