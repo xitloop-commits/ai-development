@@ -323,28 +323,26 @@ export function StrikeLine({
           >▼</div>
         )}
 
-        {/* Nifty now — same style as the open / close markers (Partha 2026-12-15):
-            move since the LAST EXIT, points left of the dot and % right, then the
-            level itself, small and dim. Before the first exit: dot + level only. */}
+        {/* Nifty now (Partha 2026-12-15): the level in the CENTRE on a solid
+            green / red label with white text (no dot); move since the LAST EXIT
+            around it — points left, % right. */}
         {spot > 0 && (
-          <div data-testid="nifty-now" title={`Nifty ${fmtNum(spot)}${fromOpen != null ? ` · ${signed(fromOpen)} pts from open` : ''}`}>
+          <div
+            data-testid="nifty-now"
+            title={fromOpen != null ? `${signed(fromOpen)} pts from open` : undefined}
+            className="absolute z-[4] inset-x-0 -translate-y-1/2 grid grid-cols-[1fr_auto_1fr] items-center gap-1 pointer-events-none"
+            style={{ top: y(spot) }}
+          >
+            <span className="text-right text-[0.5625rem] leading-none tabular-nums">
+              {since && <span data-since="pts" className={since.pts >= 0 ? 'text-bullish' : 'text-bearish'}>{signed(since.pts)}</span>}
+            </span>
             <span
-              className={`absolute z-[3] left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-background ${up ? 'bg-bullish' : 'bg-bearish'}`}
-              style={{ top: y(spot) }}
-            />
-            {since && (
-              <span
-                data-since="pts"
-                className={`absolute z-[3] -translate-y-1/2 whitespace-nowrap text-[0.5625rem] leading-none tabular-nums ${since.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}
-                style={{ top: y(spot), right: 'calc(50% + 0.45rem)' }}
-              >{signed(since.pts)}</span>
-            )}
-            <span
-              className="absolute z-[3] -translate-y-1/2 whitespace-nowrap text-[0.5625rem] leading-none tabular-nums"
-              style={{ top: y(spot), left: 'calc(50% + 0.45rem)' }}
-            >
-              {since && <span data-since="pct" className={since.pts >= 0 ? 'text-bullish' : 'text-bearish'}>{signed(since.pct, 2)}% </span>}
-              <span data-level className="text-muted-foreground/70">{fmtNum(spot)}</span>
+              data-level
+              data-tone={up ? 'green' : 'red'}
+              className={`rounded px-1 py-[1px] text-[0.625rem] font-bold leading-none tabular-nums text-white ${up ? 'bg-bullish' : 'bg-bearish'}`}
+            >{fmtNum(spot)}</span>
+            <span className="text-left text-[0.5625rem] leading-none tabular-nums">
+              {since && <span data-since="pct" className={since.pts >= 0 ? 'text-bullish' : 'text-bearish'}>{signed(since.pct, 2)}%</span>}
             </span>
           </div>
         )}

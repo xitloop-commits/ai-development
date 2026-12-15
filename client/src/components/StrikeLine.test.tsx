@@ -114,7 +114,7 @@ describe('strike line — screen', () => {
       <StrikeLine lines={[line('A', { buyNifty: 25_900, sellNifty: 25_880, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 5 })]} />,
     );
     expect(container.querySelector('[data-since="pts"]')!.textContent).toBe('−26');
-    expect(container.querySelector('[data-since="pct"]')!.textContent).toBe('−0.10% ');
+    expect(container.querySelector('[data-since="pct"]')!.textContent).toBe('−0.10%');
     const exit = container.querySelector('[data-marker="exit-1"]')!;
     expect(exit.getAttribute('data-tone')).toBe('red');
     expect(exit.getAttribute('data-side')).toBe('ce');
