@@ -228,7 +228,7 @@ describe('trade panel — screen', () => {
     expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['A'] });
   });
 
-  it('each side lists ALL its trades: open first (with Exit), then closed (dimmed, no Exit)', () => {
+  it('Open ⇄ Closed: one toggle; open view has Exit, closed view is dimmed with booked profit', () => {
     // all strike 25,900 here → same strike orders newest first
     const lines = [
       line('C1', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, buyTime: 1 }),
@@ -237,17 +237,22 @@ describe('trade panel — screen', () => {
       line('P1', { contract: { ...line('P1').contract, optionType: 'PE' } }),
     ];
     const { container, queryByTestId, getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    fireEvent.click(getByTestId('ce-show-closed'));
-    const ce = Array.from(container.querySelectorAll('[data-half="ce"] [data-row]'));
-    expect(ce.map((r) => r.getAttribute('data-row'))).toEqual(['O1', 'C2', 'C1']);
-    expect(ce.map((r) => r.getAttribute('data-row-status'))).toEqual(['open', 'closed', 'closed']);
+    const ce = () => Array.from(container.querySelectorAll('[data-half="ce"] [data-row]'));
+    expect(ce().map((r) => r.getAttribute('data-row'))).toEqual(['O1']);
+    expect(getByTestId('ce-show-status').textContent).toBe('Open 1 ⇄');
     expect(queryByTestId('exit-O1')).not.toBeNull();
+    fireEvent.click(getByTestId('ce-show-status'));
+    expect(getByTestId('ce-show-status').textContent).toBe('Closed 2 ⇄');
+    expect(ce().map((r) => r.getAttribute('data-row'))).toEqual(['C2', 'C1']);
+    expect(ce().map((r) => r.getAttribute('data-row-status'))).toEqual(['closed', 'closed']);
     expect(queryByTestId('exit-C1')).toBeNull();
     // closed row shows its booked profit: (120 − 100) × 65 = +₹1,300
-    expect(container.querySelector('[data-row="C1"] [data-pair="profit"]')?.textContent ?? container.querySelector('[data-row="C1"]')!.textContent).toContain('+₹1,300');
+    expect(container.querySelector('[data-row="C1"] [data-pair="profit"]')!.textContent).toContain('+₹1,300');
+    fireEvent.click(getByTestId('ce-show-status'));
+    expect(ce().map((r) => r.getAttribute('data-row'))).toEqual(['O1']);
   });
 
-  it('open trades are pinned on top (own block); each block ordered by strike, highest first', () => {
+  it('open and closed views each ordered by strike, highest first', () => {
     const c = (k: number) => ({ ...line('x').contract, strike: k });
     const lines = [
       line('O_LOW', { contract: c(25_850), buyTime: 9 }),
@@ -256,14 +261,14 @@ describe('trade panel — screen', () => {
       line('C_HIGH_OLD', { contract: c(25_950), status: 'CLOSED', soldQty: 65, sellPrice: 110, closedAt: 5, buyTime: 2 }),
       line('C_HIGH_NEW', { contract: c(25_950), status: 'CLOSED', soldQty: 65, sellPrice: 110, closedAt: 6, buyTime: 3 }),
     ];
-    window.localStorage.setItem('t201.trade.rowFilter', JSON.stringify({ open: true, closed: true, gained: true, lost: true }));
-    const { container } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const { container, getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     const ids = (sel: string) => Array.from(container.querySelectorAll(`[data-half="ce"] ${sel} [data-row]`)).map((r) => r.getAttribute('data-row'));
     expect(ids('[data-open-block]')).toEqual(['O_HIGH', 'O_LOW']);
+    fireEvent.click(getByTestId('ce-show-status'));
     expect(ids('[data-closed-block]')).toEqual(['C_HIGH_NEW', 'C_HIGH_OLD', 'C_LOW']);
   });
 
-  it('toggles: default = open trades only; Closed / Gained / Lost filter; total sums the rows shown', () => {
+  it('toggles: default = open trades; Open ⇄ Closed + Gained / Lost filter; total sums the rows shown', () => {
     const lines = [
       line('O_UP'),                                                                          // open, live 100 = buy → net −25 (charges) → lost
       line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, sellCharges: 25 }),  // +1,300 / net +1,250
@@ -273,18 +278,22 @@ describe('trade panel — screen', () => {
     const ids = () => Array.from(container.querySelectorAll('[data-half="ce"] [data-row]')).map((r) => r.getAttribute('data-row'));
     const total = () => container.querySelector('[data-half="ce"] [data-pair="total"]')!.textContent;
     expect(ids()).toEqual(['O_UP']);
-    expect(getByTestId('ce-show-closed').getAttribute('data-on')).toBeNull();
-    expect(getByTestId('ce-show-open').textContent).toBe('Open 1');
-    expect(getByTestId('ce-show-closed').textContent).toBe('Closed 2');
-    fireEvent.click(getByTestId('ce-show-closed'));
-    expect(ids()).toEqual(['O_UP', 'W', 'L']);
-    expect(total()).toContain('+₹650');            // 0 + 1,300 − 650 before charges
+    expect(getByTestId('ce-show-status').getAttribute('data-mode')).toBe('open');
+    fireEvent.click(getByTestId('ce-show-status'));
+    expect(ids()).toEqual(['W', 'L']);
+    expect(total()).toContain('+₹650');            // 1,300 − 650 before charges
     fireEvent.click(getByTestId('ce-show-lost'));   // hide losers (after charges)
     expect(ids()).toEqual(['W']);
     expect(total()).toContain('+₹1,300');
     expect(container.querySelector('[data-half="ce"] [data-total-count]')!.textContent).toBe('Total (1)');
     // remembered after a restart
-    expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: true, closed: true, gained: true, lost: false });
+    expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: false, closed: true, gained: true, lost: false });
+  });
+
+  it('an old saved filter with both Open and Closed on falls back to the default (open)', () => {
+    window.localStorage.setItem('t201.trade.rowFilter', JSON.stringify({ open: true, closed: true, gained: true, lost: true }));
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('ce-show-status').getAttribute('data-mode')).toBe('open');
   });
 
   it('header line: strike left, lots · cost centre, price + Buy right; no expiry date there', () => {

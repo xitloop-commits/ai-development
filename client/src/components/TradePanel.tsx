@@ -142,7 +142,8 @@ export function TradePanel({
   const [nextWeek, setNextWeek] = useState(false);
   // Trade-list toggles (Partha 2026-12-15): which rows show in both halves; remembered.
   const [show, setShow] = useSaved<RowFilter>('t201.trade.rowFilter', DEFAULT_ROWS,
-    (v) => !!v && typeof v === 'object' && ['open', 'closed', 'gained', 'lost'].every((k) => typeof (v as any)[k] === 'boolean'));
+    (v) => !!v && typeof v === 'object' && ['open', 'closed', 'gained', 'lost'].every((k) => typeof (v as any)[k] === 'boolean')
+      && (v as RowFilter).open !== (v as RowFilter).closed);   // Open ⇄ Closed is one toggle: exactly one on
   const [slOn, setSlOn] = useSaved<boolean>('t201.trade.slOn', false, (v) => typeof v === 'boolean');
   const [slPct, setSlPct] = useSaved<number>('t201.trade.slPct', DEFAULT_SL_PCT,
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
@@ -512,9 +513,15 @@ function Half({
       <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
         <div className="flex items-center text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
           <div className="flex items-center gap-1 normal-case tracking-normal">
+            {/* ONE Open ⇄ Closed toggle (Partha 2026-12-15) */}
+            <button
+              data-testid={`${side}-show-status`}
+              data-mode={show.closed ? 'closed' : 'open'}
+              title="Click to switch between open and closed trades"
+              onClick={() => setShow({ ...show, open: show.closed, closed: !show.closed })}
+              className="rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold tabular-nums text-foreground"
+            >{show.closed ? `Closed ${rowsM.filter((r) => !r.isOpen).length}` : `Open ${rowsM.filter((r) => r.isOpen).length}`} ⇄</button>
             {([
-              ['open', 'Open', rowsM.filter((r) => r.isOpen).length],
-              ['closed', 'Closed', rowsM.filter((r) => !r.isOpen).length],
               ['gained', 'Gained', rowsM.filter((r) => r.m.net >= 0).length],
               ['lost', 'Lost', rowsM.filter((r) => r.m.net < 0).length],
             ] as const).map(([key, text, n]) => (
@@ -567,7 +574,7 @@ function Half({
 
 const ROW_COLS = '1.5rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
 
-/** Trade-list toggles: status (open / closed) AND result after charges (gained ≥ 0 / lost < 0). */
+/** Trade-list toggles: status (open OR closed — one toggle) AND result after charges (gained ≥ 0 / lost < 0). */
 export interface RowFilter { open: boolean; closed: boolean; gained: boolean; lost: boolean }
 /** Default = open trades only (Partha 2026-12-15); tap Closed to see the rest. */
 export const DEFAULT_ROWS: RowFilter = { open: true, closed: false, gained: true, lost: true };
