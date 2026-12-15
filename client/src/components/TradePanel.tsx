@@ -458,6 +458,10 @@ function Half({
                 className={`grid items-center py-0.5 border-b border-border/30 text-[0.6875rem] tabular-nums ${isOpen ? '' : 'opacity-60'}`}
                 style={{ gridTemplateColumns: ROW_COLS }}>
                 <span className="text-muted-foreground">{seqOf.get(l.id)}</span>
+                {/* order time — every row, right after # (Partha 2026-12-15) */}
+                <span data-time className="text-muted-foreground" title={`Bought ${hhmm(l.buyTime, true)}${isOpen ? '' : ` · sold ${l.closedAt ? hhmm(l.closedAt, true) : '—'}`}`}>
+                  {hhmm(l.buyTime)}
+                </span>
                 <span className="text-right pr-2">{l.contract.strike}</span>
                 <span className="text-right pr-2">{lotsLeft}</span>
                 <span data-points className={`text-right pr-2 ${tone(m.points)}`}>{pts(m.points)}</span>
@@ -465,12 +469,7 @@ function Half({
                 <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
                 <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
                 <span className="text-right">
-                  {!isOpen ? (
-                    // order time instead of a "closed" tag (Partha 2026-12-15)
-                    <span data-time className="text-[0.5625rem] text-muted-foreground" title={`Bought ${hhmm(l.buyTime, true)} · sold ${l.closedAt ? hhmm(l.closedAt, true) : '—'}`}>
-                      {hhmm(l.buyTime)}
-                    </span>
-                  ) : <button
+                  {!isOpen ? null : <button
                     data-testid={`exit-${l.id}`}
                     disabled={busy.has(l.id)}
                     title="Hold Ctrl and click to exit (market)"
@@ -572,7 +571,7 @@ function Half({
         </div>
         {/* column headings: light background + a little space above (Partha 2026-12-15) */}
         <div data-col-head className="mt-1.5 grid rounded-sm bg-secondary/50 text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
-          {['#', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h) => <span key={h} className="text-right pr-2 first:text-left">{h}</span>)}
+          {['#', 'Time', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
         </div>
         {/* open trades pinned on top — always in view; only the closed list scrolls (Partha 2026-12-15) */}
         <div data-open-block className="shrink-0 max-h-[60%] overflow-y-auto">
@@ -586,7 +585,7 @@ function Half({
   );
 }
 
-const ROW_COLS = '1.5rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
+const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
 
 /** Trade-list toggles: status (open OR closed — one toggle) AND result after charges (gained ≥ 0 / lost < 0). */
 export interface RowFilter { open: boolean; closed: boolean; gained: boolean; lost: boolean }

@@ -311,7 +311,7 @@ describe('trade panel — screen', () => {
     expect(ids()).toEqual(['W', 'L']);
   });
 
-  it('closed rows show the order time (IST) instead of a "closed" tag', () => {
+  it('Time column right after #, on open AND closed rows (IST); no "closed" tag', () => {
     const buy = Date.UTC(2026, 11, 15, 9, 9, 8);   // 14:39:08 IST
     const lines = [line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, buyTime: buy, closedAt: buy + 5_000 })];
     const { container, getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
@@ -320,6 +320,18 @@ describe('trade panel — screen', () => {
     expect(t.textContent).toBe('14:39');
     expect(t.getAttribute('title')).toBe('Bought 14:39:08 · sold 14:39:13');
     expect(container.querySelector('[data-row="W"]')!.textContent).not.toContain('closed');
+    // second cell of the row = time; headings follow the same order
+    expect(container.querySelector('[data-row="W"]')!.children[1]).toBe(t);
+    expect(Array.from(container.querySelector('[data-half="ce"] [data-col-head]')!.children).slice(0, 3).map((e) => e.textContent)).toEqual(['#', 'Time', 'Strike']);
+    // open trade shows its time too
+    fireEvent.click(getByTestId('ce-show-status'));
+  });
+
+  it('open rows show their order time too', () => {
+    const buy = Date.UTC(2026, 11, 15, 4, 0, 0);   // 09:30 IST
+    const { container } = render(<TradePanel lines={[line('O', { buyTime: buy })]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(container.querySelector('[data-row="O"] [data-time]')!.textContent).toBe('09:30');
+    expect(container.querySelector('[data-row="O"] [data-time]')!.getAttribute('title')).toBe('Bought 09:30:00');
   });
 
   it('switching Closed → Open resets the result button to All', () => {
