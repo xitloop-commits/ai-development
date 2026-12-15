@@ -1,7 +1,7 @@
 @echo off
 REM ================================================================
-REM   Lubas -- Start the server (+ SEA / blast-paper windows)
-REM   in separate windows
+REM   Lubas -- Start the server
+REM   in its own window
 REM
 REM   Pre-flight (this window, blocking):
 REM     1. Start the Lubas web server in a new window
@@ -10,11 +10,7 @@ REM   (Server handles Dhan token: refreshes via TOTP on startup if
 REM    expired, and again on any 401 via the 401 handler. TFA reads
 REM    the live token from /api/broker/token on every reconnect.)
 REM
-REM   TFA recorders are no longer started (removed 2026-12-15).
-REM   Trading stays nifty-only: SEA runs nifty50 alone.
-REM
-REM   Each instrument runs in its own cmd window so logs and
-REM   Ctrl+C are independent.
+REM   TFA, SEA and blast-paper are no longer started (removed 2026-12-15).
 REM
 REM   Usage:
 REM     startup\start-all.bat
@@ -136,43 +132,15 @@ echo.
 REM TFA recorders REMOVED (Partha 2026-12-15): TFA / AI not used and the
 REM secondary Dhan account they ran on is turned off. start-tfa.bat deleted.
 
-echo.
-echo ============================================================
-echo   Lubas -- Starting SEA (signal engine) for index instruments
-echo ============================================================
-echo.
-
-REM SEA tails each TFA's live feature file and emits signals, so it must
-REM start AFTER its TFA. SEA does NOT open a Dhan WS (it reads the TFA file
-REM and POSTs to the server), so it costs nothing against the 5-WS budget.
-REM Only the index instruments (nifty50, banknifty) have direction models
-REM today; crude/natgas have no SEA. Give TFA a head start first.
-timeout /t 8 /nobreak >nul
-
-echo [SEA 1/1] Starting nifty50...
-start "SEA: nifty50" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-sea.bat nifty50 !EXTRA_ARGS!"
-
-timeout /t 5 /nobreak >nul
-
-REM banknifty SEA, MCX SEA engines and the sma-model runner are OFF
-REM (nifty-only mandate + all old models retired, Partha 2026-09-07).
-
-REM ── Blast-model PAPER runner (step-6 two-week gate, 2026-09-07) ──
-REM Paper-only self-ledger; tails the nifty50 recorder read-only and
-REM waits for files on its own, so starting alongside SEA is safe.
-echo [BLAST] Starting blast-model paper runners (nifty50 + crudeoil)...
-start "Blast-Paper: nifty50" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-blast-paper.bat"
-
-timeout /t 3 /nobreak >nul
-
-start "Blast-Paper: crudeoil" cmd /k "chcp 65001 >nul && cd /d "%ROOT%" && call startup\start-blast-paper.bat --instrument crudeoil"
+REM SEA + blast-paper runners REMOVED (Partha 2026-12-15): they only read TFA
+REM output, and TFA / AI features are no longer used. Start All = server only.
 
 echo.
 echo ============================================================
-echo   Server started; SEA on nifty50 only ^(no TFA^).
-echo   Close the "SEA: *" windows to stop.
+echo   Server started ^(no TFA / SEA / blast-paper^).
+echo   Close the server window to stop.
 echo ============================================================
 echo.
 
 REM Emit lifecycle event for the central log + Telegram (yow-partha).
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0_emit-lifecycle.ps1" -Event start -Result starting -Process start-all -TfaCount 0 -Detail "Server + SEA on nifty50 only (no TFA)" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0_emit-lifecycle.ps1" -Event start -Result starting -Process start-all -TfaCount 0 -Detail "Server only (no TFA / SEA / blast-paper)" >nul 2>&1
