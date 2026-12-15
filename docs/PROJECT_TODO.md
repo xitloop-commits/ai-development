@@ -69,7 +69,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    trades only** (Closed off); remembered. **Total row at the bottom** sums the rows shown (before / after charges). *(Revised)* Open / Closed is **ONE toggle button** ("Open N ⇄" / "Closed M ⇄") — the list shows open
    OR closed trades. **Result is also ONE button at the right end** cycling **All → Gained → Lost** (after charges;
    counts within the current Open/Closed view); default All. **Bottom total row removed** — the total of the rows shown (before charges, after
-   charges smaller) now sits in the **centre of that header row** (Open ⇄ left · total centre · Exit all + All ⇄ right).
+   charges smaller) now sits in the **centre of that header row** (Open ⇄ left · total centre · Exit all + All ⇄ right). Chip colours by state: **Open blue / Closed grey; All neutral / Gained green / Lost red**.
 19. *(2026-12-15)* **Option price moved to the header line's right end** (CALL/PUT · strike ▲▼ · ATM … ₹price);
    **expiry date removed from the halves** (it's picked in the settings strip). *(Then)* **header line = strike ▲▼
    (left) · lots · ₹cost (centre) · price + Buy button (right)** — one line per side, no separate Buy row.

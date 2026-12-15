@@ -525,7 +525,7 @@ function Half({
               data-mode={show.closed ? 'closed' : 'open'}
               title="Click to switch between open and closed trades"
               onClick={() => setShow({ ...show, open: show.closed, closed: !show.closed })}
-              className="rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold tabular-nums text-foreground"
+              className={`rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold tabular-nums ${STATUS_CHIP[show.closed ? 'closed' : 'open']}`}
             >{show.closed ? `Closed ${rowsM.filter((r) => !r.isOpen).length}` : `Open ${rowsM.filter((r) => r.isOpen).length}`} ⇄</button>
           </div>
           {/* total of the rows shown — before charges, after charges smaller (moved here from the bottom, Partha 2026-12-15) */}
@@ -556,7 +556,7 @@ function Half({
             data-mode={resultMode}
             title="After charges. Click to cycle: All → Gained → Lost"
             onClick={() => setShow({ ...show, ...RESULT_NEXT[resultMode] })}
-            className={`rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold normal-case tracking-normal tabular-nums text-foreground`}
+            className={`rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold normal-case tracking-normal tabular-nums ${RESULT_CHIP[resultMode]}`}
           >{resultMode === 'all' ? 'All' : resultMode === 'gained' ? 'Gained' : 'Lost'} {resultCount[resultMode]} ⇄</button>
           </div>
         </div>
@@ -582,6 +582,16 @@ export interface RowFilter { open: boolean; closed: boolean; gained: boolean; lo
 /** Default = open trades only (Partha 2026-12-15); tap Closed to see the rest. */
 export const DEFAULT_ROWS: RowFilter = { open: true, closed: false, gained: true, lost: true };
 export type ResultMode = 'all' | 'gained' | 'lost';
+/** Chip colour per state (Partha 2026-12-15): Open blue / Closed grey; All neutral / Gained green / Lost red. */
+export const STATUS_CHIP = {
+  open: 'border-info-cyan/60 bg-info-cyan/20 text-info-cyan',
+  closed: 'border-muted-foreground/50 bg-muted/60 text-muted-foreground',
+} as const;
+export const RESULT_CHIP: Record<ResultMode, string> = {
+  all: 'border-foreground/30 bg-secondary text-foreground',
+  gained: 'border-bullish/60 bg-bullish/20 text-bullish',
+  lost: 'border-bearish/60 bg-bearish/20 text-bearish',
+};
 /** Result button cycle: All → Gained → Lost → All. */
 export const RESULT_NEXT: Record<ResultMode, Pick<RowFilter, 'gained' | 'lost'>> = {
   all: { gained: true, lost: false },

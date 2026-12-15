@@ -279,7 +279,9 @@ describe('trade panel — screen', () => {
     const total = () => container.querySelector('[data-half="ce"] [data-pair="total"]')!.textContent;
     expect(ids()).toEqual(['O_UP']);
     expect(getByTestId('ce-show-status').getAttribute('data-mode')).toBe('open');
+    expect(getByTestId('ce-show-status').className).toContain('bg-info-cyan');
     fireEvent.click(getByTestId('ce-show-status'));
+    expect(getByTestId('ce-show-status').className).toContain('bg-muted');
     expect(ids()).toEqual(['W', 'L']);
     expect(total()).toContain('+₹650');            // 1,300 − 650 before charges
     // ONE result button, right end: All → Gained → Lost (after charges)
@@ -290,8 +292,10 @@ describe('trade panel — screen', () => {
     const header = res.parentElement!.parentElement!;
     expect(header.children[1].getAttribute('data-pair')).toBe('total');
     expect(container.querySelector('[data-total]')).toBeNull();
+    expect(res.className).toContain('bg-secondary');
     fireEvent.click(res);
     expect(res.textContent).toBe('Gained 1 ⇄');
+    expect(res.className).toContain('bg-bullish');
     expect(ids()).toEqual(['W']);
     expect(total()).toContain('+₹1,300');
     expect(container.querySelector('[data-half="ce"] [data-pair="total"]')!.getAttribute('data-total-count')).toBe('1');
@@ -299,6 +303,7 @@ describe('trade panel — screen', () => {
     expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: false, closed: true, gained: true, lost: false });
     fireEvent.click(res);
     expect(res.textContent).toBe('Lost 1 ⇄');
+    expect(res.className).toContain('bg-bearish');
     expect(ids()).toEqual(['L']);
     fireEvent.click(res);
     expect(res.textContent).toBe('All 2 ⇄');
