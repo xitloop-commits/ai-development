@@ -51,9 +51,11 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
 - **Current-day view (one line):** Day N of 250 · date · capital · target (₹ and %) · profit today (booked + open,
   before / after charges) · still needed · progress bar (green to target, red side for loss) · status (in progress /
   target reached — close open trades / day complete ✓) · **days remaining** (250 − completed) · reserve · ⚙ · expand.
+- **Expanded 250-day grid:** Day · Date · Capital · Target · Profit · Still needed · Reserve · Status (done / gift /
+  in progress / rewound / future); current day highlighted yellow, opens scrolled to it; future rows = planned capital,
+  target and date (weekends + holidays skipped).
 
-**Still to decide:** use of the reserved space above the strike line; journey items from the
-250-day plan (day N, target, progress, loss limit, day complete) — where they go.
+**Top section = the 250-day journey** (the "reserved space"). **Open:** daily loss limit — not discussed yet.
 
 ### T200 [UI/EXEC] — "My orders" main screen: every order on its own line — BUILT + LIVE 2026-12-09 🚧
 Brainstorm with Partha, 2026-12-09. Replaces the option chain as the ONLY centre screen (chain code kept, hidden).
