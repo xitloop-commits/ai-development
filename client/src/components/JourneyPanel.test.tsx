@@ -116,7 +116,10 @@ describe('journey column', () => {
     expect(heads).toEqual(['Day', 'Date', 'Capital', '%', 'Target', 'Profit', '%', 'Needed', 'Reserve', 'Status']);
     const day1 = container.querySelector('[data-grid-row="1"]')!;
     expect(day1.querySelector('[data-target-pct]')!.textContent).toBe('5%');
-    expect(day1.querySelector('[data-profit-pct]')!.textContent).toBe('5.0%');      // banked = the 5% target
+    // the 1 trade (+5,590 after charges) completed Day 1 and filled gift Day 2 → its whole % sits on Day 1
+    const pct1 = Number(day1.querySelector('[data-profit-pct]')!.textContent!.replace('%', ''));
+    expect(pct1).toBeGreaterThan(10);
+    expect(container.querySelector('[data-grid-row="2"] [data-profit-pct]')!.textContent).toBe('');   // gift: no %
     expect(container.querySelector('[data-grid-row="250"] [data-profit-pct]')!.textContent).toBe('');  // future: blank
   });
 

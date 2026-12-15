@@ -85,6 +85,8 @@ export interface JourneyRow {
   status: JourneyStatus;
   /** Icon for done / gift days and for Day 250 ahead. */
   rating?: JourneyRating;
+  /** Done day: the whole profit that completed it (incl. what spilled into the gift days after it). */
+  earned?: number;
 }
 
 interface Banked {
@@ -334,6 +336,7 @@ export function journeyGrid(t: JourneyToday, today: string, holidays: Set<string
     day: b.day, date: b.date, capital: b.capital, targetPct: b.targetPct, target: b.target,
     profit: b.target, stillNeeded: 0, reserve: b.reserve, status: b.gift ? 'gift' : 'done',
     rating: b.gift ? 'gift' : dayRating(b.earned, b.capital, b.multiDay),
+    ...(b.gift ? {} : { earned: b.earned }),
   }));
   if (s.day > JOURNEY_DAYS) return rows;
   rows.push({

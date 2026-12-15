@@ -150,7 +150,7 @@ const CELL_LINES = '[&>span]:border-r [&>span]:border-white/[0.06] [&>span:first
 /** Columns: a % after Target = that day's target %; a % after Profit = profit ÷ capital (Partha 2026-12-15). */
 const GRID_HEAD: [string, string][] = [
   ['Day', ''], ['Date', ''], ['Capital', ''], ['%', "That day's target %"], ['Target', ''],
-  ['Profit', ''], ['%', "That day's profit as a % of its capital"], ['Needed', ''], ['Reserve', ''], ['Status', ''],
+  ['Profit', ''], ['%', "Profit as a % of the day's capital — the whole profit that completed it, incl. what filled gift days"], ['Needed', ''], ['Reserve', ''], ['Status', ''],
 ];
 const pctTxt = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
@@ -214,8 +214,9 @@ function Grid({ rows, sums }: { rows: JourneyRow[]; sums?: Map<number, DateSumma
             <span data-target-pct className="text-right pr-1 text-muted-foreground">{pctTxt(r.targetPct)}</span>
             <span className="text-right pr-1">{rs(r.target)}</span>
             <span className={`text-right pr-1 ${r.status === 'gift' ? 'text-bullish' : r.profit != null ? tone(r.profit) : ''}`}>{r.profit == null ? '' : rs(r.profit)}</span>
-            <span data-profit-pct className={`text-right pr-1 ${r.profit != null ? tone(r.profit) : ''}`}>
-              {r.profit == null || !(r.capital > 0) ? '' : `${(r.profit / r.capital * 100).toFixed(1)}%`}
+            <span data-profit-pct className={`text-right pr-1 ${r.profit != null ? tone(r.earned ?? r.profit) : ''}`}>
+              {/* gift days: none — the whole profit's % shows on the day that earned it (Partha 2026-12-15) */}
+              {r.status === 'gift' || r.profit == null || !(r.capital > 0) ? '' : `${((r.earned ?? r.profit) / r.capital * 100).toFixed(1)}%`}
             </span>
             <span className="text-right pr-1">{r.stillNeeded == null ? '' : rs(r.stillNeeded)}</span>
             <span className="text-right pr-1">{rs(r.reserve)}</span>
