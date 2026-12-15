@@ -14,7 +14,7 @@
  *     % on whole capital (balance at day open), profit ₹ — before / after
  *     charges — and Exit (Ctrl+click); "Exit all" for the side (Ctrl+click).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
@@ -51,10 +51,12 @@ export const TRADE_KEYS: Record<string, { side: Side | 'active'; act: 'buy' | 'e
 };
 /** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
 export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }):
-  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'super' | 'tsl' } | null {
+  { side: Side | 'active'; act: 'buy' | 'exit' | 'select' | 'autoExit' | 'super' | 'tsl' | 'help' | 'close' } | null {
   if (e.ctrlKey || e.altKey || e.metaKey) return null;
   const t = e.target as HTMLElement | null;
   if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
+  if (e.key === '?') return { side: 'active', act: 'help' };       // ? = key help on / off
+  if (e.key === 'Escape') return { side: 'active', act: 'close' };
   // plain ↑ / ↓ only switch the active side (Partha 2026-12-15) — never an order
   if (!e.shiftKey) {
     if (e.key === 'ArrowUp') return { side: 'ce', act: 'select' };
@@ -294,6 +296,9 @@ export function TradePanel({
   const keyActs = useRef<KeyActs>({});
   // Active side: picked with plain ↑ (CALL) / ↓ (PUT); until then the side with open trades, else CALL.
   const [picked, setPicked] = useState<Side | null>(null);
+  const [help, setHelp] = useState(false);
+  const helpRef = useRef(false);
+  helpRef.current = help;
   const activeRef = useRef<Side>('ce');
   const autoExitToggle = useRef<(() => void) | null>(null);   // set by the settings strip
   const exitsRef = useRef(exits);
@@ -306,7 +311,10 @@ export function TradePanel({
     const onKey = (e: KeyboardEvent) => {
       const k = tradeKey(e);
       if (!k) return;
+      if (k.act === 'close' && !helpRef.current) return;   // Esc stays free for other dialogs
       e.preventDefault();
+      if (k.act === 'help') { setHelp((h) => !h); return; }
+      if (k.act === 'close') { setHelp(false); return; }
       if (k.act === 'select') { setPicked(k.side as Side); return; }
       if (k.act === 'autoExit') {
         if (!e.repeat) autoExitToggle.current?.();
@@ -351,7 +359,40 @@ export function TradePanel({
       <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} active={activeSide === 'ce'} {...common} />
       <div className="h-px bg-border shrink-0" />
       <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} active={activeSide === 'pe'} {...common} />
+      {help && <KeyHelp onClose={() => setHelp(false)} />}
       {slAsk && <SlConfirm ask={slAsk} busy={applySl.isPending} onConfirm={confirmSl} onCancel={cancelSl} />}
+    </div>
+  );
+}
+
+/** Every trade-panel key (Partha 2026-12-15) — the ? overlay lists these. */
+export const KEY_HELP: Array<[string, string]> = [
+  ['↑ / ↓', 'Active side: CALL / PUT'],
+  ['Shift + ↑', 'Buy the active side (market, with the settings shown)'],
+  ['Shift + ←', 'Exit all open CALL trades'],
+  ['Shift + →', 'Exit all open PUT trades'],
+  ['S', 'Super order on / off'],
+  ['T', 'Stop loss ⇄ trailing stop loss'],
+  ['X', 'Auto exit at target on / off'],
+  ['?', 'Show / hide this help'],
+  ['Esc', 'Close this help'],
+];
+
+function KeyHelp({ onClose }: { onClose: () => void }) {
+  return (
+    <div data-testid="key-help" onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div onClick={(e) => e.stopPropagation()} className="bg-card border border-border rounded-lg p-4 w-80 shadow-xl text-[0.75rem]">
+        <h3 className="text-sm font-bold text-foreground mb-2">Keyboard keys</h3>
+        <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          {KEY_HELP.map(([k, what]) => (
+            <Fragment key={k}>
+              <kbd data-help-key className="font-mono font-bold text-info-cyan whitespace-nowrap">{k}</kbd>
+              <span className="text-foreground/80">{what}</span>
+            </Fragment>
+          ))}
+        </div>
+        <p className="mt-3 text-[0.625rem] text-muted-foreground">Keys don't work while typing in a box / dropdown, or when the bottom bar is blue (app not focused).</p>
+      </div>
     </div>
   );
 }

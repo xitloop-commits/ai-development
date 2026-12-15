@@ -584,6 +584,20 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(toastMessage).toHaveBeenLastCalledWith('Super order activated');
   });
 
+  it('? shows / hides the key help; Esc closes it', () => {
+    const { queryByTestId, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(queryByTestId('key-help')).toBeNull();
+    key('?');
+    const keys = Array.from(getByTestId('key-help').querySelectorAll('[data-help-key]')).map((k) => k.textContent);
+    expect(keys).toEqual(['↑ / ↓', 'Shift + ↑', 'Shift + ←', 'Shift + →', 'S', 'T', 'X', '?', 'Esc']);
+    key('?');
+    expect(queryByTestId('key-help')).toBeNull();
+    key('?');
+    key('Escape', { shiftKey: false });
+    expect(queryByTestId('key-help')).toBeNull();
+    expect(placeMutate).not.toHaveBeenCalled();
+  });
+
   it('plain ↑ / ↓ switch the active side (tint) — never an order', () => {
     const { container } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     const half = (s: string) => container.querySelector(`[data-half="${s}"]`)!;
