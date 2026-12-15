@@ -641,7 +641,7 @@ Partha spec (design study complete, all decisions locked).
   Related: T29 (head-type routing), T71 (nifty/bank gate audit), T73 (retrain launcher item).
 
 ### T173 [UI] — per-instrument chart WINDOWS (multi-monitor) — NIFTY SAMPLE BUILT 2026-09-01 (judge → replicate) 🚧
-**Sample shipped:** `?view=instwin&inst=NIFTY_50` (NIFTY button on the app bar) — left underlying
+**Sample shipped:** `?view=instwin&inst=NIFTY_50` (NIFTY + CHARTS top-bar buttons removed 2026-12-15 — open by URL) — left underlying
 (InstrumentChartPage single pane: ribbons + OI walls + swings), middle ChainStrip (ATM ±5: OI bars,
 5-min OI change, LTP, IV, delta ₹/pt, decay ₹/hr red when it beats the move, PCR/max-pain), right
 CE over PE (shared InstrumentPane pinned per leg). Window saves its screen box (localStorage +
