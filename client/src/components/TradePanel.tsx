@@ -516,7 +516,8 @@ function Half({
 
       {/* all of this side's trades today — open (with Exit) then closed (dimmed) */}
       <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
-        <div className="flex items-center text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
+        {/* list header: Open ⇄ Closed (left) · total of the rows shown (centre) · Exit all + All/Gained/Lost (right) */}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
           <div className="flex items-center gap-1 normal-case tracking-normal">
             {/* ONE Open ⇄ Closed toggle (Partha 2026-12-15) */}
             <button
@@ -527,10 +528,21 @@ function Half({
               className="rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold tabular-nums text-foreground"
             >{show.closed ? `Closed ${rowsM.filter((r) => !r.isOpen).length}` : `Open ${rowsM.filter((r) => r.isOpen).length}`} ⇄</button>
           </div>
+          {/* total of the rows shown — before charges, after charges smaller (moved here from the bottom, Partha 2026-12-15) */}
+          <span
+            data-pair="total"
+            data-total-count={shown.length}
+            title={`Total of the ${shown.length} trade${shown.length === 1 ? '' : 's'} shown — before charges / after charges (charges ₹${(total.profit - total.net).toFixed(2)})`}
+            className="normal-case tracking-normal tabular-nums text-center whitespace-nowrap"
+          >
+            <span className={`text-[0.75rem] font-bold ${tone(total.profit)}`}>{rs(total.profit)}</span>
+            <span className={`ml-1 text-[0.5625rem] ${tone(total.net)}`}>{rs(total.net)}</span>
+          </span>
+          <div className="flex items-center justify-end gap-2">
           {open.length > 0 && (
             <button
               data-testid={`${side}-exit-all`}
-              className="ml-auto rounded bg-bearish/80 px-2 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
+              className="rounded bg-bearish/80 px-2 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
               disabled={openIds.some((id) => busy.has(id))}
               title="Hold Ctrl and click to exit all (market)"
               onClick={(e) => (isOrderClick(e) ? exit(openIds) : toast.message('Hold Ctrl and click to exit'))}
@@ -544,8 +556,9 @@ function Half({
             data-mode={resultMode}
             title="After charges. Click to cycle: All → Gained → Lost"
             onClick={() => setShow({ ...show, ...RESULT_NEXT[resultMode] })}
-            className={`${open.length > 0 ? 'ml-2' : 'ml-auto'} rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold normal-case tracking-normal tabular-nums text-foreground`}
+            className={`rounded border border-info-cyan/60 bg-info-cyan/20 px-1.5 py-0.5 text-[0.5625rem] font-semibold normal-case tracking-normal tabular-nums text-foreground`}
           >{resultMode === 'all' ? 'All' : resultMode === 'gained' ? 'Gained' : 'Lost'} {resultCount[resultMode]} ⇄</button>
+          </div>
         </div>
         <div className="grid text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
           {['#', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h) => <span key={h} className="text-right pr-2 first:text-left">{h}</span>)}
@@ -556,16 +569,6 @@ function Half({
         </div>
         <div data-closed-block className="flex-1 min-h-0 overflow-y-auto">
           {shown.filter((r) => !r.isOpen).map((r) => renderRow(r.l))}
-        </div>
-        {/* sum of the rows shown (Partha 2026-12-15) */}
-        <div data-total className="shrink-0 grid items-center py-0.5 border-t border-border text-[0.6875rem] font-semibold tabular-nums" style={{ gridTemplateColumns: ROW_COLS }}>
-          <span />
-          <span data-total-count className="text-left text-muted-foreground font-normal col-span-2">Total ({shown.length})</span>
-          <span />
-          <span />
-          <span />
-          <Pair top={rs(total.profit)} bottom={rs(total.net)} n={total.profit} nNet={total.net} attr="total" title={`Charges ₹${(total.profit - total.net).toFixed(2)}`} />
-          <span />
         </div>
       </div>
     </section>

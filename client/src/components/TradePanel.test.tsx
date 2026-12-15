@@ -285,13 +285,16 @@ describe('trade panel — screen', () => {
     // ONE result button, right end: All → Gained → Lost (after charges)
     const res = getByTestId('ce-show-result');
     expect(res.textContent).toBe('All 2 ⇄');
-    const row = res.parentElement!;
-    expect(row.lastElementChild).toBe(res);
+    expect(res.parentElement!.lastElementChild).toBe(res);
+    // total sits in the centre of that header row; no total row at the bottom
+    const header = res.parentElement!.parentElement!;
+    expect(header.children[1].getAttribute('data-pair')).toBe('total');
+    expect(container.querySelector('[data-total]')).toBeNull();
     fireEvent.click(res);
     expect(res.textContent).toBe('Gained 1 ⇄');
     expect(ids()).toEqual(['W']);
     expect(total()).toContain('+₹1,300');
-    expect(container.querySelector('[data-half="ce"] [data-total-count]')!.textContent).toBe('Total (1)');
+    expect(container.querySelector('[data-half="ce"] [data-pair="total"]')!.getAttribute('data-total-count')).toBe('1');
     // remembered after a restart
     expect(JSON.parse(window.localStorage.getItem('t201.trade.rowFilter')!)).toEqual({ open: false, closed: true, gained: true, lost: false });
     fireEvent.click(res);
