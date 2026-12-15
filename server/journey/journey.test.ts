@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  replayJourney, journeyToday, journeyGrid, nextTradingDates, ratesOn, istDate,
+  replayJourney, journeyToday, journeyGrid, nextTradingDates, ratesOn, istDate, dayRating,
   type JourneyConfig, type JourneyClose,
 } from "../../shared/journey";
 import { withRates } from "./journeyRouter";
@@ -118,5 +118,33 @@ describe("journey — settings, funds, today, grid", () => {
     expect(g[1]).toMatchObject({ day: 2, date: "2026-12-16", capital: 56_700 });
     expect(nextTradingDates("2026-12-24", 2, new Set(["2026-12-25"]))).toEqual(["2026-12-28", "2026-12-29"]);
     expect(istDate(at("2026-12-15"))).toBe("2026-12-15");
+  });
+});
+
+describe("journey — day icons (old trade-plan ratings)", () => {
+  it("one-date day by % of capital: 👍 / 💰 ≥10% / 🏆 ≥20% / 👑 ≥50%; ⭐ when it took more than one date", () => {
+    expect(dayRating(2_700, 54_000, false)).toBe("thumbs");
+    expect(dayRating(5_400, 54_000, false)).toBe("money");
+    expect(dayRating(10_800, 54_000, false)).toBe("trophy");
+    expect(dayRating(27_000, 54_000, false)).toBe("crown");
+    expect(dayRating(27_000, 54_000, true)).toBe("star");
+  });
+
+  it("grid: done days get their icon, gift days 🎁, profit spread over two dates ⭐, Day 250 🏁", () => {
+    // Day 1: +6,535 in one trade (12.1%) → 💰, spills into gift Day 2; 1,000 left counts toward Day 3
+    // Day 3 completes next date → ⭐
+    const closes = [trade("2026-12-15", 6_535), trade("2026-12-16", 2_000)];
+    const t = journeyToday(cfg(), closes, "2026-12-16", { net: 0, count: 0 });
+    const g = journeyGrid(t, "2026-12-16", new Set());
+    expect(g.slice(0, 3).map((r) => r.rating)).toEqual(["money", "gift", "star"]);
+    expect(g[3]).toMatchObject({ status: "current" });
+    expect(g[3].rating).toBeUndefined();
+    expect(g[249]).toMatchObject({ day: 250, rating: "finish" });
+  });
+
+  it("a day done within one date stays 👍 even if an earlier date had no trades", () => {
+    const closes = [trade("2026-12-15", 2_700), trade("2026-12-17", 1_000, 0, 5), trade("2026-12-17", 1_835, 10, 15)];
+    const s = replayJourney(cfg(), closes);
+    expect(s.banked.map((b) => b.multiDay)).toEqual([false, false]);
   });
 });

@@ -89,6 +89,9 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   Capital, reserve, before-charges, still needed + status on hover; "target reached — close open trades" shown below.
   The **full 250-day table is always shown under the bar** (no expand button), scrolled to today; **each date shown
   once** (repeat rows for days done the same date stay blank).
+- *(2026-12-15)* **Table status icons (old trade-plan ratings, Option 1):** done day → 👍 target in one date, 💰 ≥10%,
+  🏆 ≥20%, 👑 ≥50% of that day's capital (whole profit that completed it, incl. what spilled into gifts); ⭐ when its
+  profit came in over more than one date; 🎁 gift day; 🏁 on Day 250 ahead; "today" / "rewound" stay as text. Hover = meaning.
 - *(2026-12-15)* **Auto exit at target** switch beside the bar, **OFF by default**, saved in `journey_config`. Runs on
   the SERVER (`server/journey/autoExitAtTarget.ts`, every 1 s; works with the browser closed): when today's journey
   profit after charges (closed + open at live prices) ≥ the current day's target, ALL open main-account lines are sold

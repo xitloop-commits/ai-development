@@ -16,6 +16,7 @@ import { lineMoney, type LedgerLine } from '@shared/orderLedger';
 import {
   journeyGrid, journeyToday, JOURNEY_DAYS,
   type JourneyClose, type JourneyConfig, type JourneyRow,
+  type JourneyRating,
 } from '@shared/journey';
 
 const rs = (n: number) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
@@ -184,13 +185,28 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
             <span className={`text-right pr-1 ${r.status === 'gift' ? 'text-bullish' : r.profit != null ? tone(r.profit) : ''}`}>{r.profit == null ? '' : rs(r.profit)}</span>
             <span className="text-right pr-1">{r.stillNeeded == null ? '' : rs(r.stillNeeded)}</span>
             <span className="text-right pr-1">{rs(r.reserve)}</span>
-            <span className="text-right">{{ done: 'done ✓', gift: 'gift 🎁', current: 'today', rewound: 'rewound', future: '' }[r.status]}</span>
+            <span className="text-right">
+              {r.rating
+                ? <span data-rating={r.rating} title={RATING[r.rating][1]}>{RATING[r.rating][0]}</span>
+                : { done: 'done', gift: '🎁', current: 'today', rewound: 'rewound', future: '' }[r.status]}
+            </span>
           </div>
         ))}
       </div>
     </div>
   );
 }
+
+/** Old trade-plan day icons (Partha 2026-12-15): icon + hover meaning. */
+const RATING: Record<JourneyRating, [string, string]> = {
+  thumbs: ['👍', 'Target reached in one day'],
+  money: ['💰', '10% or more in one day'],
+  trophy: ['🏆', '20% or more in one day'],
+  crown: ['👑', '50% or more in one day'],
+  star: ['⭐', 'Target reached over more than one day'],
+  gift: ['🎁', 'Gift day — filled by extra profit'],
+  finish: ['🏁', 'Day 250 — the finish'],
+};
 
 function RatesEditor({ targetPct, reservePct, onDone }: { targetPct: number; reservePct: number; onDone: () => void }) {
   const [t, setT] = useState(String(targetPct));

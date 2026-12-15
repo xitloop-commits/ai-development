@@ -91,6 +91,16 @@ describe('journey column', () => {
     expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 10 });
   });
 
+  it('done days show the old trade-plan icons; Day 250 shows 🏁', () => {
+    const lines = [line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 186, closedAt: T0 + 60_000 })];
+    const { container } = render(<JourneyPanel lines={lines} />);
+    const first = container.querySelector('[data-grid-row="1"] [data-rating]')!;
+    expect(['👍', '💰', '🏆', '👑']).toContain(first.textContent);
+    expect(first.getAttribute('title')).toBeTruthy();
+    expect(container.querySelector('[data-grid-row="2"] [data-rating]')!.textContent).toBe('🎁');
+    expect(container.querySelector('[data-grid-row="250"] [data-rating]')!.textContent).toBe('🏁');
+  });
+
   it('the table shows each date only once', () => {
     // 2 × target booked today → Day 1 + Day 2 done on 15/12, Day 3 current on 15/12
     const lines = [line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 186, closedAt: T0 + 60_000 })];

@@ -50,6 +50,22 @@ export interface JourneyClose {
 
 export type JourneyStatus = 'done' | 'gift' | 'current' | 'rewound' | 'future';
 
+/**
+ * Day icon (the old trade-plan ratings, Partha 2026-12-15):
+ * one-date day by profit % of that day's capital — 👍 ≥ target, 💰 ≥10%, 🏆 ≥20%, 👑 ≥50%;
+ * ⭐ = target reached but it took more than one date; 🎁 gift day; 🏁 Day 250 still ahead.
+ */
+export type JourneyRating = 'thumbs' | 'money' | 'trophy' | 'crown' | 'star' | 'gift' | 'finish';
+
+export function dayRating(earned: number, capital: number, multiDay: boolean): JourneyRating {
+  if (multiDay) return 'star';
+  const pct = capital > 0 ? (earned / capital) * 100 : 0;
+  if (pct >= 50) return 'crown';
+  if (pct >= 20) return 'trophy';
+  if (pct >= 10) return 'money';
+  return 'thumbs';
+}
+
 export interface JourneyRow {
   day: number;
   date: string | null;
@@ -63,6 +79,8 @@ export interface JourneyRow {
   /** Reserve after this day. */
   reserve: number;
   status: JourneyStatus;
+  /** Icon for done / gift days and for Day 250 ahead. */
+  rating?: JourneyRating;
 }
 
 interface Banked {
@@ -75,6 +93,10 @@ interface Banked {
   share: number;
   reserve: number;
   gift: boolean;
+  /** Whole profit that completed the day (incl. what spilled into gift days); 0 for gifts. */
+  earned: number;
+  /** Profit toward this day came in on an earlier date than the one it completed. */
+  multiDay: boolean;
 }
 
 export interface JourneyState {
@@ -93,6 +115,8 @@ export interface JourneyState {
   banked: Banked[];
   /** Days that were completed once and then undone by a clawback. */
   rewound: Set<number>;
+  /** Date of the first profit / loss counted toward the current day (null = none yet). */
+  firstDate: string | null;
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -118,7 +142,7 @@ function startDay(s: JourneyState, cfg: JourneyConfig, date: string) {
   s.target = r2((s.capital * targetPct) / 100);
 }
 
-function bank(s: JourneyState, date: string, gift: boolean) {
+function bank(s: JourneyState, date: string, gift: boolean, earned = 0) {
   const resShare = r2((s.target * s.reservePct) / 100);
   const capShare = r2(s.target - resShare);
   s.capital = r2(s.capital + capShare);
@@ -126,6 +150,8 @@ function bank(s: JourneyState, date: string, gift: boolean) {
   s.banked.push({
     day: s.day, date, capital: s.dayCapital, targetPct: s.targetPct, target: s.target,
     share: capShare, reserve: s.reserve, gift,
+    earned: gift ? 0 : earned,
+    multiDay: !gift && s.firstDate != null && s.firstDate !== date,
   });
   s.rewound.delete(s.day);
   s.day += 1;
@@ -142,7 +168,7 @@ function settle(s: JourneyState, cfg: JourneyConfig, date: string) {
   }
   if (s.target > 0 && s.progress >= s.target && s.day <= JOURNEY_DAYS) {
     let extra = r2(s.progress - s.target);
-    bank(s, date, false);
+    bank(s, date, false, s.progress);
     startDay(s, cfg, date);
     while (s.target > 0 && extra >= s.target && s.day <= JOURNEY_DAYS) {
       extra = r2(extra - s.target);
@@ -150,6 +176,8 @@ function settle(s: JourneyState, cfg: JourneyConfig, date: string) {
       startDay(s, cfg, date);
     }
     s.progress = extra;
+    // leftover profit already counts toward the next day, from today
+    s.firstDate = extra !== 0 ? date : null;
     return;
   }
   if (s.target > 0 && s.progress <= -s.target) clawback(s);
@@ -195,6 +223,7 @@ export function replayJourney(cfg: JourneyConfig, closes: JourneyClose[]): Journ
   const s: JourneyState = {
     day: 1, capital: cfg.startCapital, dayCapital: cfg.startCapital, reserve: 0,
     targetPct: 0, reservePct: 0, target: 0, progress: 0, banked: [], rewound: new Set(),
+    firstDate: null,
   };
   startDay(s, cfg, cfg.startDate);
   const funds = [...cfg.fundAdds].sort((a, b) => a.date.localeCompare(b.date));
@@ -214,6 +243,7 @@ export function replayJourney(cfg: JourneyConfig, closes: JourneyClose[]): Journ
     const date = istDate(c.closedAt);
     addFunds(date);
     s.progress = r2(s.progress + c.net);
+    if (s.firstDate == null) s.firstDate = date;
     // Anything still open at this moment? (bought before, closed after)
     const openNow = list.some((o, j) => j !== i && o.buyTime <= c.closedAt && o.closedAt > c.closedAt);
     if (!openNow) settle(s, cfg, date);
@@ -289,6 +319,7 @@ export function journeyGrid(t: JourneyToday, today: string, holidays: Set<string
   const rows: JourneyRow[] = s.banked.map((b) => ({
     day: b.day, date: b.date, capital: b.capital, targetPct: b.targetPct, target: b.target,
     profit: b.target, stillNeeded: 0, reserve: b.reserve, status: b.gift ? 'gift' : 'done',
+    rating: b.gift ? 'gift' : dayRating(b.earned, b.capital, b.multiDay),
   }));
   if (s.day > JOURNEY_DAYS) return rows;
   rows.push({
@@ -306,6 +337,7 @@ export function journeyGrid(t: JourneyToday, today: string, holidays: Set<string
       day, date: dates[i], capital: cap, targetPct: s.targetPct, target,
       profit: null, stillNeeded: null, reserve: res,
       status: s.rewound.has(day) ? 'rewound' : 'future',
+      ...(day === JOURNEY_DAYS ? { rating: 'finish' as const } : {}),
     });
     cap = r2(cap + (target * (100 - s.reservePct)) / 100);
     res = r2(res + (target * s.reservePct) / 100);
