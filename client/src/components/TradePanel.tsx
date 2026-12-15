@@ -610,7 +610,10 @@ function Half({
     const newest = (a: LedgerLine, b: LedgerLine) => b.buyTime - a.buyTime;
     return [...mine.filter((l) => l.status === 'OPEN').sort(newest), ...mine.filter((l) => l.status !== 'OPEN').sort(newest)];
   }, [lines, isCall]);
-  const subSig = [secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`)].filter(Boolean).sort().join(',');
+  // the scale's trade: newest OPEN trade, else the most recent closed one (all[] is open-first, newest-first)
+  const lastTrade = all[0] ?? null;
+  const subSig = Array.from(new Set([secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`),
+    lastTrade ? `${lastTrade.exchange}:${lastTrade.securityId}` : ''].filter(Boolean))).sort().join(',');
   const subs = useMemo<SubscribeInstrument[]>(
     () => Array.from(new Set(subSig ? subSig.split(',') : [])).map((key) => {
       const [exchange, securityId] = key.split(':');
@@ -670,6 +673,17 @@ function Half({
       setSending(false);
     }
   };
+
+  // Points scale (Partha 2026-12-15): 0 = buy price of the LAST trade on this side — the newest open one,
+  // else the most recent closed one — so the pullback since that entry shows (points + %) before
+  // the next entry. No trade today → the picked strike, 0 = now.
+  const newest = lastTrade;
+  const scaleTick = newest ? getTickFromStore(newest.exchange, newest.securityId) : tick;
+  const scaleNow = newest ? scaleTick?.ltp : price;
+  const scale = scaleModel(newest ? newest.buyPrice : price, {
+    ltp: scaleNow, high: scaleTick?.dayHigh, low: scaleTick?.dayLow,
+    others: open.filter((l) => l.id !== newest?.id).map((l) => l.buyPrice),
+  });
 
   const openIds = open.map((l) => l.id);
   const exitAll = () => {
@@ -771,8 +785,11 @@ function Half({
         </div>
       </div>
 
+      {/* points scale on the LEFT of the trade list (Partha 2026-12-15) */}
+      <div className="flex-1 min-h-0 flex gap-1 border-t border-border/50">
+      <PointScale m={scale} isCall={isCall} from={newest ? (newest.status === 'OPEN' ? 'open' : 'closed') : null} />
       {/* all of this side's trades today — open (with Exit) then closed (dimmed) */}
-      <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col pt-1">
         {/* list header: Open ⇄ Closed (left) · total of the rows shown (centre) · Exit all + All/Gained/Lost (right) */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
           <div className="flex items-center gap-1 normal-case tracking-normal">
@@ -833,11 +850,63 @@ function Half({
           {shown.filter((r) => !r.isOpen).map((r) => renderRow(r.l))}
         </div>
       </div>
+      </div>
     </section>
   );
 }
 
 const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
+
+/** Points scale (Partha 2026-12-15): 0 = newest open trade's buy price on this side (no trade →
+ *  the current price); today's high / low / now of that strike's premium as points from 0;
+ *  older open trades as small ticks. ±100 to start; marks every 5 points; both ends grow in
+ *  steps of 5 (Partha 2026-12-15) so 0 stays in the middle. Points only — no ₹. */
+export interface ScaleModel { range: number; high: number | null; low: number | null; now: number | null; nowPct: number | null; others: number[] }
+export function scaleModel(zero: number, p: { ltp?: number; high?: number; low?: number; others?: number[] }): ScaleModel | null {
+  if (!(zero > 0)) return null;
+  const off = (v?: number) => (v != null && v > 0 ? Math.round((v - zero) * 100) / 100 : null);
+  const high = off(p.high), low = off(p.low), now = off(p.ltp);
+  const others = (p.others ?? []).filter((v) => v > 0).map((v) => Math.round((v - zero) * 100) / 100);
+  const far = Math.max(0, ...[high, low, now, ...others].map((v) => Math.abs(v ?? 0)));
+  const nowPct = now == null ? null : Math.round((now / zero) * 1000) / 10;   // % move from 0 (the last buy)
+  return { range: Math.max(100, Math.ceil(far / 5) * 5), high, low, now, nowPct, others };
+}
+const ptsLabel = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n) >= 10 ? Math.round(Math.abs(n)) : Math.abs(n).toFixed(1)}`;
+
+function PointScale({ m, isCall, from }: { m: ScaleModel | null; isCall: boolean; from: 'open' | 'closed' | null }) {
+  if (!m) return <div data-testid="point-scale" data-empty className="w-20 shrink-0" />;
+  const y = (v: number) => `${50 - (v / m.range) * 50}%`;
+  // within ~4% of the scale's height of "now" → its label would overlap
+  const clash = (v: number | null) => v != null && m.now != null && Math.abs(v - m.now) < m.range * 0.08;
+  const ticks: number[] = [];
+  for (let v = -m.range; v <= m.range; v += 5) ticks.push(v);   // a mark every 5 points
+  const marker = (v: number | null, text: string, cls: string, attr: string) => v == null ? null : (
+    <div data-mark={attr} data-pts={v} className={`absolute right-0 left-0 flex flex-row-reverse items-center ${cls}`} style={{ top: y(v), transform: 'translateY(-50%)' }}>
+      <span className="h-px w-2 bg-current" />
+      <span className="mr-0.5 text-[0.5625rem] font-semibold tabular-nums whitespace-nowrap">{text}</span>
+    </div>
+  );
+  return (
+    <div data-testid="point-scale" data-range={m.range}
+      data-from={from ?? 'now'}
+      title={`0 = ${from === 'open' ? 'buy price of your newest open trade' : from === 'closed' ? 'buy price of your last (closed) trade' : 'the current price (no trade on this side today)'}. Now = points and % from there; H / L = today's high / low.`}
+      className="relative w-20 shrink-0 my-1 border-r border-border/60">
+      {ticks.map((v) => (
+        <div key={v} className="absolute right-0 flex flex-row-reverse items-center text-muted-foreground/60" style={{ top: y(v), transform: 'translateY(-50%)' }}>
+          <span className={`h-px ${v === 0 ? 'w-3 bg-foreground/70' : v % 25 === 0 ? 'w-2 bg-border' : 'w-1 bg-border/50'}`} />
+          {(v === 0 || v % 50 === 0) && <span className="mr-0.5 text-[0.5rem] tabular-nums">{v === 0 ? '0' : ptsLabel(v)}</span>}
+        </div>
+      ))}
+      {m.others.map((v, i) => (
+        <div key={`o${i}`} data-mark="other" data-pts={v} className="absolute right-0 h-px w-2.5 bg-info-cyan/70" style={{ top: y(v) }} />
+      ))}
+      {/* H / L text hides when "now" sits on top of it (only its line stays) — no overlapping labels */}
+      {marker(m.high, clash(m.high) ? '' : `H ${ptsLabel(m.high ?? 0)}`, 'text-bullish/80', 'high')}
+      {marker(m.low, clash(m.low) ? '' : `L ${ptsLabel(m.low ?? 0)}`, 'text-bearish/80', 'low')}
+      {marker(m.now, `${ptsLabel(m.now ?? 0)}${m.nowPct != null && m.nowPct !== 0 ? ` · ${m.nowPct > 0 ? '+' : '−'}${Math.abs(m.nowPct)}%` : ''}`, `${(m.now ?? 0) >= 0 ? 'text-bullish' : 'text-bearish'} z-10 [&>span:last-child]:rounded [&>span:last-child]:px-0.5 ${isCall ? '[&>span:last-child]:bg-bullish/15' : '[&>span:last-child]:bg-bearish/15'}`, 'now')}
+    </div>
+  );
+}
 
 /** Exit settings (Partha 2026-12-15): SL ⇄ TSL, target, Super order (default ON). */
 /** Stop AND target are always on — no stop/target, no order (Partha 2026-12-15). */

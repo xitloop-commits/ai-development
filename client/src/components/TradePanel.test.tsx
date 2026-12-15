@@ -2,9 +2,9 @@
 /**
  * T201 — Trade panel behaviours agreed with Partha 2026-12-15.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
-import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey } from './TradePanel';
+import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 import { AppBarBalance } from './BalanceStrip';
 
@@ -21,6 +21,7 @@ const placeMutate = vi.fn(async () => ({}));
 const toastMessage = vi.fn();
 const toastSuccess = vi.fn();
 const toastWarning = vi.fn();
+const mockTicks: Record<string, { ltp: number; dayHigh?: number; dayLow?: number }> = {};
 const setAutoExit = vi.fn(async () => ({}));
 const setRates = vi.fn(async () => ({}));
 const journeyQ = {
@@ -64,7 +65,7 @@ vi.mock('@/lib/trpc', () => ({
 vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
 vi.mock('@/hooks/useTickStream', () => ({
   useTicksVersion: () => 0,
-  getTickFromStore: (ex: string, id: string) => (ex === 'IDX_I' && id === '13' ? { ltp: 25_910 } : undefined),
+  getTickFromStore: (ex: string, id: string) => (ex === 'IDX_I' && id === '13' ? { ltp: 25_910 } : mockTicks[id]),
 }));
 
 beforeEach(() => {
@@ -690,5 +691,49 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     const { container } = render(<TradePanel lines={[pe('P1')]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect(container.querySelector('[data-half="pe"]')!.className).toContain('bg-bearish/[0.05]');
     expect(container.querySelector('[data-half="ce"]')!.getAttribute('data-active')).toBeNull();
+  });
+});
+
+describe('trade panel — points scale', () => {
+  afterEach(() => { for (const k of Object.keys(mockTicks)) delete mockTicks[k]; });
+
+  it('scaleModel: points from 0, ±100 to start, grows in steps of 5 keeping 0 in the middle', () => {
+    expect(scaleModel(0, { ltp: 10 })).toBeNull();
+    expect(scaleModel(100, { ltp: 120, high: 140, low: 90 })).toEqual({ range: 100, high: 40, low: -10, now: 20, nowPct: 20, others: [] });
+    expect(scaleModel(100, { ltp: 230, high: 262, low: 95 })!.range).toBe(165);   // +162 → ±165
+    expect(scaleModel(200, { ltp: 50, high: 210, low: 40 })!.range).toBe(160);    // −160 → ±160
+    expect(scaleModel(100, { ltp: 100, others: [80] })!.others).toEqual([-20]);
+  });
+
+  it('no open trade: 0 = current price of the picked strike; H / L from its premium', () => {
+    mockTicks.C1 = { ltp: 100, dayHigh: 130, dayLow: 70 };
+    const { getAllByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const ce = getAllByTestId('point-scale')[0];
+    expect(ce.getAttribute('data-range')).toBe('100');
+    expect(ce.querySelector('[data-mark="high"]')!.textContent).toBe('H +30');
+    expect(ce.querySelector('[data-mark="low"]')!.textContent).toBe('L −30');
+    expect(ce.querySelector('[data-mark="now"]')!.getAttribute('data-pts')).toBe('0');
+  });
+
+  it('open trades: newest buy price = 0, its strike premium; older trades as ticks', () => {
+    mockTicks.A = { ltp: 150, dayHigh: 260, dayLow: 60 };
+    const lines = [line('A', { buyPrice: 120, buyTime: 2 }), line('B', { buyPrice: 100, buyTime: 1 })];
+    const { getAllByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const ce = getAllByTestId('point-scale')[0];
+    expect(ce.querySelector('[data-mark="now"]')!.textContent).toBe('+30 · +25%');  // 150 − 120 = +30 = +25%
+    expect(ce.getAttribute('data-from')).toBe('open');
+    expect(ce.querySelector('[data-mark="high"]')!.textContent).toBe('H +140');
+    expect(ce.getAttribute('data-range')).toBe('140');                           // grew past 100, step 5
+    expect(ce.querySelector('[data-mark="other"]')!.getAttribute('data-pts')).toBe('-20');
+  });
+
+  it('no open trade: 0 = buy price of the LAST closed trade — the pullback since then, points + %', () => {
+    mockTicks.Z = { ltp: 80, dayHigh: 130, dayLow: 70 };
+    const lines = [line('Z', { buyPrice: 100, buyTime: 5, status: 'CLOSED' as any, soldQty: 65, sellPrice: 110, closedAt: 6 }),
+                   line('Y', { buyPrice: 90, buyTime: 1, status: 'CLOSED' as any, soldQty: 65, sellPrice: 95, closedAt: 2 })];
+    const { getAllByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const ce = getAllByTestId('point-scale')[0];
+    expect(ce.getAttribute('data-from')).toBe('closed');
+    expect(ce.querySelector('[data-mark="now"]')!.textContent).toBe('−20 · −20%');   // 80 vs last buy 100
   });
 });
