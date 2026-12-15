@@ -9,9 +9,12 @@
  *     "stronger / weaker" note from the LAST 5 MINUTES (server chain memory);
  *   - the stretch from yesterday's close to Nifty now is green (above) / red (below);
  *   - Nifty-now marker shows the level, plus the move since the LAST EXIT once there is one;
- *   - trade markers 1, 2, 3… at Nifty's price when the order happened: entry blue,
- *     exit green (profit) / red (loss). Full colour for open trades + the last closed
- *     trade; older trades faded.
+ *   - trade markers 1, 2, 3… at Nifty's price when the order happened, as solid
+ *     arrows pointing at the line: CALLS on the left (▶), PUTS on the right (◀);
+ *     entry blue, exit green (profit) / red (loss) with the points gained / lost.
+ *     Only OPEN trades are in colour; closed ones are grey (Partha 2026-12-15);
+ *   - yesterday's close and today's open markers show how far Nifty now is from
+ *     them, in points and % (Partha 2026-12-15).
  */
 import { useMemo } from 'react';
 import { trpc } from '@/lib/trpc';
@@ -75,24 +78,35 @@ export function sideOI(oi: number, openOI: number, oi5: number | null | undefine
 export interface Marker {
   n: number;
   kind: 'entry' | 'exit';
+  /** Calls sit left of the line, puts right. */
+  side: 'ce' | 'pe';
   price: number;
   tone: 'blue' | 'green' | 'red';
+  /** Exit only: option points gained (+) / lost (−) per unit. */
+  points: number | null;
+  /** Closed trade → grey; only open trades are in colour. */
   faded: boolean;
 }
 
 /** Entry / exit markers for today's lines (numbered in order placed). */
 export function tradeMarkers(lines: LedgerLine[]): Marker[] {
-  const closed = lines.filter((l) => l.status === 'CLOSED' && l.closedAt != null);
-  const lastClosed = closed.reduce<LedgerLine | null>((a, l) => (!a || (l.closedAt ?? 0) > (a.closedAt ?? 0) ? l : a), null);
   const out: Marker[] = [];
   lines.forEach((l, i) => {
-    const faded = !(l.status === 'OPEN' || l === lastClosed);
-    if (l.buyNifty) out.push({ n: i + 1, kind: 'entry', price: l.buyNifty, tone: 'blue', faded });
+    const faded = l.status !== 'OPEN';
+    const side = l.contract.optionType === 'PE' ? 'pe' : 'ce';
+    if (l.buyNifty) out.push({ n: i + 1, kind: 'entry', side, price: l.buyNifty, tone: 'blue', points: null, faded });
     if (l.sellNifty && l.soldQty > 0 && l.sellPrice != null) {
-      out.push({ n: i + 1, kind: 'exit', price: l.sellNifty, tone: l.sellPrice >= l.buyPrice ? 'green' : 'red', faded });
+      const points = Math.round((l.sellPrice - l.buyPrice) * 100) / 100;
+      out.push({ n: i + 1, kind: 'exit', side, price: l.sellNifty, tone: points >= 0 ? 'green' : 'red', points, faded });
     }
   });
   return out;
+}
+
+/** "+12 pts · +0.05%" — how far Nifty now is from a level. */
+export function distance(spot: number, level: number): { pts: number; pct: number } | null {
+  if (!(spot > 0) || !(level > 0)) return null;
+  return { pts: spot - level, pct: ((spot - level) / level) * 100 };
 }
 
 /** Nifty at the most recent exit, if any. */
@@ -264,22 +278,10 @@ export function StrikeLine({
           );
         })}
 
-        {/* trade markers: entries just left of the line, exits just right */}
-        {markers.map((m) => (
-          <div
-            key={`${m.kind}-${m.n}`}
-            data-marker={`${m.kind}-${m.n}`}
-            data-tone={m.tone}
-            data-faded={m.faded || undefined}
-            title={`${m.kind === 'entry' ? 'Entry' : 'Exit'} ${m.n} · Nifty ${fmtNum(m.price)}`}
-            className={`absolute z-[2] left-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white ${
-              m.kind === 'entry' ? '-translate-x-[1.35rem]' : 'translate-x-[0.35rem]'
-            } ${m.tone === 'blue' ? 'bg-info-cyan' : m.tone === 'green' ? 'bg-bullish' : 'bg-bearish'} ${m.faded ? 'opacity-20' : ''}`}
-            style={{ top: y(m.price) }}
-          >
-            {m.n}
-          </div>
-        ))}
+        {/* trade markers: solid arrows pointing at the line — calls left (▶),
+            puts right (◀); entry next to the line, exit one step further out
+            with its points. Closed trades grey (Partha 2026-12-15). */}
+        {markers.map((m) => <TradeArrow key={`${m.kind}-${m.n}`} m={m} top={y(m.price)} />)}
 
         {/* tiny markers on the line: yesterday's close (yellow), today's open
             (green when Nifty is above it now, red when below) — Partha 2026-12-15 */}
@@ -291,6 +293,7 @@ export function StrikeLine({
             style={{ top: y(prevClose) }}
           />
         )}
+        {prevClose > 0 && <LevelLabel mark="prev-close" name="Prev close" level={prevClose} spot={spot} top={y(prevClose)} />}
         {dayOpen > 0 && (
           <div
             data-mark="day-open"
@@ -300,6 +303,7 @@ export function StrikeLine({
             style={{ top: y(dayOpen) }}
           />
         )}
+        {dayOpen > 0 && <LevelLabel mark="day-open" name="Open" level={dayOpen} spot={spot} top={y(dayOpen)} />}
 
         {/* day high ▲ / day low ▼ (Partha 2026-12-15) */}
         {dayHigh > 0 && (
@@ -339,6 +343,64 @@ export function StrikeLine({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Small see-through label beside a level marker: "Open 26,017 · +12 pts · +0.05%". */
+function LevelLabel({ mark, name, level, spot, top }: { mark: string; name: string; level: number; spot: number; top: string }) {
+  const d = distance(spot, level);
+  return (
+    <div
+      data-level-label={mark}
+      className="absolute z-[1] left-1/2 ml-[3.25rem] -translate-y-1/2 whitespace-nowrap rounded bg-background/50 px-1 text-[0.5rem] tabular-nums text-muted-foreground opacity-80"
+      style={{ top }}
+    >
+      {name} {fmtNum(level)}
+      {d && (
+        <span className={`ml-1 ${d.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}>
+          {signed(d.pts)} pts · {signed(d.pct, 2)}%
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Solid arrow pointing at the line; number inside; exit shows its points. */
+function TradeArrow({ m, top }: { m: Marker; top: string }) {
+  const left = m.side === 'ce';
+  // entry right next to the line, exit one arrow further out
+  const gap = m.kind === 'entry' ? '0.3rem' : '2rem';
+  const colour = m.faded
+    ? 'bg-muted-foreground/35 text-background'
+    : m.tone === 'blue' ? 'bg-blue-500 text-white' : m.tone === 'green' ? 'bg-bullish text-white' : 'bg-bearish text-white';
+  const arrow = (
+    <div
+      className={`flex h-4 w-6 items-center text-[0.5625rem] font-bold leading-none ${left ? 'justify-start pl-1' : 'justify-end pr-1'} ${colour}`}
+      style={{ clipPath: left ? 'polygon(0 0, 65% 0, 100% 50%, 65% 100%, 0 100%)' : 'polygon(35% 0, 100% 0, 100% 100%, 35% 100%, 0 50%)' }}
+    >
+      {m.n}
+    </div>
+  );
+  const pts = m.points != null && (
+    <span
+      data-points
+      className={`text-[0.5625rem] font-semibold tabular-nums ${m.faded ? 'text-muted-foreground/60' : m.points >= 0 ? 'text-bullish' : 'text-bearish'}`}
+    >
+      {signed(m.points, 1)}
+    </span>
+  );
+  return (
+    <div
+      data-marker={`${m.kind}-${m.n}`}
+      data-side={m.side}
+      data-tone={m.tone}
+      data-faded={m.faded || undefined}
+      title={`${m.side === 'ce' ? 'CALL' : 'PUT'} ${m.kind === 'entry' ? 'entry' : 'exit'} ${m.n} · Nifty ${fmtNum(m.price)}${m.points != null ? ` · ${signed(m.points, 2)} pts` : ''}`}
+      className={`absolute -translate-y-1/2 flex items-center gap-0.5 ${m.faded ? 'z-[2]' : 'z-[3]'}`}
+      style={left ? { top, right: `calc(50% + ${gap})` } : { top, left: `calc(50% + ${gap})` }}
+    >
+      {left ? <>{pts}{arrow}</> : <>{arrow}{pts}</>}
     </div>
   );
 }

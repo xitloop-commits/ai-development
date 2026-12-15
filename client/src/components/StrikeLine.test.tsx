@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { StrikeLine, lastExitNifty, sideOI, strikeRange, tradeMarkers, fmtOI } from './StrikeLine';
+import { StrikeLine, lastExitNifty, sideOI, strikeRange, tradeMarkers, fmtOI, distance } from './StrikeLine';
 import type { LedgerLine } from '@shared/orderLedger';
 
 const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
@@ -57,19 +57,22 @@ describe('strike line — pure rules', () => {
     expect(fmtOI(1_240_000)).toBe('12.4 L');
   });
 
-  it('markers: entry blue; exit green / red; only open + last closed in full colour', () => {
+  it('markers: calls left / puts right; entry blue; exit green / red with points; only open trades in colour', () => {
+    const PE = { ...line('x').contract, optionType: 'PE' as const };
     const lines = [
       line('A', { buyNifty: 25_900, sellNifty: 25_950, soldQty: 65, sellPrice: 120, status: 'CLOSED', closedAt: 10 }),
-      line('B', { buyNifty: 25_960, sellNifty: 25_930, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 20 }),
-      line('C', { buyNifty: 25_870 }),
+      line('B', { contract: PE, buyNifty: 25_960, sellNifty: 25_930, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 20 }),
+      line('C', { contract: PE, buyNifty: 25_870 }),
     ];
     expect(tradeMarkers(lines)).toEqual([
-      { n: 1, kind: 'entry', price: 25_900, tone: 'blue', faded: true },
-      { n: 1, kind: 'exit', price: 25_950, tone: 'green', faded: true },
-      { n: 2, kind: 'entry', price: 25_960, tone: 'blue', faded: false },
-      { n: 2, kind: 'exit', price: 25_930, tone: 'red', faded: false },
-      { n: 3, kind: 'entry', price: 25_870, tone: 'blue', faded: false },
+      { n: 1, kind: 'entry', side: 'ce', price: 25_900, tone: 'blue', points: null, faded: true },
+      { n: 1, kind: 'exit', side: 'ce', price: 25_950, tone: 'green', points: 20, faded: true },
+      { n: 2, kind: 'entry', side: 'pe', price: 25_960, tone: 'blue', points: null, faded: true },
+      { n: 2, kind: 'exit', side: 'pe', price: 25_930, tone: 'red', points: -10, faded: true },
+      { n: 3, kind: 'entry', side: 'pe', price: 25_870, tone: 'blue', points: null, faded: false },
     ]);
+    expect(distance(25_853.8, 25_900)!.pts).toBeCloseTo(-46.2);
+    expect(distance(0, 25_900)).toBeNull();
     expect(lastExitNifty(lines)).toBe(25_930);
     expect(lastExitNifty([line('X')])).toBeNull();
   });
@@ -111,7 +114,11 @@ describe('strike line — screen', () => {
       <StrikeLine lines={[line('A', { buyNifty: 25_900, sellNifty: 25_880, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 5 })]} />,
     );
     expect(container.querySelector('[data-since]')!.textContent).toBe('−26 pts · −0.10% since last exit');
-    expect(container.querySelector('[data-marker="exit-1"]')!.getAttribute('data-tone')).toBe('red');
+    const exit = container.querySelector('[data-marker="exit-1"]')!;
+    expect(exit.getAttribute('data-tone')).toBe('red');
+    expect(exit.getAttribute('data-side')).toBe('ce');
+    expect(exit.querySelector('[data-points]')!.textContent).toBe('−10.0');
+    expect(exit.hasAttribute('data-faded')).toBe(true); // closed → grey
   });
 
   it("tiny markers: yesterday's close yellow, today's open green / red vs Nifty now, day high / low", () => {
@@ -121,6 +128,9 @@ describe('strike line — screen', () => {
     expect(container.querySelector('[data-mark="day-open"]')!.getAttribute('data-tone')).toBe('red');
     expect(container.querySelector('[data-mark="day-high"]')!.getAttribute('title')).toBe("Today's high 25,960");
     expect(container.querySelector('[data-mark="day-low"]')!.getAttribute('title')).toBe("Today's low 25,820");
+    // how far Nifty now (25,853.8) is from each level
+    expect(container.querySelector('[data-level-label="day-open"]')!.textContent).toBe('Open 25,900−46 pts · −0.18%');
+    expect(container.querySelector('[data-level-label="prev-close"]')!.textContent).toBe('Prev close 25,940−86 pts · −0.33%');
   });
 
   it('clicking the call / put OI picks that strike for the trade panel', () => {

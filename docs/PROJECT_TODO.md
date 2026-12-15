@@ -72,6 +72,10 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   target and date (weekends + holidays skipped). **Holidays come from the APP's list** (`server/holidays.ts` /
   `config/market_holidays.json`), NOT the Excel sheet (Partha 2026-12-15). The app list has **no 2027 dates yet** →
   future rows past Dec 2026 skip weekends only until 2027 holidays are added.
+- *(2026-12-15, strike line changes)* Today's open and yesterday's close markers carry a small label: level + how far
+  Nifty now is from it (points and %). Trade markers are **solid arrows pointing at the line — CALLS left (▶), PUTS
+  right (◀)**; entry blue next to the line, exit (green / red) one step further out **with its option points**.
+  **Only OPEN trades in colour; every closed trade grey** (replaces "open + last closed in colour").
 - **Built 2026-12-15** (left column): `shared/journey.ts` (pure rules: completion, gift days, reserve split,
   clawback/rewind, rate changes by date, fund adds) + `server/journey/journeyRouter.ts` (`journey.get` / `journey.setRates`;
   stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time
