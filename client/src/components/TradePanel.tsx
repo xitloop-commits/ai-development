@@ -588,12 +588,13 @@ function Half({
 const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
 
 /** Exit settings (Partha 2026-12-15): SL ⇄ TSL, target, Super order (default ON). */
-export interface ExitSettings { slMode: 'SL' | 'TSL'; tgtOn: boolean; tgtPct: number; superOn: boolean }
+/** Stop AND target are always on — no stop/target, no order (Partha 2026-12-15). */
+export interface ExitSettings { slMode: 'SL' | 'TSL'; tgtPct: number; superOn: boolean }
 export const DEFAULT_TGT_PCT = 20;
-export const DEFAULT_EXITS: ExitSettings = { slMode: 'SL', tgtOn: false, tgtPct: DEFAULT_TGT_PCT, superOn: true };
+export const DEFAULT_EXITS: ExitSettings = { slMode: 'SL', tgtPct: DEFAULT_TGT_PCT, superOn: true };
 export function validExits(v: unknown): boolean {
   const e = v as ExitSettings;
-  return !!e && typeof e === 'object' && (e.slMode === 'SL' || e.slMode === 'TSL') && typeof e.tgtOn === 'boolean'
+  return !!e && typeof e === 'object' && (e.slMode === 'SL' || e.slMode === 'TSL')
     && typeof e.superOn === 'boolean' && typeof e.tgtPct === 'number' && e.tgtPct >= 1 && e.tgtPct <= 500;
 }
 /** What a panel Buy sends for its exits: stop = buy × (1 − SL%), target = buy × (1 + T%),
@@ -603,7 +604,7 @@ export function buyLevels(price: number, slPct: number, x: ExitSettings) {
   const tsl = x.slMode === 'TSL';
   return {
     stopLossPrice: r2(price * (1 - slPct / 100)),   // always — no stop, no order
-    targetPrice: x.tgtOn ? r2(price * (1 + x.tgtPct / 100)) : null,
+    targetPrice: r2(price * (1 + x.tgtPct / 100)),   // always — no target, no order
     trailingStopEnabled: false,
     ...(tsl ? { trailPercent: slPct } : {}),
     superOrder: x.superOn,
@@ -724,14 +725,12 @@ function TradeSettings({
           %
         </label>
         <label className="flex items-center gap-1 text-muted-foreground" title="Sell when the option is up this % from the buy price">
-          <input data-testid="tgt" type="checkbox" checked={exits.tgtOn} onChange={(e) => setExits({ ...exits, tgtOn: e.target.checked })} />
           Target
           <input
             data-testid="tgt-pct"
             type="number"
             min={1}
             max={500}
-            disabled={!exits.tgtOn}
             value={exits.tgtPct}
             onChange={(e) => setExits({ ...exits, tgtPct: Math.max(1, Math.min(500, Number(e.target.value) || DEFAULT_TGT_PCT)) })}
             className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"

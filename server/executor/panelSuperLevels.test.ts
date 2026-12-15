@@ -10,10 +10,9 @@ describe("panel super order levels", () => {
     expect(panelSuperLevels({ superOrder: false, entryPrice: 100, stopLoss: 80, takeProfit: null }))
       .toEqual({ superOrder: false, stopLoss: 80, takeProfit: null });
   });
-  it("switched-off target → +400%; the stop is never invented (panel requires one)", () => {
-    expect(panelSuperLevels({ superOrder: true, entryPrice: 100, stopLoss: 90, takeProfit: null }))
-      .toMatchObject({ superOrder: true, stopLoss: 90, takeProfit: 500, trailingJump: undefined });
-    expect(panelSuperLevels({ superOrder: true, entryPrice: 100, stopLoss: null, takeProfit: null }).stopLoss).toBeNull();
+  it("stop and target are never invented (panel requires both)", () => {
+    expect(panelSuperLevels({ superOrder: true, entryPrice: 100, stopLoss: null, takeProfit: null }))
+      .toMatchObject({ superOrder: true, stopLoss: null, takeProfit: null, trailingJump: undefined });
     expect(panelSuperLevels({ superOrder: true, entryPrice: 100, stopLoss: 80, takeProfit: 120 }))
       .toMatchObject({ stopLoss: 80, takeProfit: 120 });
   });

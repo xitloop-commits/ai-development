@@ -427,17 +427,19 @@ export const executorRouter = router({
         resolvedStopLoss = aiLevels.stopLoss;
       }
 
-      // ── 5a. T201 trade panel buys MUST carry a stop loss — no stop, no order
-      //     (Partha 2026-12-15). Panel buys are the manualExitOnly ones.
-      if (input.manualExitOnly && isBuy && !(resolvedStopLoss != null && resolvedStopLoss > 0)) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Stop loss is required for trade panel buys — turn on SL and try again.",
-        });
+      // ── 5a. T201 trade panel buys MUST carry a stop loss AND a target — no
+      //     stop/target, no order (Partha 2026-12-15). Panel buys = manualExitOnly.
+      if (input.manualExitOnly && isBuy) {
+        if (!(resolvedStopLoss != null && resolvedStopLoss > 0)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Stop loss is required for trade panel buys." });
+        }
+        if (!(resolvedTakeProfit != null && resolvedTakeProfit > 0)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Target is required for trade panel buys." });
+        }
       }
 
-      // ── 5b. T201 panel Super Order: Dhan needs BOTH legs. A switched-off
-      //     target goes out as a far level that never triggers (Partha 2026-12-15).
+      // ── 5b. T201 panel Super Order: Dhan needs BOTH legs — both always come
+      //     from the panel (step 5a).
       //     Trailing: Dhan keeps the stop gap (buy × stop%) and lifts it by
       //     `trailingJump` ₹ each time the price rises that much — 1% of the buy.
       const sup = panelSuperLevels({
@@ -769,9 +771,8 @@ export const executorRouter = router({
 
 /**
  * T201 trade panel — levels for a Dhan Super Order (Partha 2026-12-15). Dhan
- * needs both a stop and a target: the stop is always the user's (panel buys
- * require one — step 5a); a switched-off target becomes a far level that never
- * triggers (+400% of the buy). TSL → `trailingJump` =
+ * needs both a stop and a target — both are always the user's (panel buys
+ * require them, step 5a; nothing is invented here). TSL → `trailingJump` =
  * 1% of the buy (min ₹0.05). Not a Super Order → levels pass through unchanged.
  */
 export function panelSuperLevels(p: {
@@ -788,7 +789,7 @@ export function panelSuperLevels(p: {
   return {
     superOrder: true,
     stopLoss: p.stopLoss,
-    takeProfit: p.takeProfit != null && p.takeProfit > 0 ? p.takeProfit : r2(p.entryPrice * 5),
+    takeProfit: p.takeProfit,
     trailingJump: p.trailPercent && p.trailPercent > 0 ? Math.max(0.05, r2(p.entryPrice * 0.01)) : undefined,
   };
 }

@@ -206,19 +206,18 @@ describe('trade panel — screen', () => {
     fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
     expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'live', type: 'CALL_BUY', strike: 25_900, qty: 7, contractSecurityId: 'C1',
-      orderType: 'MARKET', manualExitOnly: true, targetPrice: null, stopLossPrice: expect.any(Number), // stop always sent
+      orderType: 'MARKET', manualExitOnly: true, targetPrice: expect.any(Number), stopLossPrice: expect.any(Number), // stop always sent
       superOrder: true,   // Super order is ON by default
     }));
   });
 
   it('exit switches: SL ⇄ TSL, Target %, Super order — sent with the buy, remembered', async () => {
-    const { getByTestId, unmount } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const { getByTestId, queryByTestId, unmount } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
     expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);
-    expect((getByTestId('tgt') as HTMLInputElement).checked).toBe(false);
+    expect(queryByTestId('tgt')).toBeNull();                                   // target always on
     expect(getByTestId('sl-mode').textContent).toBe('SL ⇄');
     fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
     expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄');
-    fireEvent.click(getByTestId('tgt'));
     fireEvent.change(getByTestId('tgt-pct'), { target: { value: '50' } });
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });              // PUT at 80
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({
