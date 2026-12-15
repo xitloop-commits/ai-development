@@ -36,6 +36,13 @@ screen (table code kept, hidden — like the chain). Not built yet; more decisio
    Every money figure shows **before charges (top) and after charges (below)**; hover = charges breakdown.
 13. **"Exit all CALLs" / "Exit all PUTs"** at the top of each half — market, **Ctrl+click only**.
 
+**250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
+5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine
+(`server/portfolio/compounding.ts`). The app's live book is stale: Day 1 on a phantom ₹1,00,000 since 29 Sep, and it
+never sees trades placed from the Dhan app / My orders. **Decision: follow the APP's rules** (clawback rewinds on a
+loss, reserve % from the setting, day completes only with no open trade + target reached), **restart the live
+journey from ₹54,000 on 5 Nov 2026**, fed from actual trades.
+
 **Still to decide:** use of the reserved space above the strike line; journey items from the
 250-day plan (day N, target, progress, loss limit, day complete) — where they go.
 
