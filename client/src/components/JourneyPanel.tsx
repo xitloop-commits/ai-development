@@ -90,27 +90,33 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
           <button data-testid="journey-expand" title={expanded ? 'Show today only' : 'Show all 250 days'} className="text-muted-foreground hover:text-foreground" onClick={() => setExpanded((e) => !e)}>{expanded ? '▴' : '▾'}</button>
         </div>
         {gear && <RatesEditor targetPct={s.targetPct} reservePct={s.reservePct} onDone={() => { setGear(false); void q.refetch(); }} />}
-        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums">
-          <span className="text-muted-foreground">Capital</span><span data-capital className="text-right">{rs(s.dayCapital)}</span>
-          <span className="text-muted-foreground">Target ({s.targetPct}%)</span><span data-target className="text-right font-semibold">{rs(s.target)}</span>
-          <span className="text-muted-foreground">Profit today</span>
-          <span data-profit className="text-right" title="before charges / after charges">
-            <span className={tone(j.gross)}>{signedRs(j.gross)}</span>
-            <span className="text-muted-foreground"> / </span>
-            <b className={tone(j.net)}>{signedRs(j.net)}</b>
-          </span>
-          <span className="text-muted-foreground">Still needed</span><span data-needed className="text-right">{rs(j.stillNeeded)}</span>
-          <span className="text-muted-foreground">Reserve ({s.reservePct}%)</span><span data-reserve className="text-right">{rs(s.reserve)}</span>
-        </div>
-        {/* progress: green toward the target, red side for a loss */}
-        <div data-progress={Math.round(pct)} className="relative h-2 rounded bg-secondary/60 overflow-hidden">
+        {/* ONE bar (Partha 2026-12-15): green fill toward the target, red fill from
+            the other end for a loss; after-charges profit / target written on it.
+            Capital, reserve, before-charges + still needed on hover. */}
+        <div
+          data-progress={Math.round(pct)}
+          data-status={j.status}
+          title={[
+            `Capital ${rs(s.dayCapital)} · target ${s.targetPct}%`,
+            `Profit before charges ${signedRs(j.gross)} · after ${signedRs(j.net)}`,
+            `Still needed ${rs(j.stillNeeded)}`,
+            `Reserve ${rs(s.reserve)} (${s.reservePct}%)`,
+            STATUS_TEXT[j.status],
+          ].join('\n')}
+          className="relative h-5 rounded bg-secondary/60 overflow-hidden"
+        >
           {pct >= 0
-            ? <div className="absolute inset-y-0 left-0 bg-bullish" style={{ width: `${pct}%` }} />
-            : <div className="absolute inset-y-0 left-0 bg-bearish" style={{ width: `${-pct}%` }} />}
+            ? <div className="absolute inset-y-0 left-0 bg-bullish/70" style={{ width: `${pct}%` }} />
+            : <div className="absolute inset-y-0 right-0 bg-bearish/70" style={{ width: `${-pct}%` }} />}
+          <div data-bar-text className="relative z-[1] h-full flex items-center justify-center gap-1 text-[0.6875rem] font-semibold tabular-nums text-foreground">
+            <span className={j.net < 0 ? 'text-bearish brightness-150' : ''}>{signedRs(j.net)}</span>
+            <span className="text-muted-foreground">/</span>
+            <span>{rs(s.target)}</span>
+          </div>
         </div>
-        <div data-status={j.status} className={`text-[0.625rem] font-semibold ${j.status === 'in_progress' ? 'text-muted-foreground' : 'text-bullish'}`}>
-          {STATUS_TEXT[j.status]}
-        </div>
+        {j.status !== 'in_progress' && (
+          <div className="text-[0.625rem] font-semibold text-bullish">{STATUS_TEXT[j.status]}</div>
+        )}
       </div>
 
       {/* ── full 250-day grid ── */}

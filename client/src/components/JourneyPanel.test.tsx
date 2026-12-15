@@ -53,15 +53,17 @@ describe('journey column', () => {
     expect(t.open).toEqual({ net: 650, count: 1 });
   });
 
-  it('shows the current day: Day 1 of 250, ₹54,000, target ₹2,700, profit, still needed, days left', () => {
+  it('one simple bar: Day 1 of 250, days left, profit after charges / target on the bar; rest on hover', () => {
     const { container } = render(<JourneyPanel lines={LINES} />);
     expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1 of 250');
-    expect(container.querySelector('[data-capital]')!.textContent).toBe('₹54,000');
-    expect(container.querySelector('[data-target]')!.textContent).toBe('₹2,700');
-    expect(container.querySelector('[data-profit]')!.textContent).toContain('+₹1,950');
-    expect(container.querySelector('[data-needed]')!.textContent).toBe('₹750');
     expect(container.querySelector('[data-remaining]')!.textContent).toBe('250 days left');
-    expect(container.querySelector('[data-status]')!.getAttribute('data-status')).toBe('in_progress');
+    const bar = container.querySelector('[data-progress]')!;
+    expect(container.querySelector('[data-bar-text]')!.textContent).toBe('+₹1,950/₹2,700');
+    expect(bar.getAttribute('data-progress')).toBe('72');
+    expect(bar.getAttribute('data-status')).toBe('in_progress');
+    expect(bar.getAttribute('title')).toContain('Capital ₹54,000');
+    expect(bar.getAttribute('title')).toContain('Still needed ₹750');
+    expect(container.querySelector('[data-capital]')).toBeNull(); // no more rows
   });
 
   it('expand shows all 250 days with today highlighted', () => {

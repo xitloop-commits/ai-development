@@ -78,6 +78,9 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   the open marker. Trade markers are **tiny triangles like the day-low ▼, pointing at the line — CALLS left (▶), PUTS
   right (◀)**, **no trade number** — exit points just beside; entry blue next to the line, exit (green / red) one step further out **with its option points**.
   **Open trades + the last closed trade in colour; older trades grey** (Partha 2026-12-15, briefly "only open").
+- *(2026-12-15)* Current-day view simplified to **ONE bar**: "Day N of 250 · date · N days left ⚙ ▾" then a bar with
+  green fill toward the target (red from the other end for a loss) and "after-charges profit / target" written on it.
+  Capital, reserve, before-charges, still needed + status on hover; "target reached — close open trades" shown below.
 - **Built 2026-12-15** (left column): `shared/journey.ts` (pure rules: completion, gift days, reserve split,
   clawback/rewind, rate changes by date, fund adds) + `server/journey/journeyRouter.ts` (`journey.get` / `journey.setRates`;
   stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time
