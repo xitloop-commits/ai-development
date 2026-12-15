@@ -34,6 +34,13 @@ import { daysWithFills, fillsForDay, saveOrderFill } from "./orderFillModel";
 
 const log = createLogger("BSA", "OrderLedger");
 const PRIMARY = "dhan-primary-ac";
+/** Nifty 50 index on Dhan — kept subscribed all session by the chain recorder. */
+const NIFTY_SEGMENT = "IDX_I";
+const NIFTY_ID = "13";
+const niftyNow = (): number | undefined => {
+  const t = tickBus.getLatestTick(NIFTY_SEGMENT, NIFTY_ID);
+  return t && t.ltp > 0 ? t.ltp : undefined;
+};
 /** Safety re-read of the trade book (orders the live messages may have missed). */
 const BOOK_REFRESH_MS = 5 * 60_000;
 /** After a failed read (e.g. 429), wait at least this long before the next one. */
@@ -97,7 +104,7 @@ function exchangeOf(securityId: string): string {
  * order's CUMULATIVE traded quantity and average price, so the message simply
  * replaces what we know about that order (never adds to it).
  */
-export function applyOrderUpdate(orders: Map<string, LedgerFill>, u: any, now = Date.now()): boolean {
+export function applyOrderUpdate(orders: Map<string, LedgerFill>, u: any, now = Date.now(), niftyNow?: number): boolean {
   const qty = Number(u?.filledQuantity ?? 0);
   const price = Number(u?.averagePrice ?? 0);
   const side = u?.transactionType;
@@ -114,6 +121,8 @@ export function applyOrderUpdate(orders: Map<string, LedgerFill>, u: any, now = 
     time: had?.time ?? (u.timestamp || now),
     exchange: had?.exchange ?? exchangeOf(String(u.securityId)),
     productType: u.productType ?? had?.productType,
+    // Nifty when the order first showed up (≈ when it happened — messages land within a second).
+    nifty: had?.nifty ?? (niftyNow && niftyNow > 0 ? niftyNow : undefined),
   });
   return true;
 }
@@ -174,7 +183,7 @@ class OrderLedgerService {
     tickBus.on("orderUpdate", (u: any) => {
       if (u?.brokerId !== PRIMARY) return;
       this.rollDay();
-      if (applyOrderUpdate(this.orders, u)) this.persist(this.orders.get(String(u.orderId))!);
+      if (applyOrderUpdate(this.orders, u, Date.now(), niftyNow())) this.persist(this.orders.get(String(u.orderId))!);
     });
   }
 
@@ -210,7 +219,7 @@ class OrderLedgerService {
           const had = this.orders.get(o.orderId);
           // Keep the bigger fill (the live message may already know more); the
           // book's time is the real exchange time.
-          if (!had || o.qty >= had.qty) this.orders.set(o.orderId, { ...o, exchange: o.exchange ?? had?.exchange });
+          if (!had || o.qty >= had.qty) this.orders.set(o.orderId, { ...o, exchange: o.exchange ?? had?.exchange, nifty: had?.nifty });
           else had.time = Math.min(had.time, o.time);
           this.persist(this.orders.get(o.orderId)!);
         }

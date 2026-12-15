@@ -25,6 +25,8 @@ export interface LedgerFill {
   time: number;
   exchange?: string;
   productType?: string;
+  /** Nifty 50 index price when the order happened (T201 strike line); absent if unknown. */
+  nifty?: number;
 }
 
 export interface LedgerContract {
@@ -63,6 +65,9 @@ export interface LedgerLine {
   /** This line's share of the sell orders' charges. */
   sellCharges: number;
   chargesBreakdown: ChargeBreakdown[];
+  /** Nifty 50 at the buy, and at the (last) sell — where the strike line marks entry / exit. */
+  buyNifty: number | null;
+  sellNifty: number | null;
 }
 
 export interface Ledger {
@@ -133,6 +138,8 @@ export function buildLedger(
         buyCharges: c.total,
         sellCharges: 0,
         chargesBreakdown: c.breakdown.map((b) => ({ ...b })),
+        buyNifty: o.nifty && o.nifty > 0 ? o.nifty : null,
+        sellNifty: null,
       };
       lines.push(line);
       byId.set(line.id, line);
@@ -171,6 +178,7 @@ export function buildLedger(
       line.sellPrice = round2((prevValue + o.price * q) / line.soldQty);
       line.sellCharges = round2(line.sellCharges + sc.total * share);
       mergeBreakdown(line.chargesBreakdown, sc.breakdown, share);
+      if (o.nifty && o.nifty > 0) line.sellNifty = o.nifty;
       if (line.soldQty >= line.qty) {
         line.status = "CLOSED";
         line.closedAt = o.time;

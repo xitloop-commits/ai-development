@@ -1,0 +1,294 @@
+/**
+ * Strike line — the middle of the new main screen (T201, Partha 2026-12-15).
+ *
+ * A VERTICAL Nifty 50 price scale (three-column layout, Partha 2026-12-15):
+ *   - centre = strike nearest YESTERDAY'S close; higher strikes up, lower down;
+ *   - ±300 points (13 strikes), widening when Nifty or a trade marker goes beyond;
+ *   - strikes are horizontal ticks across the line — long at every 100, short at 50;
+ *   - call OI LEFT of each tick, put OI RIGHT: positions, today's change %, and a
+ *     "stronger / weaker" note from the LAST 5 MINUTES (server chain memory);
+ *   - the stretch from yesterday's close to Nifty now is green (above) / red (below);
+ *   - Nifty-now marker shows the level, plus the move since the LAST EXIT once there is one;
+ *   - trade markers 1, 2, 3… at Nifty's price when the order happened: entry blue,
+ *     exit green (profit) / red (loss). Full colour for open trades + the last closed
+ *     trade; older trades faded.
+ */
+import { useMemo } from 'react';
+import { trpc } from '@/lib/trpc';
+import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
+import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
+import { istToday, pickExpiries } from '@shared/chainLadder';
+import type { LedgerLine } from '@shared/orderLedger';
+
+const NIFTY_ID = '13';
+const NIFTY_SEG = 'IDX_I';
+const FNO = 'NSE_FNO';
+const STEP = 50;
+const HALF_RANGE = 300;
+
+interface ChainRow {
+  strike: number;
+  callOI: number; callOIChange: number; callSecurityId?: string;
+  putOI: number; putOIChange: number; putSecurityId?: string;
+}
+type Memory = Record<string, { oi5: number | null }>;
+
+export interface SideOI {
+  oi: number;
+  /** Today's change %, vs yesterday's close OI. null when unknown. */
+  chgPct: number | null;
+  /** Last 5 minutes: OI rising = stronger, falling = weaker. */
+  trend: 'stronger' | 'weaker' | null;
+}
+
+// ─── Pure helpers (tested) ────────────────────────────────────────
+export function fmtOI(n: number): string {
+  const a = Math.abs(n);
+  if (a >= 1e7) return `${(n / 1e7).toFixed(2)} Cr`;
+  if (a >= 1e5) return `${(n / 1e5).toFixed(1)} L`;
+  if (a >= 1e3) return `${(n / 1e3).toFixed(1)} K`;
+  return `${Math.round(n)}`;
+}
+const fmtNum = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const signed = (n: number, d = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(d)}`;
+
+/** Strike range: ±300 around the centre strike, widened (in 50s) to include every given price. */
+export function strikeRange(centre: number, include: number[]): { lo: number; hi: number } {
+  let lo = centre - HALF_RANGE;
+  let hi = centre + HALF_RANGE;
+  for (const p of include) {
+    if (!(p > 0)) continue;
+    if (p < lo) lo = Math.floor(p / STEP) * STEP;
+    if (p > hi) hi = Math.ceil(p / STEP) * STEP;
+  }
+  return { lo, hi };
+}
+
+export function sideOI(oi: number, openOI: number, oi5: number | null | undefined): SideOI {
+  return {
+    oi,
+    chgPct: openOI > 0 ? ((oi - openOI) / openOI) * 100 : null,
+    trend: oi5 == null || oi5 <= 0 || oi === oi5 ? null : oi > oi5 ? 'stronger' : 'weaker',
+  };
+}
+
+export interface Marker {
+  n: number;
+  kind: 'entry' | 'exit';
+  price: number;
+  tone: 'blue' | 'green' | 'red';
+  faded: boolean;
+}
+
+/** Entry / exit markers for today's lines (numbered in order placed). */
+export function tradeMarkers(lines: LedgerLine[]): Marker[] {
+  const closed = lines.filter((l) => l.status === 'CLOSED' && l.closedAt != null);
+  const lastClosed = closed.reduce<LedgerLine | null>((a, l) => (!a || (l.closedAt ?? 0) > (a.closedAt ?? 0) ? l : a), null);
+  const out: Marker[] = [];
+  lines.forEach((l, i) => {
+    const faded = !(l.status === 'OPEN' || l === lastClosed);
+    if (l.buyNifty) out.push({ n: i + 1, kind: 'entry', price: l.buyNifty, tone: 'blue', faded });
+    if (l.sellNifty && l.soldQty > 0 && l.sellPrice != null) {
+      out.push({ n: i + 1, kind: 'exit', price: l.sellNifty, tone: l.sellPrice >= l.buyPrice ? 'green' : 'red', faded });
+    }
+  });
+  return out;
+}
+
+/** Nifty at the most recent exit, if any. */
+export function lastExitNifty(lines: LedgerLine[]): number | null {
+  let best: LedgerLine | null = null;
+  for (const l of lines) if (l.sellNifty && l.closedAt != null && (!best || l.closedAt > (best.closedAt ?? 0))) best = l;
+  return best?.sellNifty ?? null;
+}
+
+// ─── Component ────────────────────────────────────────────────────
+export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
+  // Nearest expiry's chain: strikes + leg IDs (+ OI fallbacks before ticks arrive).
+  const expiryQuery = trpc.broker.expiryList.useQuery(
+    { underlying: NIFTY_ID, exchangeSegment: NIFTY_SEG },
+    { staleTime: 60_000, refetchOnWindowFocus: false },
+  );
+  const expiry = useMemo(() => pickExpiries(expiryQuery.data ?? [], istToday())[0] ?? '', [expiryQuery.data]);
+  const chainQuery = trpc.broker.optionChain.useQuery(
+    { underlying: NIFTY_ID, expiry, exchangeSegment: NIFTY_SEG },
+    { enabled: !!expiry, refetchInterval: 15_000, refetchOnWindowFocus: false },
+  );
+  const rows = (chainQuery.data?.rows ?? []) as ChainRow[];
+
+  // Nifty now + yesterday's close (live index tick).
+  useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 250);
+  const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
+  const spot = idx && idx.ltp > 0 ? idx.ltp : 0;
+  const prevClose = idx && idx.prevClose > 0 ? idx.prevClose : 0;
+  const anchor = prevClose || spot;
+  const centre = anchor > 0 ? Math.round(anchor / STEP) * STEP : 0;
+
+  const markers = useMemo(() => tradeMarkers(lines), [lines]);
+  const exitNifty = useMemo(() => lastExitNifty(lines), [lines]);
+  const { lo, hi } = useMemo(
+    () => strikeRange(centre, [spot, ...markers.map((m) => m.price)]),
+    [centre, spot, markers],
+  );
+  const strikes = useMemo(() => {
+    const s: number[] = [];
+    if (centre > 0) for (let k = lo; k <= hi; k += STEP) s.push(k);
+    return s;
+  }, [centre, lo, hi]);
+
+  // Live feed for the legs on screen (+ the index).
+  const inView = useMemo(() => rows.filter((r) => r.strike >= lo && r.strike <= hi), [rows, lo, hi]);
+  const legSig = inView.map((r) => `${r.callSecurityId ?? ''}|${r.putSecurityId ?? ''}`).join(',');
+  const subs = useMemo<SubscribeInstrument[]>(() => {
+    const out: SubscribeInstrument[] = [{ securityId: NIFTY_ID, exchange: NIFTY_SEG, mode: 'ticker' }];
+    for (const pair of legSig ? legSig.split(',') : []) {
+      const [ce, pe] = pair.split('|');
+      if (ce) out.push({ securityId: ce, exchange: FNO, mode: 'full' });
+      if (pe) out.push({ securityId: pe, exchange: FNO, mode: 'full' });
+    }
+    return out;
+  }, [legSig]);
+  useFeedSubscriptions(subs);
+  const legIds = useMemo(() => subs.filter((s) => s.exchange === FNO).map((s) => s.securityId), [subs]);
+  const tickV = useTicksVersion(useMemo(() => legIds.map((id) => `${FNO}:${id}`), [legIds]), 500);
+  const memoryQuery = trpc.broker.chainMemory.useQuery(
+    { securityIds: legIds },
+    { enabled: legIds.length > 0, refetchInterval: 15_000, refetchOnWindowFocus: false },
+  );
+  const memory = memoryQuery.data as Memory | undefined;
+
+  const oiBy = useMemo(() => {
+    const m = new Map<number, { ce: SideOI | null; pe: SideOI | null }>();
+    const leg = (id: string | undefined, restOI: number, restChg: number): SideOI | null => {
+      const t = id ? getTickFromStore(FNO, id) : undefined;
+      const oi = t && t.oi > 0 ? t.oi : restOI;
+      if (!(oi > 0)) return null;
+      const openOI = t && t.prevOI > 0 ? t.prevOI : restOI - restChg;
+      return sideOI(oi, openOI, id ? memory?.[id]?.oi5 : null);
+    };
+    for (const r of inView) {
+      m.set(r.strike, { ce: leg(r.callSecurityId, r.callOI, r.callOIChange), pe: leg(r.putSecurityId, r.putOI, r.putOIChange) });
+    }
+    return m;
+    // tickV: re-read OI whenever a leg ticks
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inView, memory, tickV]);
+
+  if (!(centre > 0)) {
+    return (
+      <div data-testid="strike-line" className="h-full flex items-center justify-center text-[0.75rem] text-muted-foreground">
+        Waiting for Nifty…
+      </div>
+    );
+  }
+
+  // Vertical: higher strikes at the TOP (Partha 2026-12-15, three-column layout).
+  const y = (p: number) => `${(((hi - p) / (hi - lo)) * 100).toFixed(3)}%`;
+  const up = spot >= anchor;
+  const segLo = Math.min(anchor, spot || anchor);
+  const segHi = Math.max(anchor, spot || anchor);
+  const since = exitNifty && spot > 0 ? { pts: spot - exitNifty, pct: ((spot - exitNifty) / exitNifty) * 100 } : null;
+
+  return (
+    <div data-testid="strike-line" className="relative h-full w-full select-none">
+      {/* inner area keeps the top / bottom labels inside the column */}
+      <div className="absolute inset-x-0 top-6 bottom-6">
+        {/* the line */}
+        <div className="absolute top-0 bottom-0 left-1/2 w-[2px] -translate-x-1/2 bg-border" />
+        {/* yesterday's close → now */}
+        {spot > 0 && (
+          <div
+            data-move={up ? 'up' : 'down'}
+            className={`absolute left-1/2 w-[4px] -translate-x-1/2 rounded ${up ? 'bg-bullish' : 'bg-bearish'}`}
+            style={{ top: y(segHi), height: `calc(${y(segLo)} - ${y(segHi)})` }}
+          />
+        )}
+
+        {/* strikes: call OI left · tick + strike · put OI right */}
+        {strikes.map((k) => {
+          const major = k % 100 === 0;
+          const o = oiBy.get(k);
+          return (
+            <div
+              key={k}
+              data-strike={k}
+              data-major={major || undefined}
+              className="absolute inset-x-0 -translate-y-1/2 flex items-center"
+              style={{ top: y(k) }}
+            >
+              <div className="flex-1 flex justify-end pr-2">
+                <OIBlock side="ce" v={o?.ce ?? null} />
+              </div>
+              <div className="relative w-[5.5rem] flex items-center justify-center">
+                <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[2px] ${major ? 'w-16 bg-foreground/80' : 'w-8 bg-muted-foreground/70'}`} />
+                <span className={`relative z-[1] rounded bg-background px-1 tabular-nums ${major ? 'text-[0.6875rem] font-bold text-foreground' : 'text-[0.5625rem] text-muted-foreground'}`}>
+                  {k.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="flex-1 flex justify-start pl-2">
+                <OIBlock side="pe" v={o?.pe ?? null} />
+              </div>
+            </div>
+          );
+        })}
+
+        {/* trade markers: entries just left of the line, exits just right */}
+        {markers.map((m) => (
+          <div
+            key={`${m.kind}-${m.n}`}
+            data-marker={`${m.kind}-${m.n}`}
+            data-tone={m.tone}
+            data-faded={m.faded || undefined}
+            title={`${m.kind === 'entry' ? 'Entry' : 'Exit'} ${m.n} · Nifty ${fmtNum(m.price)}`}
+            className={`absolute z-[2] left-1/2 -translate-y-1/2 flex h-4 w-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white ${
+              m.kind === 'entry' ? '-translate-x-[1.35rem]' : 'translate-x-[0.35rem]'
+            } ${m.tone === 'blue' ? 'bg-info-cyan' : m.tone === 'green' ? 'bg-bullish' : 'bg-bearish'} ${m.faded ? 'opacity-20' : ''}`}
+            style={{ top: y(m.price) }}
+          >
+            {m.n}
+          </div>
+        ))}
+
+        {/* yesterday's close */}
+        {prevClose > 0 && (
+          <div className="absolute left-1/2 -translate-y-1/2 translate-x-[3.25rem] text-[0.5625rem] text-muted-foreground whitespace-nowrap" style={{ top: y(anchor) }}>
+            prev close {fmtNum(prevClose)}
+          </div>
+        )}
+
+        {/* Nifty now */}
+        {spot > 0 && (
+          <div data-testid="nifty-now" className="absolute z-[3] left-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center" style={{ top: y(spot) }}>
+            <div className="whitespace-nowrap rounded border border-border bg-background/95 px-1.5 text-[0.75rem] font-bold tabular-nums shadow">
+              <span className={up ? 'text-bullish' : 'text-bearish'}>●</span> {fmtNum(spot)}
+              {since && (
+                <span data-since className={`ml-1.5 text-[0.6875rem] ${since.pts >= 0 ? 'text-bullish' : 'text-bearish'}`}>
+                  {signed(since.pts)} pts · {signed(since.pct, 2)}% since last exit
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function OIBlock({ side, v }: { side: 'ce' | 'pe'; v: SideOI | null }) {
+  if (!v) return null;
+  const parts = [
+    <span key="tr" data-trend={v.trend ?? undefined} className={v.trend === 'stronger' ? 'text-foreground font-semibold' : 'text-muted-foreground'}>
+      {v.trend === 'stronger' ? 'stronger ▲' : v.trend === 'weaker' ? 'weaker ▼' : ''}
+    </span>,
+    <span key="chg" data-oi-chg className="text-muted-foreground">{v.chgPct == null ? '—' : `${signed(v.chgPct, 1)}%`}</span>,
+    <span key="oi" data-oi className={`font-semibold ${side === 'ce' ? 'text-bullish' : 'text-bearish'}`}>{fmtOI(v.oi)}</span>,
+  ];
+  // Reads towards the line: calls "note · % · OI |", puts "| OI · % · note".
+  return (
+    <div data-side={side} className="flex items-center gap-1.5 text-[0.625rem] tabular-nums whitespace-nowrap">
+      {side === 'ce' ? parts : parts.slice().reverse()}
+    </div>
+  );
+}
+
+export default StrikeLine;

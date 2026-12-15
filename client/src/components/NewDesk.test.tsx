@@ -91,10 +91,14 @@ describe('no-AI redesign', () => {
     expect(SHOW_AI).toBe(false);
   });
 
-  it('NewDesk does not scroll and shows ONLY the My orders screen (T200)', () => {
+  it('NewDesk (T201): 250-day plan · strike line · trade panel, left to right — no scroll', () => {
     const { container } = render(<NewDesk />);
     expect(screen.getByTestId('new-desk').className).toContain('overflow-hidden');
-    expect(screen.getByTestId('my-orders')).toBeInTheDocument();
+    const order = Array.from(screen.getByTestId('new-desk').children).map((c) => c.getAttribute('data-testid'));
+    expect(order).toEqual(['journey-area', 'strike-line-area', 'trade-panel-area']);
+    expect(screen.getByTestId('strike-line')).toBeInTheDocument();
+    // kept but not shown
+    expect(container.querySelector('[data-testid="my-orders"]')).toBeNull();
     expect(container.querySelector('[data-testid="chain-ladder"]')).toBeNull();
   });
 

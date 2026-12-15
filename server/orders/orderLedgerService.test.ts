@@ -46,4 +46,13 @@ describe("applyOrderUpdate", () => {
     applyOrderUpdate(m, msg({ orderId: "S1", transactionType: "SELL", averagePrice: 160 }));
     expect(m.get("S1")).toMatchObject({ side: "SELL", qty: 65, price: 160 });
   });
+
+  it("stamps Nifty's price when the order first shows up, and keeps it on later messages (T201)", () => {
+    const m = new Map<string, LedgerFill>();
+    applyOrderUpdate(m, msg({ filledQuantity: 65, averagePrice: 150 }), 1000, 25_130.5);
+    applyOrderUpdate(m, msg({ filledQuantity: 130, averagePrice: 151 }), 2000, 25_190);
+    expect(m.get("O1")!.nifty).toBe(25_130.5);
+    applyOrderUpdate(m, msg({ orderId: "O2" }), 3000, undefined);
+    expect(m.get("O2")!.nifty).toBeUndefined();
+  });
 });

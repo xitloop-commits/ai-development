@@ -153,4 +153,15 @@ describe("tick rules", () => {
       { securityId: "CE25100", qty: 65, lines: [{ lineId: "L6", qty: 65 }] },
     ]);
   });
+
+  it("each line carries Nifty at its entry and at its exit (T201 strike line)", () => {
+    const fills = [
+      { ...fill("B1", "CE25000", "BUY", 1, 100), nifty: 25_100 },
+      { ...fill("B2", "CE25000", "BUY", 1, 105) },
+      { ...fill("S1", "CE25000", "SELL", 1, 120), nifty: 25_160 },
+    ];
+    const { lines } = buildLedger(fills, [], contractOf, DEFAULT_CHARGES);
+    expect(lines[0]).toMatchObject({ buyNifty: 25_100, sellNifty: 25_160, status: "CLOSED" });
+    expect(lines[1]).toMatchObject({ buyNifty: null, sellNifty: null, status: "OPEN" });
+  });
 });

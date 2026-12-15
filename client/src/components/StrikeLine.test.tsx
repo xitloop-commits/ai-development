@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+/**
+ * T201 — Strike line behaviours agreed with Partha 2026-12-15.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { StrikeLine, lastExitNifty, sideOI, strikeRange, tradeMarkers, fmtOI } from './StrikeLine';
+import type { LedgerLine } from '@shared/orderLedger';
+
+const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
+  id, securityId: id, exchange: 'NSE_FNO', productType: 'INTRADAY',
+  contract: { label: id, underlying: 'NIFTY', strike: 25900, optionType: 'CE', expiry: '2026-12-15', lotSize: 65 },
+  qty: 65, buyPrice: 100, buyTime: 1, soldQty: 0, sellPrice: null, closedAt: null, status: 'OPEN',
+  buyCharges: 25, sellCharges: 0, chargesBreakdown: [], buyNifty: null, sellNifty: null,
+  ...extra,
+});
+
+// Yesterday's close 25,940 → centre 25,950; Nifty now 25,853.8 (down).
+const IDX = { ltp: 25_853.8, prevClose: 25_940 };
+const ROWS = [25_900, 25_950].map((strike) => ({
+  strike,
+  callOI: 1_000_000, callOIChange: 200_000, callSecurityId: `C${strike}`,
+  putOI: 500_000, putOIChange: -100_000, putSecurityId: `P${strike}`,
+}));
+const TICKS: Record<string, any> = {
+  'IDX_I:13': IDX,
+  'NSE_FNO:C25900': { oi: 1_200_000, prevOI: 1_000_000 },
+};
+const MEMORY = { C25900: { oi5: 1_100_000 }, P25900: { oi5: 600_000 } };
+
+vi.mock('@/lib/trpc', () => ({
+  trpc: {
+    broker: {
+      expiryList: { useQuery: () => ({ data: ['2026-12-15', '2026-12-22'] }) },
+      optionChain: { useQuery: () => ({ data: { rows: ROWS } }) },
+      chainMemory: { useQuery: () => ({ data: MEMORY }) },
+    },
+  },
+}));
+vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
+vi.mock('@/hooks/useTickStream', () => ({
+  useTicksVersion: () => 0,
+  getTickFromStore: (ex: string, id: string) => TICKS[`${ex}:${id}`],
+}));
+
+describe('strike line — pure rules', () => {
+  it('±300 around the centre; widens in 50s to include Nifty and markers', () => {
+    expect(strikeRange(25_950, [25_853.8])).toEqual({ lo: 25_650, hi: 26_250 });
+    expect(strikeRange(25_950, [25_600, 26_281])).toEqual({ lo: 25_600, hi: 26_300 });
+  });
+
+  it('OI change % is today vs yesterday; the note follows the last 5 minutes', () => {
+    expect(sideOI(1_200_000, 1_000_000, 1_100_000)).toEqual({ oi: 1_200_000, chgPct: 20, trend: 'stronger' });
+    expect(sideOI(400_000, 500_000, 600_000).trend).toBe('weaker');
+    expect(sideOI(400_000, 0, null)).toEqual({ oi: 400_000, chgPct: null, trend: null });
+    expect(fmtOI(12_400_000)).toBe('1.24 Cr');
+    expect(fmtOI(1_240_000)).toBe('12.4 L');
+  });
+
+  it('markers: entry blue; exit green / red; only open + last closed in full colour', () => {
+    const lines = [
+      line('A', { buyNifty: 25_900, sellNifty: 25_950, soldQty: 65, sellPrice: 120, status: 'CLOSED', closedAt: 10 }),
+      line('B', { buyNifty: 25_960, sellNifty: 25_930, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 20 }),
+      line('C', { buyNifty: 25_870 }),
+    ];
+    expect(tradeMarkers(lines)).toEqual([
+      { n: 1, kind: 'entry', price: 25_900, tone: 'blue', faded: true },
+      { n: 1, kind: 'exit', price: 25_950, tone: 'green', faded: true },
+      { n: 2, kind: 'entry', price: 25_960, tone: 'blue', faded: false },
+      { n: 2, kind: 'exit', price: 25_930, tone: 'red', faded: false },
+      { n: 3, kind: 'entry', price: 25_870, tone: 'blue', faded: false },
+    ]);
+    expect(lastExitNifty(lines)).toBe(25_930);
+    expect(lastExitNifty([line('X')])).toBeNull();
+  });
+});
+
+describe('strike line — screen', () => {
+  it('13 strikes centred on yesterday\'s close; 100s are major ticks', () => {
+    const { container } = render(<StrikeLine lines={[]} />);
+    const strikes = Array.from(container.querySelectorAll('[data-strike]'));
+    expect(strikes.map((s) => Number(s.getAttribute('data-strike')))).toEqual(
+      Array.from({ length: 13 }, (_, i) => 25_650 + i * 50),
+    );
+    expect(container.querySelector('[data-strike="25900"]')!.hasAttribute('data-major')).toBe(true);
+    expect(container.querySelector('[data-strike="25950"]')!.hasAttribute('data-major')).toBe(false);
+  });
+
+  it('call OI above, put OI below, with today\'s % and the 5-minute note', () => {
+    const { container } = render(<StrikeLine lines={[]} />);
+    const s = container.querySelector('[data-strike="25900"]')!;
+    const ce = s.querySelector('[data-side="ce"]')!;
+    const pe = s.querySelector('[data-side="pe"]')!;
+    expect(ce.querySelector('[data-oi]')!.textContent).toBe('12.0 L'); // live tick
+    expect(ce.querySelector('[data-oi-chg]')!.textContent).toBe('+20.0%');
+    expect(ce.querySelector('[data-trend]')!.textContent).toBe('stronger ▲');
+    expect(pe.querySelector('[data-oi]')!.textContent).toBe('5.0 L'); // chain fallback
+    expect(pe.querySelector('[data-oi-chg]')!.textContent).toBe('−16.7%'); // 5.0 L vs 6.0 L open
+    expect(pe.querySelector('[data-trend]')!.textContent).toBe('weaker ▼');
+    // call block left of the tick, put block right
+    const kids = Array.from(s.children);
+    expect(kids[0].contains(ce)).toBe(true);
+    expect(kids[2].contains(pe)).toBe(true);
+  });
+
+  it('red when Nifty is below yesterday\'s close; shows the level, then the move since the last exit', () => {
+    const { container, rerender } = render(<StrikeLine lines={[]} />);
+    expect(container.querySelector('[data-move]')!.getAttribute('data-move')).toBe('down');
+    expect(screen.getByTestId('nifty-now').textContent).toBe('● 25,853.8');
+    rerender(
+      <StrikeLine lines={[line('A', { buyNifty: 25_900, sellNifty: 25_880, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 5 })]} />,
+    );
+    expect(container.querySelector('[data-since]')!.textContent).toBe('−26 pts · −0.10% since last exit');
+    expect(container.querySelector('[data-marker="exit-1"]')!.getAttribute('data-tone')).toBe('red');
+  });
+});

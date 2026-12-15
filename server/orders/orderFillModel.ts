@@ -26,6 +26,8 @@ const orderFillSchema = new Schema<OrderFillDoc>(
     time: { type: Number, required: true },
     exchange: { type: String, default: "NSE_FNO" },
     productType: { type: String, default: "INTRADAY" },
+    /** Nifty 50 when the order happened (T201); unset for orders first seen via the trade book. */
+    nifty: { type: Number },
     contract: {
       label: String,
       underlying: String,
@@ -45,7 +47,11 @@ export const OrderFillModel =
 export async function saveOrderFill(doc: OrderFillDoc): Promise<void> {
   const had = await OrderFillModel.findOne({ orderId: doc.orderId }, { qty: 1 }).lean();
   if (had && had.qty > doc.qty) return;
-  await OrderFillModel.updateOne({ orderId: doc.orderId }, { $set: doc }, { upsert: true });
+  // Never wipe a Nifty price we already saved (a later trade-book read doesn't know it).
+  const { nifty, ...rest } = doc;
+  const set: Record<string, unknown> = { ...rest };
+  if (nifty && nifty > 0) set.nifty = nifty;
+  await OrderFillModel.updateOne({ orderId: doc.orderId }, { $set: set }, { upsert: true });
 }
 
 export async function fillsForDay(day: string): Promise<OrderFillDoc[]> {
