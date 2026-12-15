@@ -28,6 +28,8 @@ const orderFillSchema = new Schema<OrderFillDoc>(
     productType: { type: String, default: "INTRADAY" },
     /** Nifty 50 when the order happened (T201); unset for orders first seen via the trade book. */
     nifty: { type: Number },
+    /** Overnight position carried in (made-up start-of-day BUY at Dhan's buy average). */
+    carried: { type: Boolean },
     contract: {
       label: String,
       underlying: String,

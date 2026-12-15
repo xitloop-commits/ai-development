@@ -124,6 +124,10 @@ export interface Position {
   status: PositionStatus;
   createdAt: number; // UTC ms
   updatedAt: number; // UTC ms
+  /** Overnight buy carried in from an earlier day: quantity + average price (Dhan only; T201). */
+  carryBuyQty?: number;
+  carryBuyAvg?: number;
+  productType?: string;
 }
 
 // ─── Margin / Funds ─────────────────────────────────────────────

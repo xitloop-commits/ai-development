@@ -56,6 +56,34 @@ export interface LedgerSnapshot extends Ledger {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/** 09:00 IST on `day` — before any trade, so a carried-in buy is always first. */
+export function dayStartMs(day: string): number {
+  return Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), 3, 30);
+}
+
+/** Made-up start-of-day BUYs for overnight positions carried in (pure; tested). */
+export function carryFills(
+  positions: Array<{ securityId?: string; exchange?: string; productType?: string; carryBuyQty?: number; carryBuyAvg?: number }>,
+  day: string,
+): LedgerFill[] {
+  const out: LedgerFill[] = [];
+  for (const p of positions) {
+    if (!p.securityId || !(p.carryBuyQty && p.carryBuyQty > 0) || !(p.carryBuyAvg && p.carryBuyAvg > 0)) continue;
+    out.push({
+      orderId: `CF-${day}-${p.securityId}-${p.productType ?? ""}`,
+      securityId: String(p.securityId),
+      side: "BUY",
+      qty: p.carryBuyQty,
+      price: Math.round(p.carryBuyAvg * 100) / 100,
+      time: dayStartMs(day),
+      exchange: p.exchange ?? "NSE_FNO",
+      productType: p.productType,
+      carried: true,
+    });
+  }
+  return out;
+}
+
 export function contractFromScrip(securityId: string): LedgerContract | undefined {
   const s = getScripBySecurityId(securityId);
   if (!s || (s.optionType !== "CE" && s.optionType !== "PE")) return undefined;
@@ -192,6 +220,26 @@ class OrderLedgerService {
     this.localAt = 0;
   }
 
+  /**
+   * Overnight positions carried in (T201, Partha 2026-12-15): a made-up BUY at
+   * the start of the day at Dhan's buy average, so selling it today counts like
+   * Dhan counts it. Saved like any order, so a restart / later day rebuilds it.
+   */
+  private async loadCarry(day: string): Promise<void> {
+    try {
+      const positions = await getAdapter("live").getPositions();
+      if (day !== this.day) return;
+      for (const f of carryFills(positions, day)) {
+        if (this.orders.has(f.orderId)) continue;
+        this.orders.set(f.orderId, f);
+        this.persist(f);
+        log.info(`carried-in position ${f.securityId}: ${f.qty} @ ${f.price.toFixed(2)}`);
+      }
+    } catch (e: any) {
+      log.warn(`positions read (carried-in) failed: ${e?.message ?? e}`);
+    }
+  }
+
   /** Read Dhan's trade book: fills missed by the live messages (e.g. before start). */
   private loadBook(): Promise<void> {
     if (this.bookInflight) return this.bookInflight;
@@ -223,6 +271,7 @@ class OrderLedgerService {
           else had.time = Math.min(had.time, o.time);
           this.persist(this.orders.get(o.orderId)!);
         }
+        await this.loadCarry(day);
         this.bookLoaded = true;
         this.bookAt = Date.now();
         this.lastBookError = null;

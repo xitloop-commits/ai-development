@@ -27,6 +27,12 @@ export interface LedgerFill {
   productType?: string;
   /** Nifty 50 index price when the order happened (T201 strike line); absent if unknown. */
   nifty?: number;
+  /**
+   * An overnight position carried IN from an earlier day (T201, Partha 2026-12-15):
+   * a made-up BUY at the start of the day at Dhan's buy average, so today's sell of
+   * it counts like Dhan counts it. Its buy charges were paid that earlier day → 0.
+   */
+  carried?: boolean;
 }
 
 export interface LedgerContract {
@@ -68,6 +74,8 @@ export interface LedgerLine {
   /** Nifty 50 at the buy, and at the (last) sell — where the strike line marks entry / exit. */
   buyNifty: number | null;
   sellNifty: number | null;
+  /** Bought on an earlier day and carried in overnight (see LedgerFill.carried). */
+  carried?: boolean;
 }
 
 export interface Ledger {
@@ -121,7 +129,7 @@ export function buildLedger(
     if (!contract) continue; // not an option we can name — not on this screen
 
     if (o.side === "BUY") {
-      const c = estimateSingleLegCharges(o.price, o.qty, true, rates);
+      const c = o.carried ? { total: 0, breakdown: [] as ChargeBreakdown[] } : estimateSingleLegCharges(o.price, o.qty, true, rates);
       const line: LedgerLine = {
         id: o.orderId,
         securityId: o.securityId,
@@ -140,6 +148,7 @@ export function buildLedger(
         chargesBreakdown: c.breakdown.map((b) => ({ ...b })),
         buyNifty: o.nifty && o.nifty > 0 ? o.nifty : null,
         sellNifty: null,
+        ...(o.carried ? { carried: true } : {}),
       };
       lines.push(line);
       byId.set(line.id, line);

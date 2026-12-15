@@ -842,6 +842,8 @@ export class DhanAdapter implements BrokerAdapter {
         ltp: 0, // Will be updated via WebSocket
         pnl: totalPnl,
         pnlPercent: Math.round(pnlPercent * 100) / 100,
+        ...carryIn(entry),
+        productType: entry.productType,
         status: entry.netQty === 0 ? "CLOSED" as const : "OPEN" as const,
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -1882,4 +1884,20 @@ export function dhanIstToMs(s?: string | null): number | null {
   if (!m) return null;
   const [, y, mo, d, h, mi, se] = m.map(Number);
   return Date.UTC(y, mo - 1, d, h, mi, se) - 330 * 60_000;
+}
+
+/**
+ * Overnight buy carried in from an earlier day (T201, Partha 2026-12-15): Dhan's
+ * carry-forward fields when sent, else total buys minus today's buys. Unknown →
+ * nothing (never guessed).
+ */
+export function carryIn(e: DhanPositionEntry): { carryBuyQty?: number; carryBuyAvg?: number } {
+  if ((e.carryForwardBuyQty ?? 0) > 0 && (e.carryForwardBuyValue ?? 0) > 0) {
+    return { carryBuyQty: e.carryForwardBuyQty, carryBuyAvg: e.carryForwardBuyValue! / e.carryForwardBuyQty! };
+  }
+  if (e.dayBuyQty == null) return {};
+  const q = (e.buyQty ?? 0) - e.dayBuyQty;
+  if (!(q > 0)) return {};
+  const value = (e.buyAvg ?? 0) * (e.buyQty ?? 0) - (e.dayBuyAvg ?? 0) * e.dayBuyQty;
+  return value > 0 ? { carryBuyQty: q, carryBuyAvg: value / q } : {};
 }

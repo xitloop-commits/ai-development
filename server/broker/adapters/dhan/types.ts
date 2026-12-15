@@ -152,6 +152,8 @@ export interface DhanPositionEntry {
   unrealizedProfit: number;
   dayBuyQty?: number;
   dayBuyAvg?: number;
+  carryForwardBuyQty?: number;
+  carryForwardBuyValue?: number;
   daySellQty?: number;
   daySellAvg?: number;
   multiplier?: number;

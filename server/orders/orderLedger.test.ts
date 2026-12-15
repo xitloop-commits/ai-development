@@ -165,3 +165,31 @@ describe("tick rules", () => {
     expect(lines[1]).toMatchObject({ buyNifty: null, sellNifty: null, status: "OPEN" });
   });
 });
+
+// ─── T201: overnight positions carried in (Partha 2026-12-15) ─────────
+import { carryFills, dayStartMs } from "./orderLedgerService";
+import { carryIn } from "../broker/adapters/dhan/index";
+import { buildLedger as buildLedgerCF, lineMoney as lineMoneyCF } from "../../shared/orderLedger";
+import { DEFAULT_CHARGES as RATES_CF } from "../../shared/chargesEngine";
+
+describe("carried-in overnight position", () => {
+  it("Dhan carry-forward fields → qty + average; else total buys minus today's; unknown → nothing", () => {
+    expect(carryIn({ carryForwardBuyQty: 195, carryForwardBuyValue: 195 * 236.88, buyQty: 195, buyAvg: 236.88 } as any))
+      .toEqual({ carryBuyQty: 195, carryBuyAvg: 236.88 });
+    expect(carryIn({ buyQty: 260, buyAvg: 200, dayBuyQty: 65, dayBuyAvg: 120 } as any))
+      .toEqual({ carryBuyQty: 195, carryBuyAvg: (260 * 200 - 65 * 120) / 195 });
+    expect(carryIn({ buyQty: 195, buyAvg: 236.88 } as any)).toEqual({});
+  });
+
+  it("today's sell of it pairs with a start-of-day buy at Dhan's average, no buy charges", () => {
+    const day = "2026-12-15";
+    const cf = carryFills([{ securityId: "58704", exchange: "NSE_FNO", productType: "MARGIN", carryBuyQty: 195, carryBuyAvg: 236.8833 }], day);
+    expect(cf).toEqual([{ orderId: "CF-2026-12-15-58704-MARGIN", securityId: "58704", side: "BUY", qty: 195, price: 236.88, time: dayStartMs(day), exchange: "NSE_FNO", productType: "MARGIN", carried: true }]);
+    const sell = { orderId: "S1", securityId: "58704", side: "SELL" as const, qty: 195, price: 294.5, time: dayStartMs(day) + 900_000 };
+    const contract = { label: "NIFTY 25850 CE · 22 Dec", underlying: "NIFTY", strike: 25850, optionType: "CE" as const, expiry: "2026-12-22", lotSize: 65 };
+    const { lines, unmatchedSellQty } = buildLedgerCF([...cf, sell], [], () => contract, RATES_CF);
+    expect(unmatchedSellQty).toBe(0);
+    expect(lines[0]).toMatchObject({ status: "CLOSED", carried: true, buyCharges: 0, soldQty: 195 });
+    expect(Math.round(lineMoneyCF(lines[0], null).profit)).toBe(11_236); // Dhan: 11,235 (avg rounded to paise)
+  });
+});

@@ -94,6 +94,10 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   re-read from Dhan whenever a trade opens or closes; parts on hover). Bottom-left (`FooterProfit.tsx`): **past
   months = one total each; current month = one box per trading day**, today live incl. open trades; after charges,
   before/charges/trades on hover; counted from the journey start (15 Dec 2026).
+- *(2026-12-15)* **Overnight positions carried in COUNT** (Partha): a sell of a position bought on an earlier day
+  pairs with a made-up start-of-day BUY (`CF-<day>-<secId>-<product>`, 09:00 IST) at **Dhan's buy average**, buy
+  charges 0 (paid that earlier day); saved in `order_fills` (`carried: true`) so restarts rebuild it. Source: Dhan
+  positions carry-forward fields, else total buys − today's buys. Checked 15 Dec: ₹32,845 gross vs Dhan ₹32,848.
 - *(2026-12-15)* **Survives restarts on any day:** journey = config (Mongo `journey_config`) + saved orders
   (`order_fills` + `sell_links`). Checked: today's 17 trades rebuilt from saved data alone = identical to live (same
   close times, ₹15,664 gross). Screen re-reads every minute (date rollover if left open). **Gap:** a day the app never
