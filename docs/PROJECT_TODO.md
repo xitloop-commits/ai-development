@@ -90,8 +90,8 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   **"Show all trades" switch** (top right of the strike line, default OFF, remembered): off = only open trades + the
   last closed trade on the line; on = every trade (older grey).
 - *(2026-12-15)* Current-day view simplified to **ONE bar**: "Day N of 250 · date · N days left ⚙" then a bar with
-  green fill toward the target: **0 at the left end, target at the right end, profit (after charges) above the fill's
-  edge, "₹N to go" centred in the empty part**; a loss = all-red bar with the loss shown and "to go" in the middle.
+  green fill toward the target: *(revised same day)* **"₹N to go" ABOVE the bar at the right end; profit (after
+  charges) BELOW the bar at the fill's edge; target below at the right end; no 0 marker**; a loss = all-red bar.
   Capital, reserve, before-charges, still needed + status on hover; "target reached — close open trades" shown below.
   The **full 250-day table is always shown under the bar** (no expand button), scrolled to today; **each date shown
   once** (repeat rows for days done the same date stay blank).

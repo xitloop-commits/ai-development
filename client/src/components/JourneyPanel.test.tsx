@@ -60,11 +60,17 @@ describe('journey column', () => {
     expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1 of 250');
     expect(container.querySelector('[data-remaining]')!.textContent).toBe('250 days left');
     const bar = container.querySelector('[data-progress]')!;
-    expect(container.querySelector('[data-mark-zero]')!.textContent).toBe('0');
+    expect(container.querySelector('[data-mark-zero]')).toBeNull();
     expect(container.querySelector('[data-mark-target]')!.textContent).toBe('₹2,700');
-    expect(container.querySelector('[data-mark-profit]')!.textContent).toBe('+₹1,950');
-    expect(container.querySelector('[data-mark-needed]')!.textContent).toBe('₹750 to go');
-    expect((container.querySelector('[data-mark-needed]') as HTMLElement).style.left).toContain('72.22');
+    // profit below the bar at the fill edge; "to go" above the bar, right end
+    const profit = container.querySelector('[data-mark-profit]') as HTMLElement;
+    expect(profit.textContent).toBe('+₹1,950');
+    expect(profit.className).toContain('bottom-0');
+    expect(profit.getAttribute('data-at')).toBe('72.22');
+    const needed = container.querySelector('[data-mark-needed]') as HTMLElement;
+    expect(needed.textContent).toBe('₹750 to go');
+    expect(needed.className).toContain('top-0');
+    expect(needed.className).toContain('right-0');
     expect(bar.getAttribute('data-progress')).toBe('72');
     expect(bar.getAttribute('data-status')).toBe('in_progress');
     expect(bar.getAttribute('title')).toContain('Capital ₹54,000');

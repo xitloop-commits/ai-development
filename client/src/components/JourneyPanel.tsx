@@ -97,9 +97,9 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
           <button data-testid="journey-gear" title="Daily target % and reserve %" className="text-muted-foreground hover:text-foreground" onClick={() => setGear((g) => !g)}>⚙</button>
         </div>
         {gear && <RatesEditor targetPct={s.targetPct} reservePct={s.reservePct} onDone={() => { setGear(false); void q.refetch(); }} />}
-        {/* ONE bar (Partha 2026-12-15): 0 at the left end, target at the right end,
-            after-charges profit above the fill's edge, "₹N to go" centred in the empty
-            part; a loss = all-red bar. Capital, reserve, before-charges on hover. */}
+        {/* ONE bar (Partha 2026-12-15): "₹N to go" above the bar at the right end;
+            after-charges profit BELOW the bar at the fill's edge; target below at the
+            right end; no 0 marker; a loss = all-red bar. Capital, reserve, before-charges on hover. */}
         <div
           data-progress={Math.round(pct)}
           data-status={j.status}
@@ -112,31 +112,23 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
           ].join('\n')}
           className="relative pt-3.5 pb-3"
         >
-          {/* profit marker above the fill's edge (Partha 2026-12-15) */}
-          <span
-            data-mark-profit
-            className={`absolute top-0 -translate-x-1/2 whitespace-nowrap text-[0.625rem] font-semibold leading-none tabular-nums ${tone(j.net)}`}
-            style={{ left: `clamp(1.25rem, ${fill}%, calc(100% - 1.25rem))` }}
-          >{signedRs(j.net)}</span>
+          {/* still needed — above the bar, right end (Partha 2026-12-15) */}
+          {fill < 100 && (
+            <span data-mark-needed className="absolute top-0 right-0 text-[0.5625rem] font-semibold leading-none tabular-nums text-muted-foreground">
+              {rs(j.stillNeeded)} to go
+            </span>
+          )}
           <div className="relative h-4 rounded bg-secondary/60 overflow-hidden">
             <div className={`absolute inset-y-0 left-0 ${j.net < 0 ? 'bg-bearish/70' : 'bg-bullish/70'}`} style={{ width: `${j.net < 0 ? 100 : fill}%` }} />
-            {/* still needed — centred in the part not yet filled */}
-            {j.net >= 0 && fill < 100 && (
-              <span
-                data-mark-needed
-                className="absolute inset-y-0 flex items-center justify-center text-[0.5625rem] font-semibold tabular-nums text-muted-foreground"
-                style={{ left: `${fill}%`, right: 0 }}
-              >{rs(j.stillNeeded)} to go</span>
-            )}
-            {j.net < 0 && (
-              <span data-mark-needed className="absolute inset-0 flex items-center justify-center text-[0.5625rem] font-semibold tabular-nums text-white">
-                {rs(j.stillNeeded)} to go
-              </span>
-            )}
             {fill > 0 && fill < 100 && <div className="absolute inset-y-0 w-[2px] bg-foreground/80" style={{ left: `calc(${fill}% - 1px)` }} />}
           </div>
-          {/* scale: 0 at the left end, target at the right end */}
-          <span data-mark-zero className="absolute bottom-0 left-0 text-[0.5625rem] leading-none text-muted-foreground">0</span>
+          {/* profit below the bar at the fill's edge; target at the right end (no 0 marker) */}
+          <span
+            data-mark-profit
+            data-at={(j.net < 0 ? 0 : fill).toFixed(2)}
+            className={`absolute bottom-0 -translate-x-1/2 whitespace-nowrap text-[0.625rem] font-semibold leading-none tabular-nums ${tone(j.net)}`}
+            style={{ left: `clamp(1.75rem, ${j.net < 0 ? 0 : fill}%, calc(100% - 4.5rem))` }}
+          >{signedRs(j.net)}</span>
           <span data-mark-target className="absolute bottom-0 right-0 text-[0.5625rem] leading-none font-semibold tabular-nums">{rs(s.target)}</span>
         </div>
         {j.status !== 'in_progress' && (
