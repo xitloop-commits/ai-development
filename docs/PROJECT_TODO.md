@@ -82,7 +82,8 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   green fill toward the target: **0 at the left end, target at the right end, profit (after charges) above the fill's
   edge, "₹N to go" centred in the empty part**; a loss = all-red bar with the loss shown and "to go" in the middle.
   Capital, reserve, before-charges, still needed + status on hover; "target reached — close open trades" shown below.
-  The **full 250-day table is always shown under the bar** (no expand button), scrolled to today.
+  The **full 250-day table is always shown under the bar** (no expand button), scrolled to today; **each date shown
+  once** (repeat rows for days done the same date stay blank).
 - **Built 2026-12-15** (left column): `shared/journey.ts` (pure rules: completion, gift days, reserve split,
   clawback/rewind, rate changes by date, fund adds) + `server/journey/journeyRouter.ts` (`journey.get` / `journey.setRates`;
   stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time

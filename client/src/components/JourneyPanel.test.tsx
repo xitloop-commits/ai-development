@@ -88,4 +88,12 @@ describe('journey column', () => {
     await Promise.resolve();
     expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 10 });
   });
+
+  it('the table shows each date only once', () => {
+    // 2 × target booked today → Day 1 + Day 2 done on 15/12, Day 3 current on 15/12
+    const lines = [line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 186, closedAt: T0 + 60_000 })];
+    const { container } = render(<JourneyPanel lines={lines} />);
+    const dates = Array.from(container.querySelectorAll('[data-grid-row] [data-date]')).slice(0, 4).map((d) => d.textContent);
+    expect(dates).toEqual(['15/12/26', '', '', '16/12/26']);
+  });
 });

@@ -160,7 +160,7 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
         {['Day', 'Date', 'Capital', 'Target', 'Profit', 'Needed', 'Reserve', 'Status'].map((h) => <span key={h} className="text-right pr-1 first:text-left">{h}</span>)}
       </div>
       <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <div
             key={r.day}
             ref={r.status === 'current' ? cur : undefined}
@@ -171,7 +171,8 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
             style={{ gridTemplateColumns: GRID_COLS }}
           >
             <span>{r.day}</span>
-            <span className="text-right pr-1">{dmy(r.date)}</span>
+            {/* a date shows once — repeats (several days done the same date) stay blank */}
+            <span data-date className="text-right pr-1">{i > 0 && rows[i - 1].date === r.date ? '' : dmy(r.date)}</span>
             <span className="text-right pr-1">{rs(r.capital)}</span>
             <span className="text-right pr-1">{rs(r.target)}</span>
             <span className={`text-right pr-1 ${r.status === 'gift' ? 'text-bullish' : r.profit != null ? tone(r.profit) : ''}`}>{r.profit == null ? '' : rs(r.profit)}</span>
