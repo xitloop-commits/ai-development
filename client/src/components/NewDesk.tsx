@@ -37,7 +37,7 @@ export function NewDesk() {
       <section data-testid="journey-area" className="w-[30%] min-w-0 h-full overflow-hidden border-r border-border/40">
         <JourneyPanel lines={lines} />
       </section>
-      <section data-testid="strike-line-area" className="w-[35%] min-w-0">
+      <section data-testid="strike-line-area" className="w-[20%] min-w-0">
         <StrikeLine lines={lines} picked={strikes} onPick={pick} showAll={showAll} />
       </section>
       <section data-testid="trade-panel-area" className="flex-1 min-w-0 border-l border-border/40">
