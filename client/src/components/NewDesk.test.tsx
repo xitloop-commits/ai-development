@@ -51,7 +51,9 @@ vi.mock('@/lib/trpc', () => ({
       expiryList: { useQuery: () => ({ data: EXPIRIES, isError: false }) },
       optionChain: { useQuery: () => ({ data: CHAIN, isError: false }) },
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
+      margin: { useQuery: () => ({ data: { available: 50_000 }, refetch: () => {} }) },
     },
+    executor: { placeTrade: { useMutation: () => ({ mutateAsync: async () => ({}) }) } },
     myOrders: {
       days: { useQuery: () => ({ data: [] }) },
       ledger: { useQuery: () => ({ data: { lines: [], unmatchedSellQty: 0 }, isLoading: false, isError: false, refetch: () => {} }) },

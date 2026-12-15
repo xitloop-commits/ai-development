@@ -1,0 +1,412 @@
+/**
+ * Trade panel — right column of the new main screen (T201, Partha 2026-12-15).
+ *
+ * CALL on top, PUT below. Each half:
+ *   - strike: starts at-the-money; ▲ / ▼ move it 50 points; clicking the call
+ *     (left) / put (right) OI on the strike line picks it too;
+ *   - expiry: nearest, with a switch for next week's;
+ *   - size: % of the Dhan AVAILABLE balance (100/75/50/25/10/5, default 50) →
+ *     lots, after a small buffer (charges + 2% price cushion). Balance read at
+ *     start and again after every trade closes;
+ *   - stop-loss checkbox, OFF by default, with a % box;
+ *   - Buy = MARKET, no confirm, Ctrl+click only;
+ *   - open trades of that side: #, strike, lots, points, % on capital used,
+ *     % on whole capital (balance at day open), profit ₹ — before / after
+ *     charges — and Exit (Ctrl+click); "Exit all" for the side (Ctrl+click).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { trpc } from '@/lib/trpc';
+import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
+import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
+import { istToday, pickExpiries } from '@shared/chainLadder';
+import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
+import { lineMoney, type LedgerLine } from '@shared/orderLedger';
+
+const NIFTY_ID = '13';
+const NIFTY_SEG = 'IDX_I';
+const FNO = 'NSE_FNO';
+const STEP = 50;
+export const PCTS = [100, 75, 50, 25, 10, 5] as const;
+export const DEFAULT_PCT = 50;
+/** Price cushion: the fill can be a little above the price we saw. */
+const CUSHION = 0.02;
+export const DEFAULT_SL_PCT = 20;
+/**
+ * Buy stays OFF until the server side is ready (MARKET order type + no
+ * automatic "rider" exits for manual trades) — T201 step 2, 2026-12-15.
+ */
+export const BUY_ENABLED = false;
+
+export type Side = 'ce' | 'pe';
+
+// ─── Pure helpers (tested) ────────────────────────────────────────
+/**
+ * Most lots that fit in `pct`% of the balance, leaving room for the buy's
+ * charges and a 2% price cushion (so the order isn't refused for funds).
+ */
+export function sizeLots(balance: number, pct: number, price: number, lotSize: number, rates: ChargeRate[] = DEFAULT_CHARGES): number {
+  const budget = (balance * pct) / 100;
+  if (!(budget > 0) || !(price > 0) || !(lotSize > 0)) return 0;
+  let n = Math.floor(budget / (price * (1 + CUSHION) * lotSize));
+  while (n > 0) {
+    const qty = n * lotSize;
+    const cost = qty * price * (1 + CUSHION) + estimateSingleLegCharges(price, qty, true, rates).total;
+    if (cost <= budget) return n;
+    n -= 1;
+  }
+  return 0;
+}
+
+export const atmStrike = (spot: number) => (spot > 0 ? Math.round(spot / STEP) * STEP : 0);
+
+/** A Ctrl (or ⌘) click — the only way to send an order from this panel. */
+export const isOrderClick = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
+
+export interface RowMoney {
+  points: number;
+  profit: number;
+  net: number;
+  pctUsed: number;
+  pctUsedNet: number;
+  pctWhole: number | null;
+  pctWholeNet: number | null;
+  charges: number;
+}
+
+export function rowMoney(line: LedgerLine, ltp: number | null, dayOpenBalance: number | null): RowMoney {
+  const m = lineMoney(line, ltp);
+  const used = m.invested;
+  const whole = dayOpenBalance && dayOpenBalance > 0 ? dayOpenBalance : null;
+  return {
+    points: m.points,
+    profit: m.profit,
+    net: m.net,
+    charges: m.charges,
+    pctUsed: used > 0 ? (m.profit / used) * 100 : 0,
+    pctUsedNet: used > 0 ? (m.net / used) * 100 : 0,
+    pctWhole: whole ? (m.profit / whole) * 100 : null,
+    pctWholeNet: whole ? (m.net / whole) * 100 : null,
+  };
+}
+
+// ─── Formatting ───────────────────────────────────────────────────
+const sign = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '');
+const rs = (n: number) => `${sign(n)}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
+const pc = (n: number | null) => (n == null ? '—' : `${sign(n)}${Math.abs(n).toFixed(2)}%`);
+const pts = (n: number) => `${sign(n)}${Math.abs(n).toFixed(2)}`;
+const tone = (n: number | null) => (n == null || n === 0 ? 'text-muted-foreground' : n > 0 ? 'text-bullish' : 'text-bearish');
+
+interface ChainRow {
+  strike: number;
+  callSecurityId?: string; putSecurityId?: string;
+  callLTP: number; putLTP: number;
+}
+
+// ─── Panel ────────────────────────────────────────────────────────
+export function TradePanel({
+  lines,
+  strikes,
+  onStrike,
+}: {
+  lines: LedgerLine[];
+  /** Picked strike per side (null = follow at-the-money). */
+  strikes: Record<Side, number | null>;
+  onStrike: (side: Side, strike: number | null) => void;
+}) {
+  // Nifty now → at-the-money default.
+  useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 1000);
+  const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
+  const atm = atmStrike(idx?.ltp ?? 0);
+
+  // Expiries: nearest + next.
+  const expiryQuery = trpc.broker.expiryList.useQuery(
+    { underlying: NIFTY_ID, exchangeSegment: NIFTY_SEG },
+    { staleTime: 60_000, refetchOnWindowFocus: false },
+  );
+  const expiries = useMemo(() => pickExpiries(expiryQuery.data ?? [], istToday(), 2), [expiryQuery.data]);
+
+  // Dhan available balance — at start, then after every trade close.
+  const marginQuery = trpc.broker.margin.useQuery({ channel: 'live' }, { refetchOnWindowFocus: false, staleTime: Infinity });
+  const balance = marginQuery.data?.available ?? 0;
+  const closedCount = useMemo(() => lines.filter((l) => l.status === 'CLOSED').length, [lines]);
+  const lastClosed = useRef(closedCount);
+  useEffect(() => {
+    if (closedCount > lastClosed.current) void marginQuery.refetch();
+    lastClosed.current = closedCount;
+  }, [closedCount, marginQuery]);
+  // Whole capital = the first balance read today (kept for the day).
+  const dayOpenBalance = useMemo(() => {
+    if (!(balance > 0)) return null;
+    const key = `t201.dayOpenBalance.${istToday()}`;
+    try {
+      const saved = Number(window.localStorage.getItem(key));
+      if (saved > 0) return saved;
+      window.localStorage.setItem(key, String(balance));
+    } catch { /* private mode etc. — use the live figure */ }
+    return balance;
+  }, [balance]);
+
+  const exitMutation = trpc.myOrders.exitLines.useMutation();
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const exit = useCallback(async (ids: string[]) => {
+    if (!ids.length) return;
+    setBusy((b) => new Set([...Array.from(b), ...ids]));
+    try {
+      const r = await exitMutation.mutateAsync({ lineIds: ids });
+      if (r.failed?.length) toast.error(`Exit failed: ${r.failed.map((f: any) => f.error).join('; ')}`);
+      else toast.success(`Exit sent (${ids.length} line${ids.length > 1 ? 's' : ''})`);
+    } catch (e: any) {
+      toast.error(`Exit failed: ${e?.message ?? e}`);
+    } finally {
+      setBusy((b) => { const n = new Set(b); ids.forEach((i) => n.delete(i)); return n; });
+    }
+  }, [exitMutation]);
+
+  const common = { lines, expiries, atm, balance, dayOpenBalance, exit, busy };
+  return (
+    <div data-testid="trade-panel" className="h-full w-full flex flex-col">
+      <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} {...common} />
+      <div className="h-px bg-border shrink-0" />
+      <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} {...common} />
+      <div className="shrink-0 border-t border-border/60 px-3 py-1 text-[0.625rem] text-muted-foreground flex justify-between">
+        <span>Dhan available <b data-balance className="text-foreground tabular-nums">₹{Math.round(balance).toLocaleString('en-IN')}</b></span>
+        <span>at day open <span className="tabular-nums">{dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}</span></span>
+      </div>
+    </div>
+  );
+}
+
+function Half({
+  side, strike, onStrike, lines, expiries, atm, balance, dayOpenBalance, exit, busy,
+}: {
+  side: Side;
+  strike: number | null;
+  onStrike: (k: number | null) => void;
+  lines: LedgerLine[];
+  expiries: string[];
+  atm: number;
+  balance: number;
+  dayOpenBalance: number | null;
+  exit: (ids: string[]) => void;
+  busy: Set<string>;
+}) {
+  const isCall = side === 'ce';
+  const label = isCall ? 'CALL' : 'PUT';
+  const [pct, setPct] = useState<number>(DEFAULT_PCT);
+  const [nextWeek, setNextWeek] = useState(false);
+  const [slOn, setSlOn] = useState(false);
+  const [slPct, setSlPct] = useState<number>(DEFAULT_SL_PCT);
+  const [sending, setSending] = useState(false);
+
+  const k = strike ?? atm;
+  const expiry = expiries[nextWeek ? 1 : 0] ?? '';
+  const chainQuery = trpc.broker.optionChain.useQuery(
+    { underlying: NIFTY_ID, expiry, exchangeSegment: NIFTY_SEG },
+    { enabled: !!expiry, refetchInterval: 15_000, refetchOnWindowFocus: false },
+  );
+  const rows = (chainQuery.data?.rows ?? []) as ChainRow[];
+  const lotSize = (chainQuery.data as any)?.lotSize > 0 ? (chainQuery.data as any).lotSize : 65;
+  const row = rows.find((r) => r.strike === k);
+  const secId = row ? (isCall ? row.callSecurityId : row.putSecurityId) : undefined;
+
+  // Live price of the picked contract + of this side's open trades.
+  const open = useMemo(
+    () => lines.filter((l) => l.status === 'OPEN' && l.contract.optionType === (isCall ? 'CE' : 'PE')),
+    [lines, isCall],
+  );
+  const seqOf = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
+  const subSig = [secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`)].filter(Boolean).sort().join(',');
+  const subs = useMemo<SubscribeInstrument[]>(
+    () => Array.from(new Set(subSig ? subSig.split(',') : [])).map((key) => {
+      const [exchange, securityId] = key.split(':');
+      return { exchange, securityId, mode: 'full' as const };
+    }),
+    [subSig],
+  );
+  useFeedSubscriptions(subs);
+  useTicksVersion(useMemo(() => (subSig ? subSig.split(',') : []), [subSig]), 300);
+
+  const tick = secId ? getTickFromStore(FNO, secId) : undefined;
+  const price = tick && tick.ltp > 0 ? tick.ltp : row ? (isCall ? row.callLTP : row.putLTP) : 0;
+  const lots = sizeLots(balance, pct, price, lotSize);
+
+  const place = trpc.executor.placeTrade.useMutation();
+  const buy = async (e: React.MouseEvent) => {
+    if (!isOrderClick(e)) {
+      toast.message('Hold Ctrl and click to buy');
+      return;
+    }
+    if (!(lots > 0) || !(price > 0) || !secId || !expiry) return;
+    setSending(true);
+    try {
+      await place.mutateAsync({
+        channel: 'live',
+        instrument: 'NIFTY50',
+        type: isCall ? 'CALL_BUY' : 'PUT_BUY',
+        strike: k,
+        entryPrice: price,
+        expiry,
+        contractSecurityId: secId,
+        qty: lots,
+        lotSize,
+        // Manual trades: no automatic target; stop-loss only when ticked (Partha 2026-12-15).
+        targetPrice: null,
+        stopLossPrice: slOn ? Math.round(price * (1 - slPct / 100) * 100) / 100 : null,
+        trailingStopEnabled: false,
+        orderType: 'MARKET',
+      } as any);
+      toast.success(`Buy sent: ${lots} lot${lots > 1 ? 's' : ''} NIFTY ${k} ${isCall ? 'CE' : 'PE'}`);
+    } catch (err: any) {
+      toast.error(`Buy failed: ${err?.message ?? err}`);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const openIds = open.map((l) => l.id);
+  return (
+    <section data-half={side} className="flex-1 min-h-0 flex flex-col px-3 py-2 gap-2">
+      {/* header: side · strike ▲▼ · expiry */}
+      <div className="flex items-center gap-2">
+        <span className={`text-[0.8125rem] font-bold tracking-wider ${isCall ? 'text-bullish' : 'text-bearish'}`}>{label}</span>
+        <div className="flex items-center gap-1">
+          <span data-strike-pick className="text-[0.875rem] font-bold tabular-nums">{k ? k.toLocaleString('en-IN') : '—'}</span>
+          <div className="flex flex-col leading-none">
+            <button data-testid={`${side}-up`} className="text-[0.5625rem] text-muted-foreground hover:text-foreground" onClick={() => onStrike(k + STEP)}>▲</button>
+            <button data-testid={`${side}-down`} className="text-[0.5625rem] text-muted-foreground hover:text-foreground" onClick={() => onStrike(k - STEP)}>▼</button>
+          </div>
+          {strike != null && strike !== atm && (
+            <button className="ml-1 text-[0.5625rem] text-info-cyan hover:underline" onClick={() => onStrike(null)}>ATM</button>
+          )}
+        </div>
+        <div className="ml-auto flex rounded border border-border text-[0.625rem] overflow-hidden">
+          {[false, true].map((nw) => (
+            <button
+              key={String(nw)}
+              data-testid={`${side}-expiry-${nw ? 'next' : 'near'}`}
+              data-active={nextWeek === nw || undefined}
+              className={`px-2 py-0.5 ${nextWeek === nw ? 'bg-secondary text-foreground font-semibold' : 'text-muted-foreground'}`}
+              onClick={() => setNextWeek(nw)}
+            >
+              {nw ? 'Next week' : 'This week'}{expiries[nw ? 1 : 0] ? ` · ${expiries[nw ? 1 : 0].slice(8, 10)}/${expiries[nw ? 1 : 0].slice(5, 7)}` : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* price · % buttons · lots · SL · Buy */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[0.6875rem] text-muted-foreground">Price</span>
+        <span data-price className="text-[0.875rem] font-bold tabular-nums">{price > 0 ? `₹${price.toFixed(2)}` : '—'}</span>
+        <div className="flex rounded border border-border overflow-hidden ml-1">
+          {PCTS.map((p) => (
+            <button
+              key={p}
+              data-testid={`${side}-pct-${p}`}
+              data-active={pct === p || undefined}
+              className={`px-1.5 py-0.5 text-[0.625rem] tabular-nums ${pct === p ? 'bg-info-cyan/25 text-foreground font-bold' : 'text-muted-foreground hover:bg-secondary/50'}`}
+              onClick={() => setPct(p)}
+            >
+              {p}%
+            </button>
+          ))}
+        </div>
+        <span className="text-[0.6875rem]">
+          <b data-lots className="tabular-nums">{lots}</b> lot{lots === 1 ? '' : 's'}
+          <span className="text-muted-foreground"> · ₹{Math.round(lots * lotSize * price).toLocaleString('en-IN')}</span>
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        <label className="flex items-center gap-1 text-[0.6875rem] text-muted-foreground">
+          <input data-testid={`${side}-sl`} type="checkbox" checked={slOn} onChange={(e) => setSlOn(e.target.checked)} />
+          Stop loss
+        </label>
+        <input
+          data-testid={`${side}-sl-pct`}
+          type="number"
+          min={1}
+          max={90}
+          disabled={!slOn}
+          value={slPct}
+          onChange={(e) => setSlPct(Math.max(1, Math.min(90, Number(e.target.value) || DEFAULT_SL_PCT)))}
+          className="w-12 rounded border border-border bg-background px-1 text-[0.6875rem] tabular-nums disabled:opacity-40"
+        />
+        <span className="text-[0.6875rem] text-muted-foreground">% below buy</span>
+        <button
+          data-testid={`${side}-buy`}
+          disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
+          onClick={buy}
+          title={BUY_ENABLED ? 'Hold Ctrl and click to buy (market order)' : 'Buying is switched off until the server side is finished'}
+          className={`ml-auto rounded px-4 py-1 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
+        >
+          {sending ? '…' : `Buy ${label}`}
+        </button>
+      </div>
+
+      {/* open trades of this side */}
+      <div className="flex-1 min-h-0 flex flex-col border-t border-border/50 pt-1">
+        <div className="flex items-center text-[0.5625rem] uppercase tracking-wider text-muted-foreground">
+          <span>Open {label.toLowerCase()}s ({open.length})</span>
+          {open.length > 0 && (
+            <button
+              data-testid={`${side}-exit-all`}
+              className="ml-auto rounded bg-bearish/80 px-2 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
+              disabled={openIds.some((id) => busy.has(id))}
+              title="Hold Ctrl and click to exit all (market)"
+              onClick={(e) => (isOrderClick(e) ? exit(openIds) : toast.message('Hold Ctrl and click to exit'))}
+            >
+              Exit all {label}s
+            </button>
+          )}
+        </div>
+        <div className="grid text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
+          {['#', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h) => <span key={h} className="text-right pr-2 first:text-left">{h}</span>)}
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          {open.map((l) => {
+            const t = getTickFromStore(l.exchange, l.securityId);
+            const m = rowMoney(l, t?.ltp ?? null, dayOpenBalance);
+            const lotsLeft = (l.qty - l.soldQty) / (l.contract.lotSize || 1);
+            return (
+              <div key={l.id} data-row={l.id} className="grid items-center py-0.5 border-b border-border/30 text-[0.6875rem] tabular-nums" style={{ gridTemplateColumns: ROW_COLS }}>
+                <span className="text-muted-foreground">{seqOf.get(l.id)}</span>
+                <span className="text-right pr-2">{l.contract.strike}</span>
+                <span className="text-right pr-2">{lotsLeft}</span>
+                <span data-points className={`text-right pr-2 ${tone(m.points)}`}>{pts(m.points)}</span>
+                <Pair top={pc(m.pctUsed)} bottom={pc(m.pctUsedNet)} n={m.profit} nNet={m.net} attr="pct-used" />
+                <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
+                <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
+                <span className="text-right">
+                  <button
+                    data-testid={`exit-${l.id}`}
+                    disabled={busy.has(l.id)}
+                    title="Hold Ctrl and click to exit (market)"
+                    onClick={(e) => (isOrderClick(e) ? exit([l.id]) : toast.message('Hold Ctrl and click to exit'))}
+                    className="rounded bg-bearish/90 px-1.5 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
+                  >
+                    {busy.has(l.id) ? '…' : 'Exit'}
+                  </button>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const ROW_COLS = '1.5rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
+
+/** Before charges (top) / after charges (below). */
+function Pair({ top, bottom, n, nNet, attr, title }: { top: string; bottom: string; n: number; nNet: number; attr: string; title?: string }) {
+  return (
+    <span data-pair={attr} title={title ?? 'before charges / after charges'} className="text-right pr-2 leading-[1.1]">
+      <span className={`block ${tone(n)}`}>{top}</span>
+      <span className={`block text-[0.5625rem] ${tone(nNet)} opacity-80`}>{bottom}</span>
+    </span>
+  );
+}
+
+export default TradePanel;

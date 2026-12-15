@@ -123,6 +123,18 @@ describe('strike line — screen', () => {
     expect(container.querySelector('[data-mark="day-low"]')!.getAttribute('title')).toBe("Today's low 25,820");
   });
 
+  it('clicking the call / put OI picks that strike for the trade panel', () => {
+    const onPick = vi.fn();
+    const { container } = render(<StrikeLine lines={[]} picked={{ ce: 25_900, pe: null }} onPick={onPick} />);
+    const s = container.querySelector('[data-strike="25950"]')!;
+    (s.querySelector('[data-pick="ce"]') as HTMLElement).click();
+    (s.querySelector('[data-pick="pe"]') as HTMLElement).click();
+    expect(onPick).toHaveBeenNthCalledWith(1, 'ce', 25_950);
+    expect(onPick).toHaveBeenNthCalledWith(2, 'pe', 25_950);
+    expect(container.querySelector('[data-strike="25900"] [data-pick="ce"]')!.hasAttribute('data-picked')).toBe(true);
+    expect(container.querySelector('[data-strike="25900"] [data-pick="pe"]')!.hasAttribute('data-picked')).toBe(false);
+  });
+
   it("yesterday's close falls back to the quote's close when the prev-close packet never came", () => {
     const saved = { ...TICKS['IDX_I:13'] };
     TICKS['IDX_I:13'] = { ...saved, prevClose: 0, dayClose: 25_931.5 };

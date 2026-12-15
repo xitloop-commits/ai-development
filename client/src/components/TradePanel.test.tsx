@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+/**
+ * T201 — Trade panel behaviours agreed with Partha 2026-12-15.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, fireEvent } from '@testing-library/react';
+import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT } from './TradePanel';
+import type { LedgerLine } from '@shared/orderLedger';
+
+const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
+  id, securityId: id, exchange: 'NSE_FNO', productType: 'INTRADAY',
+  contract: { label: id, underlying: 'NIFTY', strike: 25900, optionType: 'CE', expiry: '2026-12-22', lotSize: 65 },
+  qty: 65, buyPrice: 100, buyTime: 1, soldQty: 0, sellPrice: null, closedAt: null, status: 'OPEN',
+  buyCharges: 25, sellCharges: 0, chargesBreakdown: [], buyNifty: null, sellNifty: null,
+  ...extra,
+});
+
+const exitMutate = vi.fn(async () => ({ failed: [] }));
+const placeMutate = vi.fn(async () => ({}));
+const toastMessage = vi.fn();
+
+vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/lib/trpc', () => ({
+  trpc: {
+    broker: {
+      expiryList: { useQuery: () => ({ data: ['2026-12-22', '2026-12-29'] }) },
+      margin: { useQuery: () => ({ data: { available: 100_000 }, refetch: vi.fn() }) },
+      optionChain: {
+        useQuery: () => ({
+          data: { lotSize: 65, rows: [{ strike: 25_900, callSecurityId: 'C1', putSecurityId: 'P1', callLTP: 100, putLTP: 80 }] },
+        }),
+      },
+    },
+    executor: { placeTrade: { useMutation: () => ({ mutateAsync: placeMutate }) } },
+    myOrders: { exitLines: { useMutation: () => ({ mutateAsync: exitMutate }) } },
+  },
+}));
+vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
+vi.mock('@/hooks/useTickStream', () => ({
+  useTicksVersion: () => 0,
+  getTickFromStore: (ex: string, id: string) => (ex === 'IDX_I' && id === '13' ? { ltp: 25_910 } : undefined),
+}));
+
+beforeEach(() => {
+  exitMutate.mockClear();
+  placeMutate.mockClear();
+  toastMessage.mockClear();
+  window.localStorage.clear();
+});
+
+describe('trade panel — pure rules', () => {
+  it('lots = % of balance ÷ (price × lot), leaving room for charges and a 2% cushion', () => {
+    // 50% of 1,00,000 = 50,000; one lot ≈ 100 × 1.02 × 65 = 6,630 → 7 lots
+    expect(sizeLots(100_000, 50, 100, 65)).toBe(7);
+    // exactly-fitting budget without cushion would allow 1 lot — cushion pushes it to 0
+    expect(sizeLots(6_500, 100, 100, 65)).toBe(0);
+    expect(sizeLots(0, 50, 100, 65)).toBe(0);
+    expect(sizeLots(100_000, 50, 0, 65)).toBe(0);
+  });
+
+  it('at-the-money rounds to the nearest 50; only Ctrl / ⌘ clicks send orders', () => {
+    expect(atmStrike(25_874)).toBe(25_850);
+    expect(atmStrike(25_876)).toBe(25_900);
+    expect(atmStrike(0)).toBe(0);
+    expect(isOrderClick({ ctrlKey: true, metaKey: false })).toBe(true);
+    expect(isOrderClick({ ctrlKey: false, metaKey: false })).toBe(false);
+  });
+
+  it('row money: % on capital used and on whole capital, before and after charges', () => {
+    const m = rowMoney(line('A'), 110, 50_000);
+    expect(m.points).toBe(10);
+    expect(m.profit).toBe(650);
+    expect(m.pctUsed).toBe(10); // 650 / 6,500
+    expect(m.pctWhole).toBeCloseTo(1.3);
+    expect(m.net).toBeLessThan(m.profit);
+    expect(rowMoney(line('A'), 110, null).pctWhole).toBeNull();
+  });
+});
+
+describe('trade panel — screen', () => {
+  it('CALL on top, PUT below; strike starts at-the-money; default 50%', () => {
+    const { container } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const halves = Array.from(container.querySelectorAll('[data-half]')).map((h) => h.getAttribute('data-half'));
+    expect(halves).toEqual(['ce', 'pe']);
+    const ce = container.querySelector('[data-half="ce"]')!;
+    expect(ce.querySelector('[data-strike-pick]')!.textContent).toBe('25,900');
+    expect(ce.querySelector(`[data-testid="ce-pct-${DEFAULT_PCT}"]`)!.hasAttribute('data-active')).toBe(true);
+    expect(ce.querySelector('[data-lots]')!.textContent).toBe('7');
+  });
+
+  it('% buttons change the lots, separately per half', () => {
+    const { container, getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('ce-pct-10'));
+    expect(container.querySelector('[data-half="ce"] [data-lots]')!.textContent).toBe('1');
+    // PUT half still on 50%: 50,000 / (80 × 1.02 × 65) → 9 lots
+    expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('9');
+  });
+
+  it('▲ / ▼ move the strike 50 points', () => {
+    const onStrike = vi.fn();
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: 25_900 }} onStrike={onStrike} />);
+    fireEvent.click(getByTestId('ce-up'));
+    expect(onStrike).toHaveBeenCalledWith('ce', 25_950);
+    fireEvent.click(getByTestId('pe-down'));
+    expect(onStrike).toHaveBeenCalledWith('pe', 25_850);
+  });
+
+  it('stop loss is off by default', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect((getByTestId('ce-sl') as HTMLInputElement).checked).toBe(false);
+    expect((getByTestId('ce-sl-pct') as HTMLInputElement).disabled).toBe(true);
+  });
+
+  it('Buy stays switched off until the server side is ready', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect((getByTestId('ce-buy') as HTMLButtonElement).disabled).toBe(!BUY_ENABLED);
+  });
+
+  it('Exit needs Ctrl+click; a plain click only shows the hint', () => {
+    const { getByTestId } = render(<TradePanel lines={[line('A')]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('exit-A'));
+    expect(exitMutate).not.toHaveBeenCalled();
+    expect(toastMessage).toHaveBeenCalledWith('Hold Ctrl and click to exit');
+    fireEvent.click(getByTestId('exit-A'), { ctrlKey: true });
+    expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['A'] });
+  });
+
+  it('Exit all CALLs takes every open call, Ctrl only', () => {
+    const lines = [line('A'), line('B'), line('P', { contract: { ...line('P').contract, optionType: 'PE' } })];
+    const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('ce-exit-all'));
+    expect(exitMutate).not.toHaveBeenCalled();
+    fireEvent.click(getByTestId('ce-exit-all'), { ctrlKey: true });
+    expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['A', 'B'] });
+  });
+});

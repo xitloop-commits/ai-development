@@ -103,7 +103,17 @@ export function lastExitNifty(lines: LedgerLine[]): number | null {
 }
 
 // ─── Component ────────────────────────────────────────────────────
-export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
+export function StrikeLine({
+  lines,
+  picked,
+  onPick,
+}: {
+  lines: LedgerLine[];
+  /** Strikes picked in the trade panel (highlighted here). */
+  picked?: { ce: number | null; pe: number | null };
+  /** Click a strike's call OI (left) / put OI (right) → pick it for that half. */
+  onPick?: (side: 'ce' | 'pe', strike: number) => void;
+}) {
   // Nearest expiry's chain: strikes + leg IDs (+ OI fallbacks before ticks arrive).
   const expiryQuery = trpc.broker.expiryList.useQuery(
     { underlying: NIFTY_ID, exchangeSegment: NIFTY_SEG },
@@ -224,18 +234,32 @@ export function StrikeLine({ lines }: { lines: LedgerLine[] }) {
               className="absolute inset-x-0 -translate-y-1/2 flex items-center"
               style={{ top: y(k) }}
             >
-              <div className="flex-1 flex justify-end pr-2">
+              <button
+                type="button"
+                data-pick="ce"
+                data-picked={picked?.ce === k || undefined}
+                title={`Pick ${k} for CALL`}
+                onClick={() => onPick?.('ce', k)}
+                className={`flex-1 flex justify-end pr-2 rounded ${picked?.ce === k ? 'bg-bullish/15 ring-1 ring-bullish/50' : 'hover:bg-secondary/40'}`}
+              >
                 <OIBlock side="ce" v={o?.ce ?? null} />
-              </div>
+              </button>
               <div className="relative w-[5.5rem] flex items-center justify-center">
                 <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[2px] ${major ? 'w-16 bg-foreground/80' : 'w-8 bg-muted-foreground/70'}`} />
                 <span className={`relative z-[1] rounded bg-background px-1 tabular-nums ${major ? 'text-[0.6875rem] font-bold text-foreground' : 'text-[0.5625rem] text-muted-foreground'}`}>
                   {k.toLocaleString('en-IN')}
                 </span>
               </div>
-              <div className="flex-1 flex justify-start pl-2">
+              <button
+                type="button"
+                data-pick="pe"
+                data-picked={picked?.pe === k || undefined}
+                title={`Pick ${k} for PUT`}
+                onClick={() => onPick?.('pe', k)}
+                className={`flex-1 flex justify-start pl-2 rounded ${picked?.pe === k ? 'bg-bearish/15 ring-1 ring-bearish/50' : 'hover:bg-secondary/40'}`}
+              >
                 <OIBlock side="pe" v={o?.pe ?? null} />
-              </div>
+              </button>
             </div>
           );
         })}

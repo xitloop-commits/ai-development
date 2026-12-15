@@ -7,23 +7,28 @@
  *   - the TRADE PANEL (CALL on top, PUT below) — step 2.
  * Kept but not shown: the "My orders" table (T200) and the NIFTY option chain (T199).
  */
+import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { StrikeLine } from '@/components/StrikeLine';
+import { TradePanel, type Side } from '@/components/TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 
 export function NewDesk() {
   // Today's orders (main account) — trade markers on the strike line.
   const ledger = trpc.myOrders.ledger.useQuery(undefined, { refetchInterval: 1000, refetchOnWindowFocus: false });
   const lines = (ledger.data?.lines ?? []) as LedgerLine[];
+  // Strike per trade-panel half; null = follow at-the-money.
+  const [strikes, setStrikes] = useState<Record<Side, number | null>>({ ce: null, pe: null });
+  const pick = (side: Side, k: number | null) => setStrikes((s) => ({ ...s, [side]: k }));
 
   return (
     <div data-testid="new-desk" className="h-full w-full overflow-hidden bg-background flex">
       <section data-testid="journey-area" className="w-[30%] min-w-0 border-r border-border/40" />
       <section data-testid="strike-line-area" className="w-[35%] min-w-0">
-        <StrikeLine lines={lines} />
+        <StrikeLine lines={lines} picked={strikes} onPick={pick} />
       </section>
-      <section data-testid="trade-panel-area" className="flex-1 min-w-0 border-l border-border/40 flex items-center justify-center text-[0.75rem] text-muted-foreground">
-        Trade panel — coming next
+      <section data-testid="trade-panel-area" className="flex-1 min-w-0 border-l border-border/40">
+        <TradePanel lines={lines} strikes={strikes} onStrike={pick} />
       </section>
     </div>
   );
