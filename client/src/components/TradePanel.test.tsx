@@ -310,6 +310,17 @@ describe('trade panel — screen', () => {
     expect(ids()).toEqual(['W', 'L']);
   });
 
+  it('switching Closed → Open resets the result button to All', () => {
+    const lines = [line('O1'), line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5 })];
+    const { getByTestId } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('ce-show-status'));          // → Closed
+    fireEvent.click(getByTestId('ce-show-result'));          // → Gained
+    expect(getByTestId('ce-show-result').getAttribute('data-mode')).toBe('gained');
+    fireEvent.click(getByTestId('ce-show-status'));          // → Open
+    expect(getByTestId('ce-show-status').getAttribute('data-mode')).toBe('open');
+    expect(getByTestId('ce-show-result').getAttribute('data-mode')).toBe('all');
+  });
+
   it('an old saved filter with both Open and Closed on falls back to the default (open)', () => {
     window.localStorage.setItem('t201.trade.rowFilter', JSON.stringify({ open: true, closed: true, gained: true, lost: true }));
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);

@@ -524,7 +524,10 @@ function Half({
               data-testid={`${side}-show-status`}
               data-mode={show.closed ? 'closed' : 'open'}
               title="Click to switch between open and closed trades"
-              onClick={() => setShow({ ...show, open: show.closed, closed: !show.closed })}
+              // Closed → Open also resets the result button to All (Partha 2026-12-15)
+              onClick={() => setShow(show.closed
+                ? { open: true, closed: false, gained: true, lost: true }
+                : { ...show, open: false, closed: true })}
               className={`rounded border px-1.5 py-0.5 text-[0.5625rem] font-semibold tabular-nums ${STATUS_CHIP[show.closed ? 'closed' : 'open']}`}
             >{show.closed ? `Closed ${rowsM.filter((r) => !r.isOpen).length}` : `Open ${rowsM.filter((r) => r.isOpen).length}`} ⇄</button>
           </div>
