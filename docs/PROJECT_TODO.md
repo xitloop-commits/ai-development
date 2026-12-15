@@ -78,6 +78,8 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   the open marker. Trade markers are **tiny triangles like the day-low ▼, pointing at the line — CALLS left (▶), PUTS
   right (◀)**, **no trade number** — exit points just beside; entry blue next to the line, exit (green / red) one step further out **with its option points**.
   **Open trades + the last closed trade in colour; older trades grey** (Partha 2026-12-15, briefly "only open").
+  **"Show all trades" switch** (top right of the strike line, default OFF, remembered): off = only open trades + the
+  last closed trade on the line; on = every trade (older grey).
 - *(2026-12-15)* Current-day view simplified to **ONE bar**: "Day N of 250 · date · N days left ⚙" then a bar with
   green fill toward the target: **0 at the left end, target at the right end, profit (after charges) above the fill's
   edge, "₹N to go" centred in the empty part**; a loss = all-red bar with the loss shown and "to go" in the middle.

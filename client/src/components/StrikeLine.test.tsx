@@ -4,7 +4,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { StrikeLine, lastExitNifty, sideOI, strikeRange, tradeMarkers, fmtOI, distance } from './StrikeLine';
+import { StrikeLine, lastExitNifty, sideOI, strikeRange, tradeMarkers, fmtOI, distance, visibleMarkers } from './StrikeLine';
+import { fireEvent } from '@testing-library/react';
 import type { LedgerLine } from '@shared/orderLedger';
 
 const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
@@ -157,5 +158,21 @@ describe('strike line — screen', () => {
     } finally {
       TICKS['IDX_I:13'] = saved;
     }
+  });
+
+  it('"Show all trades": off (default) = open + last trade only; on = every trade', () => {
+    window.localStorage.clear();
+    const lines = [
+      line('A', { buyNifty: 25_900, sellNifty: 25_950, soldQty: 65, sellPrice: 120, status: 'CLOSED', closedAt: 10 }),
+      line('B', { buyNifty: 25_960, sellNifty: 25_930, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 20 }),
+      line('C', { buyNifty: 25_870 }),
+    ];
+    expect(visibleMarkers(tradeMarkers(lines), false).map((m) => m.n)).toEqual([2, 2, 3]);
+    const { container, getByTestId } = render(<StrikeLine lines={lines} />);
+    const shown = () => Array.from(container.querySelectorAll('[data-marker]')).map((m) => m.getAttribute('data-marker'));
+    expect((getByTestId('show-all-trades') as HTMLInputElement).checked).toBe(false);
+    expect(shown()).toEqual(['entry-2', 'exit-2', 'entry-3']);
+    fireEvent.click(getByTestId('show-all-trades'));
+    expect(shown()).toEqual(['entry-1', 'exit-1', 'entry-2', 'exit-2', 'entry-3']);
   });
 });
