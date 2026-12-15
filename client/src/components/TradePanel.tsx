@@ -343,11 +343,13 @@ function Half({
     [lines, isCall],
   );
   const seqOf = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
-  // ALL of this side's trades today (Partha 2026-12-15): open first, then closed — newest first.
+  // ALL of this side's trades today (Partha 2026-12-15): open first, then closed; each ordered by
+  // strike, highest on top like the strike line beside it; same strike → newest first.
   const all = useMemo(() => {
     const mine = lines.filter((l) => l.contract.optionType === (isCall ? 'CE' : 'PE'));
-    const newest = (a: LedgerLine, b: LedgerLine) => b.buyTime - a.buyTime;
-    return [...mine.filter((l) => l.status === 'OPEN').sort(newest), ...mine.filter((l) => l.status !== 'OPEN').sort(newest)];
+    const byStrike = (a: LedgerLine, b: LedgerLine) =>
+      (b.contract.strike ?? 0) - (a.contract.strike ?? 0) || b.buyTime - a.buyTime;
+    return [...mine.filter((l) => l.status === 'OPEN').sort(byStrike), ...mine.filter((l) => l.status !== 'OPEN').sort(byStrike)];
   }, [lines, isCall]);
   const subSig = [secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`)].filter(Boolean).sort().join(',');
   const subs = useMemo<SubscribeInstrument[]>(
@@ -401,6 +403,37 @@ function Half({
   };
 
   const openIds = open.map((l) => l.id);
+  const renderRow = (l: LedgerLine) => {
+            const isOpen = l.status === 'OPEN';
+            const t = isOpen ? getTickFromStore(l.exchange, l.securityId) : undefined;
+            const m = rowMoney(l, t?.ltp ?? null, dayOpenBalance);
+            const lotsLeft = (isOpen ? l.qty - l.soldQty : l.qty) / (l.contract.lotSize || 1);
+            return (
+              <div key={l.id} data-row={l.id} data-row-status={isOpen ? 'open' : 'closed'}
+                className={`grid items-center py-0.5 border-b border-border/30 text-[0.6875rem] tabular-nums ${isOpen ? '' : 'opacity-60'}`}
+                style={{ gridTemplateColumns: ROW_COLS }}>
+                <span className="text-muted-foreground">{seqOf.get(l.id)}</span>
+                <span className="text-right pr-2">{l.contract.strike}</span>
+                <span className="text-right pr-2">{lotsLeft}</span>
+                <span data-points className={`text-right pr-2 ${tone(m.points)}`}>{pts(m.points)}</span>
+                <Pair top={pc(m.pctUsed)} bottom={pc(m.pctUsedNet)} n={m.profit} nNet={m.net} attr="pct-used" />
+                <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
+                <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
+                <span className="text-right">
+                  {!isOpen ? <span className="text-[0.5625rem] text-muted-foreground">closed</span> : <button
+                    data-testid={`exit-${l.id}`}
+                    disabled={busy.has(l.id)}
+                    title="Hold Ctrl and click to exit (market)"
+                    onClick={(e) => (isOrderClick(e) ? exit([l.id]) : toast.message('Hold Ctrl and click to exit'))}
+                    className="rounded bg-bearish/90 px-1.5 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
+                  >
+                    {busy.has(l.id) ? '…' : 'Exit'}
+                  </button>}
+                </span>
+              </div>
+            );
+  };
+
   return (
     <section data-half={side} className="flex-1 min-h-0 flex flex-col px-3 py-2 gap-2">
       {/* header: side · strike ▲▼ · expiry */}
@@ -457,37 +490,12 @@ function Half({
         <div className="grid text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
           {['#', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h) => <span key={h} className="text-right pr-2 first:text-left">{h}</span>)}
         </div>
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          {all.map((l) => {
-            const isOpen = l.status === 'OPEN';
-            const t = isOpen ? getTickFromStore(l.exchange, l.securityId) : undefined;
-            const m = rowMoney(l, t?.ltp ?? null, dayOpenBalance);
-            const lotsLeft = (isOpen ? l.qty - l.soldQty : l.qty) / (l.contract.lotSize || 1);
-            return (
-              <div key={l.id} data-row={l.id} data-row-status={isOpen ? 'open' : 'closed'}
-                className={`grid items-center py-0.5 border-b border-border/30 text-[0.6875rem] tabular-nums ${isOpen ? '' : 'opacity-60'}`}
-                style={{ gridTemplateColumns: ROW_COLS }}>
-                <span className="text-muted-foreground">{seqOf.get(l.id)}</span>
-                <span className="text-right pr-2">{l.contract.strike}</span>
-                <span className="text-right pr-2">{lotsLeft}</span>
-                <span data-points className={`text-right pr-2 ${tone(m.points)}`}>{pts(m.points)}</span>
-                <Pair top={pc(m.pctUsed)} bottom={pc(m.pctUsedNet)} n={m.profit} nNet={m.net} attr="pct-used" />
-                <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
-                <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
-                <span className="text-right">
-                  {!isOpen ? <span className="text-[0.5625rem] text-muted-foreground">closed</span> : <button
-                    data-testid={`exit-${l.id}`}
-                    disabled={busy.has(l.id)}
-                    title="Hold Ctrl and click to exit (market)"
-                    onClick={(e) => (isOrderClick(e) ? exit([l.id]) : toast.message('Hold Ctrl and click to exit'))}
-                    className="rounded bg-bearish/90 px-1.5 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
-                  >
-                    {busy.has(l.id) ? '…' : 'Exit'}
-                  </button>}
-                </span>
-              </div>
-            );
-          })}
+        {/* open trades pinned on top — always in view; only the closed list scrolls (Partha 2026-12-15) */}
+        <div data-open-block className="shrink-0 max-h-[60%] overflow-y-auto">
+          {all.filter((l) => l.status === 'OPEN').map(renderRow)}
+        </div>
+        <div data-closed-block className="flex-1 min-h-0 overflow-y-auto">
+          {all.filter((l) => l.status !== 'OPEN').map(renderRow)}
         </div>
       </div>
     </section>

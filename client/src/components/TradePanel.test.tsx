@@ -227,6 +227,7 @@ describe('trade panel — screen', () => {
   });
 
   it('each side lists ALL its trades: open first (with Exit), then closed (dimmed, no Exit)', () => {
+    // all strike 25,900 here → same strike orders newest first
     const lines = [
       line('C1', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, buyTime: 1 }),
       line('O1', { buyTime: 2 }),
@@ -242,6 +243,21 @@ describe('trade panel — screen', () => {
     expect(queryByTestId('exit-C1')).toBeNull();
     // closed row shows its booked profit: (120 − 100) × 65 = +₹1,300
     expect(container.querySelector('[data-row="C1"] [data-pair="profit"]')?.textContent ?? container.querySelector('[data-row="C1"]')!.textContent).toContain('+₹1,300');
+  });
+
+  it('open trades are pinned on top (own block); each block ordered by strike, highest first', () => {
+    const c = (k: number) => ({ ...line('x').contract, strike: k });
+    const lines = [
+      line('O_LOW', { contract: c(25_850), buyTime: 9 }),
+      line('O_HIGH', { contract: c(26_000), buyTime: 1 }),
+      line('C_LOW', { contract: c(25_800), status: 'CLOSED', soldQty: 65, sellPrice: 110, closedAt: 5, buyTime: 8 }),
+      line('C_HIGH_OLD', { contract: c(25_950), status: 'CLOSED', soldQty: 65, sellPrice: 110, closedAt: 5, buyTime: 2 }),
+      line('C_HIGH_NEW', { contract: c(25_950), status: 'CLOSED', soldQty: 65, sellPrice: 110, closedAt: 6, buyTime: 3 }),
+    ];
+    const { container } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const ids = (sel: string) => Array.from(container.querySelectorAll(`[data-half="ce"] ${sel} [data-row]`)).map((r) => r.getAttribute('data-row'));
+    expect(ids('[data-open-block]')).toEqual(['O_HIGH', 'O_LOW']);
+    expect(ids('[data-closed-block]')).toEqual(['C_HIGH_NEW', 'C_HIGH_OLD', 'C_LOW']);
   });
 
   it('Exit all CALLs takes every open call, Ctrl only', () => {
