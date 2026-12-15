@@ -20,6 +20,7 @@ const exitMutate = vi.fn(async () => ({ failed: [] }));
 const placeMutate = vi.fn(async () => ({}));
 const toastMessage = vi.fn();
 const toastSuccess = vi.fn();
+const toastWarning = vi.fn();
 const setAutoExit = vi.fn(async () => ({}));
 const setRates = vi.fn(async () => ({}));
 const journeyQ = {
@@ -33,7 +34,7 @@ let slPlan: unknown[] = [];
 const planSl = vi.fn(async (_: { slPct: number | null }) => slPlan);
 const applySl = vi.fn(async (_: { slPct: number | null }) => ({ updated: slPlan }));
 
-vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: (...a: unknown[]) => toastSuccess(...a), warning: (...a: unknown[]) => toastWarning(...a), error: vi.fn() } }));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
@@ -607,6 +608,24 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(toastMessage).toHaveBeenLastCalledWith('Use Capital 5%');
     fireEvent.keyDown(getByTestId('sl-pct'), { key: '7' });                    // typing: nothing
     expect(on(5)).toBe(true);
+  });
+
+  it('dropdown / tickbox with the cursor: trade key shows "keys paused"; picking hands the cursor back', () => {
+    toastWarning.mockClear();
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const sl = getByTestId('sl-pct') as HTMLSelectElement;
+    sl.focus();
+    fireEvent.keyDown(sl, { key: 'ArrowUp', shiftKey: true });
+    expect(placeMutate).not.toHaveBeenCalled();
+    expect(toastWarning).toHaveBeenCalledWith('Keys paused — click outside the box first', expect.anything());
+    fireEvent.keyDown(sl, { key: 'Tab' });                                       // not a trade key: no message
+    expect(toastWarning).toHaveBeenCalledTimes(1);
+    fireEvent.change(sl, { target: { value: '30' } });
+    expect(document.activeElement).not.toBe(sl);                                 // cursor released
+    const sup = getByTestId('super') as HTMLInputElement;
+    sup.focus();
+    fireEvent.click(sup);
+    expect(document.activeElement).not.toBe(sup);
   });
 
   it('hold Space → preview of the next order (current settings); release → closes; never places an order', () => {

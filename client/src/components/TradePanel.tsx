@@ -83,6 +83,19 @@ export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; 
   }
   return TRADE_KEYS[e.key] ?? null;
 }
+/** A dropdown / tickbox (not a text box) that holds the cursor. */
+function isPickField(t: EventTarget | null): t is HTMLElement {
+  const el = t as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  if (el.tagName === 'SELECT') return true;
+  return el.tagName === 'INPUT' && ['checkbox', 'radio'].includes((el as HTMLInputElement).type);
+}
+/** True when a trade key was swallowed only because a dropdown / tickbox holds the cursor (Partha 2026-12-15). */
+export function pausedKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }): boolean {
+  if (!isPickField(e.target) || e.key === 'Escape') return false;
+  // copy by name: KeyboardEvent fields are getters, a spread would drop them
+  return tradeKey({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, target: null }) != null;
+}
 /** What a buy of this side would send right now (for the Space preview). */
 export interface OrderPeek { label: string; strike: number; expiry: string; price: number; lots: number; lotSize: number; cost: number }
 type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void; peek: OrderPeek }>>;
@@ -334,7 +347,11 @@ export function TradePanel({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = tradeKey(e);
-      if (!k) return;
+      if (!k) {
+        // never silent: a dropdown / tickbox still has the cursor
+        if (!e.repeat && pausedKey(e)) toast.warning('Keys paused — click outside the box first', { id: 'keys-paused' });
+        return;
+      }
       if (k.act === 'close' && !helpRef.current) return;   // Esc stays free for other dialogs
       e.preventDefault();
       if (k.act === 'peek') { setPeek(true); return; }
@@ -376,10 +393,14 @@ export function TradePanel({
       if (e.key === '?' || e.key === '/') setHelp(false);
     };
     const onBlur = () => { setPeek(false); setHelp(false); };
+    // after a pick, hand the cursor back so the trade keys work at once
+    const onChange = (e: Event) => { if (isPickField(e.target)) e.target.blur(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('change', onChange, true);
     return () => {
+      window.removeEventListener('change', onChange, true);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
