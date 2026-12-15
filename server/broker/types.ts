@@ -44,6 +44,8 @@ export interface OrderParams {
   triggerPrice?: number; // for SL orders
   stopLoss?: number; // bracket SL
   target?: number; // bracket TP
+  /** Super Order stop-leg trailing step in ₹ (Dhan `trailingJump`); 0 / absent = fixed. */
+  trailingJump?: number;
   tag?: string; // user tag for identification
 }
 

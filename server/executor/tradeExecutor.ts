@@ -322,12 +322,15 @@ class TradeExecutorAgent {
       const activeCfg = await getActiveBrokerConfig();
       const useSuperOrder =
         isLiveChannel(req.channel) &&
-        // When Lubas manages live exits (AI-menu toggle, default on) the entry
-        // must be a PLAIN order — the tick engine owns SL/TP/trailing and places
-        // a real market exit. A Super Order here would let Dhan fire its own
-        // fixed legs underneath Lubas, so the two would fight over one position.
-        !getCommonConfig().lubasManagedExit &&
-        (activeCfg?.settings?.useSuperOrderForLive ?? false) &&
+        // T201 trade panel asks for a Super Order explicitly (its own switch,
+        // default ON) — that trade's exits live at Dhan and the tick engine
+        // leaves them alone. Otherwise: when Lubas manages live exits (AI-menu
+        // toggle, default on) the entry must be a PLAIN order — the tick engine
+        // owns SL/TP/trailing and places a real market exit. A Super Order there
+        // would let Dhan fire its own fixed legs underneath Lubas.
+        (req.superOrder === true ||
+          (!getCommonConfig().lubasManagedExit &&
+            (activeCfg?.settings?.useSuperOrderForLive ?? false))) &&
         typeof adapter.placeSuperOrder === "function" &&
         !!(orderParams.stopLoss && orderParams.stopLoss > 0) &&
         !!(orderParams.target && orderParams.target > 0);
@@ -1232,6 +1235,7 @@ function mapToOrderParams(req: SubmitTradeRequest): OrderParams {
     productType: req.productType === "CNC" ? "CNC" : "INTRADAY",
     stopLoss: req.stopLoss ?? undefined,
     target: req.takeProfit ?? undefined,
+    trailingJump: req.trailingJump,
     // Dhan's correlationId accepts only alphanumerics + hyphen; anything else
     // (e.g. the ":live" the two-book fan-out adds to the executionId) trips
     // DH-905 "bad values" and the whole order is refused. Replace every unsafe
@@ -1415,6 +1419,7 @@ function buildTradeRecord(
     // of the global switch. originalStopLossPrice snapshots the stop at open so
     // the SL-disabled gate can tell whether the stop has since moved.
     manualExitOnly: req.manualExitOnly ?? exitFlags.manualExitOnly,
+    trailPercent: req.trailPercent,
     // Pluggable exit strategy (T84). The RCA twin fan-out passes one per twin
     // (sprint/runway/anchor); everything else resolves from the AI menu above.
     // Reuse `strategy` — recomputing risked the two drifting apart.

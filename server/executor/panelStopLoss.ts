@@ -29,8 +29,10 @@ export interface PanelSlChange {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Open, filled, app-watched panel trade. Super Orders are excluded — their stop
+ *  lives at Dhan and Partha changes it in the Dhan app (2026-12-15). */
 export function isPanelTrade(t: TradeRecord): boolean {
-  return t.status === "OPEN" && !!t.manualExitOnly && !t.entryPending;
+  return t.status === "OPEN" && !!t.manualExitOnly && !t.entryPending && !t.superOrderId;
 }
 
 /** Pure: the change for each open panel trade (`slPct` null = remove the stop loss). */

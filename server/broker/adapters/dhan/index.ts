@@ -531,7 +531,9 @@ export class DhanAdapter implements BrokerAdapter {
       price,
       targetPrice: roundToDhanTick(params.target),
       stopLossPrice: roundToDhanTick(params.stopLoss),
-      trailingJump: 0, // armed later via modifySuperOrderLeg(STOP_LOSS_LEG)
+      // 0 = fixed stop (armed later via modifySuperOrderLeg); the T201 panel's
+      // TSL passes its ₹ step up front so Dhan trails from the start.
+      trailingJump: params.trailingJump && params.trailingJump > 0 ? roundToDhanTick(params.trailingJump) : 0,
     };
     if (params.tag) body.correlationId = params.tag;
 

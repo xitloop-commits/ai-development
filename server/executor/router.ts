@@ -170,6 +170,10 @@ const placeTradeUiSchema = z.object({
    * (if one was given) and the end-of-day close still apply. Partha 2026-12-15.
    */
   manualExitOnly: z.boolean().optional(),
+  /** T201 trade panel: send as a Dhan SUPER ORDER (stop + target held at Dhan). */
+  superOrder: z.boolean().optional(),
+  /** T201 trade panel: trailing stop — the stop stays this % below the peak. */
+  trailPercent: z.number().min(0.5).max(90).optional(),
 });
 
 const updateTradeUiSchema = z.object({
@@ -423,6 +427,20 @@ export const executorRouter = router({
         resolvedStopLoss = aiLevels.stopLoss;
       }
 
+      // ── 5b. T201 panel Super Order: Dhan needs BOTH legs. A switched-off stop /
+      //     target goes out as a far level that never triggers (Partha 2026-12-15).
+      //     Trailing: Dhan keeps the stop gap (buy × stop%) and lifts it by
+      //     `trailingJump` ₹ each time the price rises that much — 1% of the buy.
+      const sup = panelSuperLevels({
+        superOrder: input.superOrder === true && isOption && isBuy,
+        entryPrice,
+        stopLoss: resolvedStopLoss,
+        takeProfit: resolvedTakeProfit,
+        trailPercent: input.trailPercent,
+      });
+      resolvedStopLoss = sup.stopLoss;
+      resolvedTakeProfit = sup.takeProfit;
+
       // ── 6. Resolve order type / product type from broker config (reuses `config`) ─
       // Equity is a discretionary market buy/sell — send MARKET so it fills
       // reliably (a LIMIT-at-LTP can hang if the price moves). Options keep the
@@ -479,6 +497,9 @@ export const executorRouter = router({
         // when absent, which is what silently ignored the manual config.
         exitStrategy: input.exitStrategy,
         manualExitOnly: input.manualExitOnly,
+        superOrder: sup.superOrder || undefined,
+        trailingJump: sup.trailingJump,
+        trailPercent: input.trailPercent,
         timestamp: Date.now(),
       });
       if (!submitResp.success) {
@@ -736,3 +757,28 @@ export const executorRouter = router({
       return { trade };
     }),
 });
+
+/**
+ * T201 trade panel — levels for a Dhan Super Order (Partha 2026-12-15). Dhan
+ * needs both a stop and a target: a switched-off one becomes a far level that
+ * never triggers (stop −90%, target +400% of the buy). TSL → `trailingJump` =
+ * 1% of the buy (min ₹0.05). Not a Super Order → levels pass through unchanged.
+ */
+export function panelSuperLevels(p: {
+  superOrder: boolean;
+  entryPrice: number;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  trailPercent?: number;
+}): { superOrder: boolean; stopLoss: number | null; takeProfit: number | null; trailingJump?: number } {
+  if (!p.superOrder || !(p.entryPrice > 0)) {
+    return { superOrder: false, stopLoss: p.stopLoss, takeProfit: p.takeProfit };
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    superOrder: true,
+    stopLoss: p.stopLoss != null && p.stopLoss > 0 ? p.stopLoss : Math.max(0.05, r2(p.entryPrice * 0.1)),
+    takeProfit: p.takeProfit != null && p.takeProfit > 0 ? p.takeProfit : r2(p.entryPrice * 5),
+    trailingJump: p.trailPercent && p.trailPercent > 0 ? Math.max(0.05, r2(p.entryPrice * 0.01)) : undefined,
+  };
+}

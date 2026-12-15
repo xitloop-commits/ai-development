@@ -209,7 +209,42 @@ describe('trade panel — screen', () => {
     expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'live', type: 'CALL_BUY', strike: 25_900, qty: 7, contractSecurityId: 'C1',
       orderType: 'MARKET', manualExitOnly: true, targetPrice: null, stopLossPrice: null,
+      superOrder: true,   // Super order is ON by default
     }));
+  });
+
+  it('exit switches: SL ⇄ TSL, Target %, Super order — sent with the buy, remembered', async () => {
+    const { getByTestId, unmount } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);
+    expect((getByTestId('tgt') as HTMLInputElement).checked).toBe(false);
+    expect(getByTestId('sl-mode').textContent).toBe('SL ⇄');
+    fireEvent.click(getByTestId('sl'));                                      // stop on, 20%
+    fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
+    expect(getByTestId('sl-mode').textContent).toBe('TSL ⇄');
+    fireEvent.click(getByTestId('tgt'));
+    fireEvent.change(getByTestId('tgt-pct'), { target: { value: '50' } });
+    fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });              // PUT at 80
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({
+      stopLossPrice: 64, targetPrice: 120, trailPercent: 20, superOrder: true,
+    }));
+    // Super order off → app watches; still the same levels
+    await waitFor(() => expect((getByTestId('pe-buy') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(getByTestId('super'));
+    fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ superOrder: false, targetPrice: 120 }));
+    unmount();
+    // remembered after a restart
+    const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect((again.getByTestId('super') as HTMLInputElement).checked).toBe(false);
+    expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄');
+    expect((again.getByTestId('tgt-pct') as HTMLInputElement).value).toBe('50');
+  });
+
+  it('fixed SL sends no trailPercent', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('sl'));
+    fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
+    expect((placeMutate.mock.calls.at(-1) as any)[0].trailPercent).toBeUndefined();
   });
 
   it('stop loss ticked → sent as a price that % below the buy', () => {

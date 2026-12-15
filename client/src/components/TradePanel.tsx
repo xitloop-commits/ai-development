@@ -151,6 +151,8 @@ export function TradePanel({
   const [slOn, setSlOn] = useSaved<boolean>('t201.trade.slOn', false, (v) => typeof v === 'boolean');
   const [slPct, setSlPct] = useSaved<number>('t201.trade.slPct', DEFAULT_SL_PCT,
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
+  // SL ⇄ TSL, Target, Super order (Partha 2026-12-15) — remembered.
+  const [exits, setExits] = useSaved<ExitSettings>('t201.trade.exits', DEFAULT_EXITS, validExits);
   // Nifty now → at-the-money default.
   useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 1000);
   const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
@@ -246,7 +248,7 @@ export function TradePanel({
   const dayGainPct = dayOpenBalance && dayOpenBalance > 0 ? (dayNet / dayOpenBalance) * 100 : null;
 
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
-  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow };
+  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, exits, show, setShow };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* balance strip at the very TOP, above the settings (Partha 2026-12-15): values only, words in
@@ -276,6 +278,7 @@ export function TradePanel({
         pct={pct} setPct={setPct}
         expiries={expiries} nextWeek={nextWeek} setNextWeek={setNextWeek}
         slOn={slOn} setSlOn={setSlOn} slPct={slPct} setSlPct={setSlPct}
+        exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
       />
       <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} {...common} />
@@ -338,7 +341,7 @@ function SlConfirm({ ask, busy, onConfirm, onCancel }: {
 }
 
 function Half({
-  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, show, setShow,
+  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct, exits, show, setShow,
 }: {
   side: Side;
   strike: number | null;
@@ -353,6 +356,7 @@ function Half({
   pct: number;
   slOn: boolean;
   slPct: number;
+  exits: ExitSettings;
   show: RowFilter;
   setShow: (f: RowFilter) => void;
 }) {
@@ -417,13 +421,11 @@ function Half({
         contractSecurityId: secId,
         qty: lots,
         lotSize,
-        // Manual trades: no automatic target; stop-loss only when ticked (Partha 2026-12-15).
-        targetPrice: null,
-        stopLossPrice: slOn ? Math.round(price * (1 - slPct / 100) * 100) / 100 : null,
-        trailingStopEnabled: false,
+        // Stop (SL or TSL) / target from the settings strip (Partha 2026-12-15).
+        ...buyLevels(price, slOn, slPct, exits),
         orderType: 'MARKET',
-        // No automatic target / trailing / age exits — only this stop-loss (if
-        // ticked) and the 3:25 pm close. Partha 2026-12-15.
+        // No master target / trailing / age exits — only this trade's own levels
+        // (held at Dhan when Super order is on) and the 3:25 pm close.
         manualExitOnly: true,
       });
       toast.success(`Buy sent: ${lots} lot${lots > 1 ? 's' : ''} NIFTY ${k} ${isCall ? 'CE' : 'PE'}`);
@@ -587,6 +589,29 @@ function Half({
 
 const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 1fr 1fr 1fr 3rem';
 
+/** Exit settings (Partha 2026-12-15): SL ⇄ TSL, target, Super order (default ON). */
+export interface ExitSettings { slMode: 'SL' | 'TSL'; tgtOn: boolean; tgtPct: number; superOn: boolean }
+export const DEFAULT_TGT_PCT = 20;
+export const DEFAULT_EXITS: ExitSettings = { slMode: 'SL', tgtOn: false, tgtPct: DEFAULT_TGT_PCT, superOn: true };
+export function validExits(v: unknown): boolean {
+  const e = v as ExitSettings;
+  return !!e && typeof e === 'object' && (e.slMode === 'SL' || e.slMode === 'TSL') && typeof e.tgtOn === 'boolean'
+    && typeof e.superOn === 'boolean' && typeof e.tgtPct === 'number' && e.tgtPct >= 1 && e.tgtPct <= 500;
+}
+/** What a panel Buy sends for its exits: stop = buy × (1 − SL%), target = buy × (1 + T%),
+ *  TSL → trailPercent = SL%; superOrder → held at Dhan. */
+export function buyLevels(price: number, slOn: boolean, slPct: number, x: ExitSettings) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const tsl = slOn && x.slMode === 'TSL';
+  return {
+    stopLossPrice: slOn ? r2(price * (1 - slPct / 100)) : null,
+    targetPrice: x.tgtOn ? r2(price * (1 + x.tgtPct / 100)) : null,
+    trailingStopEnabled: false,
+    ...(tsl ? { trailPercent: slPct } : {}),
+    superOrder: x.superOn,
+  };
+}
+
 /** Trade-list toggles: status (open OR closed — one toggle) AND result after charges (gained ≥ 0 / lost < 0). */
 export interface RowFilter { open: boolean; closed: boolean; gained: boolean; lost: boolean }
 /** Default = open trades only (Partha 2026-12-15); tap Closed to see the rest. */
@@ -617,11 +642,12 @@ export function rowVisible(f: RowFilter, isOpen: boolean, net: number): boolean 
  * % of balance, stop loss, expiry, auto exit at target (server), show all trades.
  */
 function TradeSettings({
-  pct, setPct, expiries, nextWeek, setNextWeek, slOn, setSlOn, slPct, setSlPct, showAll, onShowAll,
+  pct, setPct, expiries, nextWeek, setNextWeek, slOn, setSlOn, slPct, setSlPct, exits, setExits, showAll, onShowAll,
 }: {
   pct: number; setPct: (p: number) => void;
   expiries: string[]; nextWeek: boolean; setNextWeek: (v: boolean) => void;
   slOn: boolean; setSlOn: (v: boolean) => void; slPct: number; setSlPct: (v: number) => void;
+  exits: ExitSettings; setExits: (e: ExitSettings) => void;
   showAll: boolean; onShowAll?: (v: boolean) => void;
 }) {
   const journey = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
@@ -680,7 +706,15 @@ function TradeSettings({
       <div className="flex items-center gap-3 flex-wrap">
         <label className="flex items-center gap-1 text-muted-foreground">
           <input data-testid="sl" type="checkbox" checked={slOn} onChange={(e) => setSlOn(e.target.checked)} />
-          Stop loss
+          {/* SL ⇄ TSL: fixed stop or trailing stop (stays % below the highest price) */}
+          <button
+            type="button"
+            data-testid="sl-mode"
+            data-mode={exits.slMode}
+            title={exits.slMode === 'TSL' ? 'Trailing stop: stays % below the highest price — click for a fixed stop' : 'Fixed stop: % below the buy — click for a trailing stop'}
+            onClick={(e) => { e.preventDefault(); setExits({ ...exits, slMode: exits.slMode === 'SL' ? 'TSL' : 'SL' }); }}
+            className={`rounded border px-1 font-semibold ${exits.slMode === 'TSL' ? 'border-warning-amber/60 bg-warning-amber/20 text-warning-amber' : 'border-border bg-secondary text-foreground'}`}
+          >{exits.slMode} ⇄</button>
           <input
             data-testid="sl-pct"
             type="number"
@@ -691,7 +725,29 @@ function TradeSettings({
             onChange={(e) => setSlPct(Math.max(1, Math.min(90, Number(e.target.value) || DEFAULT_SL_PCT)))}
             className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"
           />
-          % below buy
+          %
+        </label>
+        <label className="flex items-center gap-1 text-muted-foreground" title="Sell when the option is up this % from the buy price">
+          <input data-testid="tgt" type="checkbox" checked={exits.tgtOn} onChange={(e) => setExits({ ...exits, tgtOn: e.target.checked })} />
+          Target
+          <input
+            data-testid="tgt-pct"
+            type="number"
+            min={1}
+            max={500}
+            disabled={!exits.tgtOn}
+            value={exits.tgtPct}
+            onChange={(e) => setExits({ ...exits, tgtPct: Math.max(1, Math.min(500, Number(e.target.value) || DEFAULT_TGT_PCT)) })}
+            className="w-11 rounded border border-border bg-background px-1 tabular-nums disabled:opacity-40"
+          />
+          %
+        </label>
+        <label
+          className={`flex items-center gap-1 ${exits.superOn ? 'text-info-cyan font-semibold' : 'text-muted-foreground'}`}
+          title="On: stop / target are held AT DHAN as a Super Order (still protected if this app is down); change them later in the Dhan app. Off: this app watches them."
+        >
+          <input data-testid="super" type="checkbox" checked={exits.superOn} onChange={(e) => setExits({ ...exits, superOn: e.target.checked })} />
+          Super order
         </label>
         <label
           title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed"

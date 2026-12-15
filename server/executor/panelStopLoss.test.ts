@@ -18,6 +18,7 @@ describe("panel stop loss on open trades", () => {
       t("C", { manualExitOnly: false }),          // not a panel trade
       t("D", { status: "CLOSED" as any }),        // closed
       t("E", { entryPending: true }),             // not filled yet
+      t("F", { superOrderId: "SO1" } as any),      // Super Order — changed in the Dhan app, not here
     ], 20);
     expect(out.map((c) => [c.tradeId, c.newSL, c.oldSL, c.exitsNow])).toEqual([
       ["A", 80, null, false],

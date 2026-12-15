@@ -1038,13 +1038,21 @@ class TickHandler extends EventEmitter {
         // leave the trade's own levels alone. Only its FIXED stop-loss (set at
         // buy when the panel's stop-loss box was ticked) is enforced here.
         if (trade.manualExitOnly) {
-          const sl = trade.stopLossPrice;
-          if (!trade.entryPending && sl != null && sl > 0 && (isBuy ? tick.ltp <= sl : tick.ltp >= sl)) {
+          // Super Order (panel default): Dhan holds the stop / target / trailing
+          // and its leg fill closes our record — the app must NOT sell too.
+          if (trade.superOrderId) continue;
+          const check = panelExitCheck(trade, tick.ltp, isBuy);
+          if (check.stop != null && check.stop !== trade.stopLossPrice) {
+            trade.stopLossPrice = check.stop; // trailing stop moved up
+            anyUpdated = true;
+          }
+          if (!trade.entryPending && check.reason) {
             log.important(
-              `[XSYNC-SVR] MANUAL-SL_HIT ${channel} trade=${trade.id} ${trade.instrument} ltp=${tick.ltp} sl=${sl} → emit exit`,
+              `[XSYNC-SVR] MANUAL-${check.reason} ${channel} trade=${trade.id} ${trade.instrument} ltp=${tick.ltp} ` +
+                `sl=${check.stop ?? "-"} tp=${trade.targetPrice ?? "-"} → emit exit`,
             );
             this.exitingTrades.set(trade.id, Date.now());
-            tradesToExit.push({ trade, reason: "SL_HIT", exitPrice: tick.ltp });
+            tradesToExit.push({ trade, reason: check.reason, exitPrice: tick.ltp });
           }
           continue;
         }
@@ -1376,3 +1384,28 @@ class TickHandler extends EventEmitter {
 // ─── Singleton ──────────────────────────────────────────────────
 
 export const tickHandler = new TickHandler();
+
+/**
+ * T201 trade panel — app-managed exits (Super order OFF), Partha 2026-12-15.
+ * Fixed stop = trade.stopLossPrice; trailing (trailPercent) lifts it to
+ * peak × (1 − %) but never below the fixed stop; target = trade.targetPrice.
+ * Pure: returns the (maybe raised) stop and which exit fired, if any.
+ */
+export function panelExitCheck(
+  trade: { stopLossPrice: number | null; targetPrice: number | null; trailPercent?: number | null; peakLtp?: number | null; entryPrice: number },
+  ltp: number,
+  isBuy: boolean,
+): { stop: number | null; reason: "SL_HIT" | "TSL_HIT" | "TP_HIT" | null } {
+  let stop = trade.stopLossPrice != null && trade.stopLossPrice > 0 ? trade.stopLossPrice : null;
+  let trailed = false;
+  const pct = trade.trailPercent;
+  if (stop != null && pct != null && pct > 0) {
+    const peak = trade.peakLtp ?? trade.entryPrice;
+    const trail = Math.round((isBuy ? peak * (1 - pct / 100) : peak * (1 + pct / 100)) * 100) / 100;
+    if (isBuy ? trail > stop : trail < stop) { stop = trail; trailed = true; }
+  }
+  const tp = trade.targetPrice;
+  if (tp != null && tp > 0 && (isBuy ? ltp >= tp : ltp <= tp)) return { stop, reason: "TP_HIT" };
+  if (stop != null && (isBuy ? ltp <= stop : ltp >= stop)) return { stop, reason: trailed ? "TSL_HIT" : "SL_HIT" };
+  return { stop, reason: null };
+}

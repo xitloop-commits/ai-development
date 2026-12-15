@@ -181,6 +181,9 @@ export interface TradeRecord {
    *  external close (e.g. MA-Signal's own EXIT signal). Set for the ma_signal
    *  cohort; suppresses TP/SL here + age/stale/volatility/momentum in RcaMonitor. */
   manualExitOnly?: boolean;
+  /** T201 panel trailing stop (app-managed, when not a Super Order): the stop
+   *  stays this % below the peak LTP, never lower than the fixed stop. */
+  trailPercent?: number;
   /** `exitStrategy`: T171 collapsed the 5 strategies into one — every new trade
    *  is "rider" (the Master exit block). Kept as a free string so historical
    *  trades keep their original label (sprint/runway/…) for the audit trail. */
@@ -413,6 +416,7 @@ export const tradeRecordSchema = new Schema(
     stopLossDisabled: { type: Boolean, default: false },
     targetDisabled: { type: Boolean, default: false },
     manualExitOnly: { type: Boolean, default: false },
+    trailPercent: { type: Number, default: null },
     exitStrategy: { type: String, default: "rider" }, // T171 — free string; old docs keep their label
     tslMode: { type: String, enum: ["auto", "manual"], default: "auto" },
     originalStopLossPrice: { type: Number, default: null },
@@ -1374,6 +1378,7 @@ function docToDayRecord(doc: Record<string, any>): DayRecord {
       targetDisabled: t.targetDisabled ?? undefined,
       tslMode: t.tslMode ?? undefined,
       manualExitOnly: t.manualExitOnly ?? undefined,
+      trailPercent: t.trailPercent ?? undefined,
       exitStrategy: t.exitStrategy ?? undefined,
       originalStopLossPrice: t.originalStopLossPrice ?? undefined,
       originalTargetPrice: t.originalTargetPrice ?? undefined,

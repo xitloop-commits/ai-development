@@ -68,6 +68,15 @@ export interface SubmitTradeRequest {
    *  only the trade's own fixed stop-loss and the EOD close apply. */
   manualExitOnly?: boolean;
 
+  /** T201 trade panel (Partha 2026-12-15): send this buy to Dhan as a SUPER ORDER
+   *  (entry + target leg + stop leg) regardless of the global live-exit setting.
+   *  Both levels must be set (the router fills a far level for a switched-off one). */
+  superOrder?: boolean;
+  /** Dhan trailingJump in ₹ for the super order's stop leg (0 / absent = fixed stop). */
+  trailingJump?: number;
+  /** T201 panel trailing stop (app-managed): stop stays this % below the peak. */
+  trailPercent?: number;
+
   /** T84 multi-strategy twin: skip TEA's per-submit discipline re-check. The
    *  signal already passed the DA gate once (discipline/routes.ts) before the
    *  fan-out, so the twins aren't re-gated per-twin (else the 2nd/3rd twin's
