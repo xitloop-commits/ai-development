@@ -124,7 +124,9 @@ describe('strike line — screen', () => {
 
   it("tiny markers: yesterday's close yellow, today's open green / red vs Nifty now, day high / low", () => {
     const { container } = render(<StrikeLine lines={[]} />);
-    expect(container.querySelector('[data-mark="prev-close"]')!.className).toContain('bg-yellow-400');
+    const pc = container.querySelector('[data-mark="prev-close"]')!;
+    expect(pc.className).toContain('text-yellow-400');
+    expect(pc.textContent).toBe('⏾');   // night moon (Partha picked option 3)
     // Nifty 25,853.8 is below the 25,900 open → red
     expect(container.querySelector('[data-mark="day-open"]')!.getAttribute('data-tone')).toBe('red');
     expect(container.querySelector('[data-mark="day-high"]')!.getAttribute('title')).toBe("Today's high 25,960");

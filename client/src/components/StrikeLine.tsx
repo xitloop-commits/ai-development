@@ -56,6 +56,9 @@ const fmtNum = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits:
 const signed = (n: number, d = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(d)}`;
 
 /** Strike range: ±300 around the centre strike, widened (in 50s) to include every given price. */
+/** Yesterday's close on the line — "night" moon (Partha picked option 3, 2026-12-15). */
+export const PREV_CLOSE_GLYPH = '\u23FE'; // ⏾
+
 export function strikeRange(centre: number, include: number[]): { lo: number; hi: number } {
   let lo = centre - HALF_RANGE;
   let hi = centre + HALF_RANGE;
@@ -298,15 +301,15 @@ export function StrikeLine({
             with its points. Closed trades grey (Partha 2026-12-15). */}
         {markers.map((m) => <TradeArrow key={`${m.kind}-${m.n}`} m={m} top={y(m.price)} />)}
 
-        {/* tiny markers on the line: yesterday's close (yellow), today's open
+        {/* tiny markers on the line: yesterday's close (yellow night moon ⏾), today's open
             (green when Nifty is above it now, red when below) — Partha 2026-12-15 */}
         {prevClose > 0 && (
           <div
             data-mark="prev-close"
             title={`Yesterday's close ${fmtNum(prevClose)}`}
-            className="absolute z-[2] left-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-yellow-400 ring-1 ring-background"
+            className="absolute z-[2] left-1/2 -translate-x-1/2 -translate-y-1/2 text-[0.75rem] leading-none text-yellow-400"
             style={{ top: y(prevClose) }}
-          />
+          >{PREV_CLOSE_GLYPH}</div>
         )}
         {prevClose > 0 && <LevelLabel mark="prev-close" level={prevClose} spot={spot} top={y(prevClose)} />}
         {dayOpen > 0 && (

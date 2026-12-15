@@ -27,7 +27,7 @@ higher".)
    *Build note:* Nifty's price must be stored with every fill (not recorded today).
 
 *(2026-12-15 live tweaks)* Nifty-now label **small + see-through**, showing **points from today's open** (plus the
-since-last-exit move once there is an exit). **Tiny markers on the line:** yesterday's close **yellow** ●, today's open
+since-last-exit move once there is an exit). **Tiny markers on the line:** yesterday's close **yellow night moon ⏾** (was ●; Partha picked option 3, 2026-12-15), today's open
 ◆ **green / red** (Nifty now above / below it), **day high ▲ / day low ▼** (grey). Yesterday's close falls back to the
 quote's "close" when Dhan's one-off prev-close packet was missed.
 
