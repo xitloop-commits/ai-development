@@ -104,6 +104,17 @@ describe('journey column', () => {
     expect(container.querySelector('[data-grid-row="250"] [data-rating]')!.textContent).toBe('🏁');
   });
 
+  it('table has a target % column and a profit % (of capital) column', () => {
+    const lines = [line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 186, closedAt: T0 + 60_000 })];
+    const { container } = render(<JourneyPanel lines={lines} />);
+    const heads = Array.from(container.querySelectorAll('[data-col]')).map((h) => h.textContent);
+    expect(heads).toEqual(['Day', 'Date', 'Capital', '%', 'Target', 'Profit', '%', 'Needed', 'Reserve', 'Status']);
+    const day1 = container.querySelector('[data-grid-row="1"]')!;
+    expect(day1.querySelector('[data-target-pct]')!.textContent).toBe('5%');
+    expect(day1.querySelector('[data-profit-pct]')!.textContent).toBe('5.0%');      // banked = the 5% target
+    expect(container.querySelector('[data-grid-row="250"] [data-profit-pct]')!.textContent).toBe('');  // future: blank
+  });
+
   it('the table shows each date only once', () => {
     // 2 × target booked today → Day 1 + Day 2 done on 15/12, Day 3 current on 15/12
     const lines = [line('A', { status: 'CLOSED', soldQty: 65, sellPrice: 186, closedAt: T0 + 60_000 })];

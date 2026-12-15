@@ -139,7 +139,13 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   );
 }
 
-const GRID_COLS = '2rem 4rem 1fr 1fr 1fr 1fr 1fr 3.5rem';
+const GRID_COLS = '2rem 4rem 1fr 2.25rem 1fr 1fr 2.75rem 1fr 1fr 3.5rem';
+/** Columns: a % after Target = that day's target %; a % after Profit = profit ÷ capital (Partha 2026-12-15). */
+const GRID_HEAD: [string, string][] = [
+  ['Day', ''], ['Date', ''], ['Capital', ''], ['%', "That day's target %"], ['Target', ''],
+  ['Profit', ''], ['%', "That day's profit as a % of its capital"], ['Needed', ''], ['Reserve', ''], ['Status', ''],
+];
+const pctTxt = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
 function Grid({ rows }: { rows: JourneyRow[] }) {
   const box = useRef<HTMLDivElement>(null);
@@ -152,7 +158,7 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
   return (
     <div data-testid="journey-grid" className="flex-1 min-h-0 flex flex-col">
       <div className="grid text-[0.5625rem] uppercase text-muted-foreground px-2 py-1 border-b border-border/50" style={{ gridTemplateColumns: GRID_COLS }}>
-        {['Day', 'Date', 'Capital', 'Target', 'Profit', 'Needed', 'Reserve', 'Status'].map((h) => <span key={h} className="text-right pr-1 first:text-left">{h}</span>)}
+        {GRID_HEAD.map(([h, tip], k) => <span key={k} data-col={h} title={tip || undefined} className="text-right pr-1 first:text-left">{h}</span>)}
       </div>
       <div ref={box} className="flex-1 min-h-0 overflow-y-auto">
         {rows.map((r, i) => (
@@ -169,8 +175,12 @@ function Grid({ rows }: { rows: JourneyRow[] }) {
             {/* a date shows once — repeats (several days done the same date) stay blank */}
             <span data-date className="text-right pr-1">{i > 0 && rows[i - 1].date === r.date ? '' : dmy(r.date)}</span>
             <span className="text-right pr-1">{rs(r.capital)}</span>
+            <span data-target-pct className="text-right pr-1 text-muted-foreground">{pctTxt(r.targetPct)}</span>
             <span className="text-right pr-1">{rs(r.target)}</span>
             <span className={`text-right pr-1 ${r.status === 'gift' ? 'text-bullish' : r.profit != null ? tone(r.profit) : ''}`}>{r.profit == null ? '' : rs(r.profit)}</span>
+            <span data-profit-pct className={`text-right pr-1 ${r.profit != null ? tone(r.profit) : ''}`}>
+              {r.profit == null || !(r.capital > 0) ? '' : `${(r.profit / r.capital * 100).toFixed(1)}%`}
+            </span>
             <span className="text-right pr-1">{r.stillNeeded == null ? '' : rs(r.stillNeeded)}</span>
             <span className="text-right pr-1">{rs(r.reserve)}</span>
             <span className="text-right">
