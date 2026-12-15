@@ -19,9 +19,18 @@
  *   - Target % / reserve % changes apply from the cycle DAY they were made on
  *     (`fromDay`) — the current day picks them up; every completed day keeps its
  *     own, even days completed earlier on the same date (Partha 2026-12-15).
+ *   - From ₹100 crore of day capital the daily target is always 1% (Partha 2026-12-15).
  */
 
 export const JOURNEY_DAYS = 250;
+
+/** From ₹100 crore of day capital the daily target is always 1% (Partha 2026-12-15). */
+export const BIG_CAPITAL = 100_00_00_000;
+export const BIG_CAPITAL_PCT = 1;
+/** Target % actually used for a day starting with `capital`. */
+export function dayTargetPct(capital: number, pct: number): number {
+  return capital >= BIG_CAPITAL ? BIG_CAPITAL_PCT : pct;
+}
 
 export interface JourneyRates {
   /** First date (YYYY-MM-DD) these rates apply from. */
@@ -154,9 +163,9 @@ export function ratesOn(cfg: JourneyConfig, date: string, day?: number): { targe
 function startDay(s: JourneyState, cfg: JourneyConfig, date: string) {
   const { targetPct, reservePct } = ratesOn(cfg, date, s.day);
   s.dayCapital = s.capital;
-  s.targetPct = targetPct;
+  s.targetPct = dayTargetPct(s.capital, targetPct);
   s.reservePct = reservePct;
-  s.target = r2((s.capital * targetPct) / 100);
+  s.target = r2((s.capital * s.targetPct) / 100);
 }
 
 function bank(s: JourneyState, date: string, gift: boolean, earned = 0) {
@@ -177,7 +186,8 @@ function bank(s: JourneyState, date: string, gift: boolean, earned = 0) {
 /** Completion / clawback check at a moment when no trade is open. */
 function settle(s: JourneyState, cfg: JourneyConfig, date: string) {
   // Re-read the rates: a change made today applies to the current day.
-  const { targetPct, reservePct } = ratesOn(cfg, date, s.day);
+  const { reservePct } = ratesOn(cfg, date, s.day);
+  const targetPct = dayTargetPct(s.dayCapital, ratesOn(cfg, date, s.day).targetPct);
   if (targetPct !== s.targetPct || reservePct !== s.reservePct) {
     s.targetPct = targetPct;
     s.reservePct = reservePct;
@@ -248,6 +258,7 @@ export function replayJourney(cfg: JourneyConfig, closes: JourneyClose[]): Journ
     while (fi < funds.length && funds[fi].date <= date) {
       s.capital = r2(s.capital + funds[fi].amount);
       s.dayCapital = r2(s.dayCapital + funds[fi].amount);
+      s.targetPct = dayTargetPct(s.dayCapital, ratesOn(cfg, date, s.day).targetPct);
       s.target = r2((s.dayCapital * s.targetPct) / 100);
       fi += 1;
     }
@@ -293,7 +304,8 @@ export function journeyToday(
 ): JourneyToday {
   const state = replayJourney(cfg, closes);
   // Rates changed today apply to the current day even before a trade settles.
-  const { targetPct, reservePct } = ratesOn(cfg, today, state.day);
+  const { reservePct } = ratesOn(cfg, today, state.day);
+  const targetPct = dayTargetPct(state.dayCapital, ratesOn(cfg, today, state.day).targetPct);
   if (targetPct !== state.targetPct || reservePct !== state.reservePct) {
     state.targetPct = targetPct;
     state.reservePct = reservePct;
@@ -349,9 +361,12 @@ export function journeyGrid(t: JourneyToday, today: string, holidays: Set<string
   let res = r2(s.reserve + (s.target * s.reservePct) / 100);
   for (let i = 0; i < n; i++) {
     const day = s.day + 1 + i;
-    const target = r2((cap * s.targetPct) / 100);
+    // planned days use today's rate — except from ₹100 crore, always 1%
+    // (below ₹100 crore the current day's % IS the set rate; once there it stays 1% as capital only grows)
+    const pct = dayTargetPct(cap, s.targetPct);
+    const target = r2((cap * pct) / 100);
     rows.push({
-      day, date: dates[i], capital: cap, targetPct: s.targetPct, target,
+      day, date: dates[i], capital: cap, targetPct: pct, target,
       profit: null, stillNeeded: null, reserve: res,
       status: s.rewound.has(day) ? 'rewound' : 'future',
       ...(day === JOURNEY_DAYS ? { rating: 'finish' as const } : {}),

@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  replayJourney, journeyToday, journeyGrid, nextTradingDates, ratesOn, istDate, dayRating,
+  replayJourney, journeyToday, journeyGrid, nextTradingDates, ratesOn, istDate, dayRating, dayTargetPct,
   type JourneyConfig, type JourneyClose,
 } from "../../shared/journey";
 import { withRates } from "./journeyRouter";
@@ -113,6 +113,23 @@ describe("journey — settings, funds, today, grid", () => {
     expect(s.banked.map((b) => b.targetPct)).toEqual([5, 3]);
     expect(ratesOn(c, "2026-12-15").targetPct).toBe(5);
     expect(withRates(c, "2026-12-16", { targetPct: 4, reservePct: 10 })).toHaveLength(2);
+  });
+
+  it("from ₹100 crore of day capital the daily target is always 1%", () => {
+    expect(dayTargetPct(99_99_99_999, 8)).toBe(8);
+    expect(dayTargetPct(100_00_00_000, 8)).toBe(1);
+    // start near ₹100 Cr at 8% → Day 1 at 8%, Day 2 (over ₹100 Cr) at 1%
+    const c = cfg({ startCapital: 95_00_00_000, rates: [{ from: "2026-12-15", targetPct: 8, reservePct: 0 }] });
+    const s1 = replayJourney(c, []);
+    expect(s1.targetPct).toBe(8);
+    const s2 = replayJourney(c, [trade("2026-12-15", 7_60_00_000)]);
+    expect(s2.day).toBe(2);
+    expect(s2.dayCapital).toBe(102_60_00_000);
+    expect(s2.targetPct).toBe(1);
+    expect(s2.target).toBe(1_02_60_000);
+    const grid = journeyGrid(journeyToday(c, [], "2026-12-15", { net: 0, count: 0 }), "2026-12-15", new Set());
+    expect(grid[0].targetPct).toBe(8);
+    expect(grid.find((g) => g.capital >= 100_00_00_000)!.targetPct).toBe(1);
   });
 
   it("a change applies from the CURRENT day only — days done earlier the same date keep their %", () => {
