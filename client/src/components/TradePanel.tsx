@@ -39,6 +39,32 @@ export const BUY_ENABLED = true;
 
 export type Side = 'ce' | 'pe';
 
+/**
+ * Keyboard trading (Partha 2026-12-15): Shift + arrow. ONE listener (the panel's) —
+ * the old hotkey system broke on several competing listeners.
+ */
+export const TRADE_KEYS: Record<string, { side: Side; act: 'buy' | 'exit' }> = {
+  ArrowUp: { side: 'ce', act: 'buy' },
+  ArrowDown: { side: 'pe', act: 'buy' },
+  ArrowLeft: { side: 'ce', act: 'exit' },
+  ArrowRight: { side: 'pe', act: 'exit' },
+};
+/** What a key press means, or null: Shift + arrow only (no Ctrl/Alt/Meta), never while typing, never a held-key repeat. */
+export function tradeKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }) {
+  if (!e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return null;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return null;
+  return TRADE_KEYS[e.key] ?? null;
+}
+type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void }>>;
+
+/** Active side(s) = those with open trades; none open → CALL (Partha 2026-12-15). */
+export function activeSidesOf(lines: LedgerLine[]): Record<Side, boolean> {
+  const ce = lines.some((l) => l.status === 'OPEN' && l.contract.optionType === 'CE');
+  const pe = lines.some((l) => l.status === 'OPEN' && l.contract.optionType === 'PE');
+  return ce || pe ? { ce, pe } : { ce: true, pe: false };
+}
+
 // ─── Pure helpers (tested) ────────────────────────────────────────
 /**
  * Most lots that fit in `pct`% of the balance, leaving room for the buy's
@@ -246,7 +272,24 @@ export function TradePanel({
   const dayGainPct = dayOpenBalance && dayOpenBalance > 0 ? (dayNet / dayOpenBalance) * 100 : null;
 
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
-  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow };
+  // Shift+↑ buy CALL · Shift+↓ buy PUT · Shift+← exit all CALLs · Shift+→ exit all PUTs.
+  const keyActs = useRef<KeyActs>({});
+  const popupOpen = useRef(false);
+  popupOpen.current = slAsk != null;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = tradeKey(e);
+      if (!k) return;
+      e.preventDefault();
+      if (e.repeat || popupOpen.current) return;   // holding a key never repeats an order
+      const a = keyActs.current[k.side];
+      if (a) (k.act === 'buy' ? a.buy : a.exitAll)();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const activeSides = activeSidesOf(lines);
+  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* balance strip at the very TOP, above the settings (Partha 2026-12-15): values only, words in
@@ -280,9 +323,9 @@ export function TradePanel({
         exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
       />
-      <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} {...common} />
+      <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} active={activeSides.ce} {...common} />
       <div className="h-px bg-border shrink-0" />
-      <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} {...common} />
+      <Half side="pe" strike={strikes.pe} onStrike={(k) => onStrike('pe', k)} active={activeSides.pe} {...common} />
       {slAsk && <SlConfirm ask={slAsk} busy={applySl.isPending} onConfirm={confirmSl} onCancel={cancelSl} />}
     </div>
   );
@@ -340,7 +383,7 @@ function SlConfirm({ ask, busy, onConfirm, onCancel }: {
 }
 
 function Half({
-  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow,
+  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs, active,
 }: {
   side: Side;
   strike: number | null;
@@ -357,6 +400,9 @@ function Half({
   exits: ExitSettings;
   show: RowFilter;
   setShow: (f: RowFilter) => void;
+  keyActs: React.MutableRefObject<KeyActs>;
+  /** Side with open trades (CALL when none is open) — very light green / red (Partha 2026-12-15). */
+  active: boolean;
 }) {
   const isCall = side === 'ce';
   const label = isCall ? 'CALL' : 'PUT';
@@ -401,13 +447,24 @@ function Half({
   const lots = sizeLots(balance, pct, price, lotSize);
 
   const place = trpc.executor.placeTrade.useMutation();
-  const buy = async (e: React.MouseEvent) => {
+  // one buy at a time — a ref, so two fast key presses can't both get through before a re-render
+  const inFlight = useRef(false);
+  const buy = (e: React.MouseEvent) => {
     if (!isOrderClick(e)) {
       toast.message('Hold Ctrl and click to buy');
       return;
     }
-    if (!(lots > 0) || !(price > 0) || !secId || !expiry) return;
+    void sendBuy();
+  };
+  const sendBuy = async () => {
+    if (!BUY_ENABLED || inFlight.current) return;
+    if (!(lots > 0) || !(price > 0) || !secId || !expiry) {
+      toast.error(`Can't buy ${label} yet — no price / lots for NIFTY ${k}`);
+      return;
+    }
+    inFlight.current = true;
     setSending(true);
+    toast.message(`Buying ${lots} lot${lots > 1 ? 's' : ''} NIFTY ${k} ${isCall ? 'CE' : 'PE'}…`);
     try {
       await place.mutateAsync({
         channel: 'live',
@@ -430,11 +487,20 @@ function Half({
     } catch (err: any) {
       toast.error(`Buy failed: ${err?.message ?? err}`);
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   };
 
   const openIds = open.map((l) => l.id);
+  const exitAll = () => {
+    if (!openIds.length) { toast.message(`No open ${label} trades`); return; }
+    if (openIds.some((id) => busy.has(id))) return;   // already exiting
+    toast.message(`Exiting ${openIds.length} ${label} trade${openIds.length > 1 ? 's' : ''}…`);
+    exit(openIds);
+  };
+  // the panel's single key listener calls these (latest render's values)
+  keyActs.current[side] = { buy: () => void sendBuy(), exitAll };
   // Money per row once (live price for open trades) → toggles, counts and the bottom total.
   const rowsM = all.map((l) => {
     const isOpen = l.status === 'OPEN';
@@ -484,7 +550,8 @@ function Half({
   };
 
   return (
-    <section data-half={side} className="flex-1 min-h-0 flex flex-col px-3 py-2 gap-2">
+    <section data-half={side} data-active={active || undefined}
+      className={`flex-1 min-h-0 flex flex-col px-3 py-2 gap-2 ${active ? (isCall ? 'bg-bullish/[0.05]' : 'bg-bearish/[0.05]') : ''}`}>
       {/* header: side · strike ▲▼ (left) | lots · ₹cost (centre) | price (right) — Partha 2026-12-15 */}
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -513,10 +580,11 @@ function Half({
             disabled={!BUY_ENABLED || sending || !(lots > 0) || !(price > 0) || !secId}
             onClick={buy}
             title={!BUY_ENABLED ? 'Buying is switched off until the server side is finished'
-              : 'Hold Ctrl and click to buy (market order)'}
+              : `Hold Ctrl and click — or press Shift+${isCall ? '↑' : '↓'} — to buy (market order)`}
             className={`rounded px-3 py-0.5 text-[0.75rem] font-bold text-white disabled:opacity-40 ${isCall ? 'bg-bullish' : 'bg-bearish'}`}
           >
             {sending ? '…' : `Buy ${label}`}
+            <kbd data-key-hint className="ml-1.5 text-[0.5625rem] font-normal opacity-75">⇧{isCall ? '↑' : '↓'}</kbd>
           </button>
         </div>
       </div>
@@ -554,10 +622,11 @@ function Half({
               data-testid={`${side}-exit-all`}
               className="rounded bg-bearish/80 px-2 py-0.5 text-[0.5625rem] font-bold text-white disabled:opacity-40"
               disabled={openIds.some((id) => busy.has(id))}
-              title="Hold Ctrl and click to exit all (market)"
+              title={`Hold Ctrl and click — or press Shift+${isCall ? '←' : '→'} — to exit all (market)`}
               onClick={(e) => (isOrderClick(e) ? exit(openIds) : toast.message('Hold Ctrl and click to exit'))}
             >
               Exit all {label}s
+              <kbd data-key-hint className="ml-1 font-normal opacity-75">⇧{isCall ? '←' : '→'}</kbd>
             </button>
           )}
           {/* ONE result button at the right end, cycles All → Gained → Lost (after charges; Partha 2026-12-15) */}

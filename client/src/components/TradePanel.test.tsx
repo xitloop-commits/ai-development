@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
-import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT } from './TradePanel';
+import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 
 const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
@@ -481,5 +481,66 @@ describe('trade panel — stop loss on trades already open', () => {
     expect(queryByTestId('sl-confirm')).toBeNull();
     expect((getByTestId('sl-pct') as HTMLInputElement).value).toBe('20');
     expect(applySl).not.toHaveBeenCalled();
+  });
+});
+
+describe('trade panel — keyboard (Shift + arrow)', () => {
+  const key = (k: string, o: Partial<KeyboardEventInit> = {}) =>
+    fireEvent.keyDown(window, { key: k, shiftKey: true, ...o });
+  const pe = (id: string) => line(id, { contract: { label: id, underlying: 'NIFTY', strike: 25900, optionType: 'PE', expiry: '2026-12-22', lotSize: 65 } });
+
+  it('tradeKey: Shift + arrow only — not plain, not with Ctrl/Alt, not while typing', () => {
+    const ev = (o: any) => ({ key: 'ArrowUp', shiftKey: true, ctrlKey: false, altKey: false, metaKey: false, target: null, ...o });
+    expect(tradeKey(ev({}))).toEqual({ side: 'ce', act: 'buy' });
+    expect(tradeKey(ev({ key: 'ArrowDown' }))).toEqual({ side: 'pe', act: 'buy' });
+    expect(tradeKey(ev({ key: 'ArrowLeft' }))).toEqual({ side: 'ce', act: 'exit' });
+    expect(tradeKey(ev({ key: 'ArrowRight' }))).toEqual({ side: 'pe', act: 'exit' });
+    expect(tradeKey(ev({ shiftKey: false }))).toBeNull();
+    expect(tradeKey(ev({ ctrlKey: true }))).toBeNull();
+    expect(tradeKey(ev({ key: 'b' }))).toBeNull();
+    expect(tradeKey(ev({ target: document.createElement('input') }))).toBeNull();
+    expect(tradeKey(ev({ target: document.createElement('select') }))).toBeNull();
+  });
+
+  it('Shift+↑ buys CALL, Shift+↓ buys PUT — same order as the click', async () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    key('ArrowUp');
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'CALL_BUY', manualExitOnly: true, orderType: 'MARKET' }));
+    await waitFor(() => expect((getByTestId('pe-buy') as HTMLButtonElement).disabled).toBe(false));
+    key('ArrowDown');
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'PUT_BUY' }));
+    expect(getByTestId('ce-buy').textContent).toContain('⇧↑');
+  });
+
+  it('no repeat: a held key or a second press while sending places ONE order', () => {
+    render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    key('ArrowUp');
+    key('ArrowUp', { repeat: true });
+    key('ArrowUp');                              // still sending
+    expect(placeMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('plain arrows / typing in a box do nothing', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    key('ArrowUp', { shiftKey: false });
+    fireEvent.keyDown(getByTestId('sl-pct'), { key: 'ArrowUp', shiftKey: true });
+    expect(placeMutate).not.toHaveBeenCalled();
+  });
+
+  it('Shift+← exits all open CALLs, Shift+→ all open PUTs; none open → just a note', () => {
+    render(<TradePanel lines={[line('C1'), line('C2'), pe('P1')]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    key('ArrowLeft');
+    expect(exitMutate).toHaveBeenLastCalledWith({ lineIds: ['C1', 'C2'] });
+    key('ArrowRight');
+    expect(exitMutate).toHaveBeenLastCalledWith({ lineIds: ['P1'] });
+  });
+
+  it('active side: open trades → that side tinted; none open → CALL', () => {
+    expect(activeSidesOf([])).toEqual({ ce: true, pe: false });
+    expect(activeSidesOf([pe('P1')])).toEqual({ ce: false, pe: true });
+    expect(activeSidesOf([line('C1'), pe('P1')])).toEqual({ ce: true, pe: true });
+    const { container } = render(<TradePanel lines={[pe('P1')]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(container.querySelector('[data-half="pe"]')!.className).toContain('bg-bearish/[0.05]');
+    expect(container.querySelector('[data-half="ce"]')!.getAttribute('data-active')).toBeNull();
   });
 });
