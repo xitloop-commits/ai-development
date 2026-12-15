@@ -23,7 +23,6 @@ import { istToday, pickExpiries } from '@shared/chainLadder';
 import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
 import { ratesOn, type JourneyConfig } from '@shared/journey';
-import { RatesEditor } from './JourneyPanel';
 
 const NIFTY_ID = '13';
 const NIFTY_SEG = 'IDX_I';
@@ -638,14 +637,20 @@ export function rowVisible(f: RowFilter, isOpen: boolean, net: number): boolean 
 
 /** SL / Target % presets — pick from a list, no typing (Partha 2026-12-15). */
 export const EXIT_PCTS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50] as const;
-function PctPick({ testId, value, onPick }: { testId: string; value: number; onPick: (v: number) => void }) {
+/** 250-day plan presets (Partha 2026-12-15): daily target 1–10% (server allows 0.5–20), reserve 0–50%. */
+export const DAY_TARGET_PCTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+export const RESERVE_PCTS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50] as const;
+function PctPick({ testId, value, onPick, list = EXIT_PCTS, disabled }: {
+  testId: string; value: number; onPick: (v: number) => void; list?: readonly number[]; disabled?: boolean;
+}) {
   // an older saved value outside the list still shows (and stays picked) until changed
-  const opts = (EXIT_PCTS as readonly number[]).includes(value) ? EXIT_PCTS : [...EXIT_PCTS, value].sort((a, b) => a - b);
+  const opts = list.includes(value) ? list : [...list, value].sort((a, b) => a - b);
   return (
     <select
       data-testid={testId}
       value={value}
-      onChange={(e) => { const v = Number(e.target.value); if (v > 0) onPick(v); }}
+      disabled={disabled}
+      onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0) onPick(v); }}
       className="bg-background px-1 tabular-nums text-foreground cursor-pointer outline-none"
     >
       {opts.map((p) => <option key={p} value={p}>{p}%</option>)}
@@ -671,7 +676,17 @@ function TradeSettings({
   const autoOn = jd?.autoExitAtTarget === true;
   // 250-day target % / reserve % (⚙ moved here from the journey column, Partha 2026-12-15)
   const rates = jd?.config ? ratesOn(jd.config, jd.today ?? istToday()) : null;
-  const [gear, setGear] = useState(false);
+  // Picking saves straight away; applies from today on — past days keep their old % (dated rate entries).
+  const saveRates = trpc.journey.setRates.useMutation();
+  const pickRates = async (next: { targetPct: number; reservePct: number }) => {
+    try {
+      await saveRates.mutateAsync(next);
+      toast.success(`Daily target ${next.targetPct}% · Reserve ${next.reservePct}% — from today`);
+    } catch (e: any) {
+      toast.error(`Not saved: ${e?.message ?? e}`);
+    }
+    void journey.refetch();
+  };
   const setAuto = trpc.journey.setAutoExit.useMutation();
   const toggleAuto = async (on: boolean) => {
     try {
@@ -755,18 +770,24 @@ function TradeSettings({
           <input data-testid="show-all-trades" type="checkbox" checked={showAll} onChange={(e) => onShowAll?.(e.target.checked)} />
           Show all trades
         </label>
-        <button
-          data-testid="journey-gear"
-          title="250-day plan: daily target % and reserve % (applies from today)"
-          className="ml-auto flex items-center gap-1 text-muted-foreground hover:text-foreground"
-          onClick={() => setGear((g) => !g)}
-        >
-          ⚙ <span className="tabular-nums">{rates ? `Target ${rates.targetPct}% · Reserve ${rates.reservePct}%` : 'Target / Reserve'}</span>
-        </button>
+        {/* 250-day plan rates — same joined-box dropdowns as SL / Target (Partha 2026-12-15) */}
+        {rates && (
+          <div className="ml-auto flex items-center gap-2">
+            <div data-testid="day-target-group" className="flex items-stretch rounded border border-border overflow-hidden"
+              title="250-day plan: daily target % — applies from today; past days keep theirs">
+              <span className="px-1.5 font-semibold bg-secondary text-foreground border-r border-border flex items-center">Daily target</span>
+              <PctPick testId="day-target-pct" list={DAY_TARGET_PCTS} value={rates.targetPct} disabled={saveRates.isPending}
+                onPick={(v) => void pickRates({ targetPct: v, reservePct: rates.reservePct })} />
+            </div>
+            <div data-testid="reserve-group" className="flex items-stretch rounded border border-border overflow-hidden"
+              title="250-day plan: share of each day's profit kept in reserve — applies from today; past days keep theirs">
+              <span className="px-1.5 font-semibold bg-secondary text-foreground border-r border-border flex items-center">Reserve</span>
+              <PctPick testId="reserve-pct" list={RESERVE_PCTS} value={rates.reservePct} disabled={saveRates.isPending}
+                onPick={(v) => void pickRates({ targetPct: rates.targetPct, reservePct: v })} />
+            </div>
+          </div>
+        )}
       </div>
-      {gear && rates && (
-        <RatesEditor targetPct={rates.targetPct} reservePct={rates.reservePct} onDone={() => { setGear(false); void journey.refetch(); }} />
-      )}
     </div>
   );
 }

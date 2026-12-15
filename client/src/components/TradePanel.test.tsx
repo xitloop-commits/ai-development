@@ -160,15 +160,20 @@ describe('trade panel — screen', () => {
     expect((getByTestId('sl-pct') as HTMLInputElement).value).toBe('20');
   });
 
-  it('⚙ 250-day target % / reserve % lives in the settings strip and saves', async () => {
-    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect(getByTestId('trade-settings').contains(getByTestId('journey-gear'))).toBe(true);
-    expect(getByTestId('journey-gear').textContent).toContain('Target 5% · Reserve 25%');
-    fireEvent.click(getByTestId('journey-gear'));
-    fireEvent.change(getByTestId('rates-target'), { target: { value: '4' } });
-    fireEvent.change(getByTestId('rates-reserve'), { target: { value: '10' } });
-    fireEvent.click(getByTestId('rates-save'));
-    await waitFor(() => expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 10 }));
+  it('250-day daily target % / reserve % are dropdowns in the settings strip; a pick saves straight away', async () => {
+    const { getByTestId, queryByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(queryByTestId('journey-gear')).toBeNull();
+    const t = getByTestId('day-target-pct') as HTMLSelectElement;
+    const r = getByTestId('reserve-pct') as HTMLSelectElement;
+    expect(getByTestId('trade-settings').contains(t)).toBe(true);
+    expect(t.value).toBe('5');
+    expect(r.value).toBe('25');
+    expect(Array.from(t.options).map((o) => o.value)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
+    expect(Array.from(r.options).map((o) => o.value)).toEqual(['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50']);
+    fireEvent.change(t, { target: { value: '4' } });
+    await waitFor(() => expect(setRates).toHaveBeenCalledWith({ targetPct: 4, reservePct: 25 }));
+    fireEvent.change(r, { target: { value: '0' } });
+    await waitFor(() => expect(setRates).toHaveBeenLastCalledWith({ targetPct: 5, reservePct: 0 }));
   });
 
   it('auto exit at target + show all trades live in the strip', () => {
