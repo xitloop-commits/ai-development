@@ -571,7 +571,7 @@ function Half({
         </div>
         {/* column headings: light background + a little space above (Partha 2026-12-15) */}
         <div data-col-head className="mt-1.5 grid rounded-sm bg-secondary/50 text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
-          {['#', 'Time', 'Strike', 'Lots', 'Points', '% used', '% capital', 'Profit', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
+          {['#', 'Time', 'Strike', 'Lots', 'Points', '%', '% capital', 'Profit', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
         </div>
         {/* open trades pinned on top — always in view; only the closed list scrolls (Partha 2026-12-15) */}
         <div data-open-block className="shrink-0 max-h-[60%] overflow-y-auto">
