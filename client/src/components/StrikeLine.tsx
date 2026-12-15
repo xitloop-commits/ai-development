@@ -340,7 +340,7 @@ export function StrikeLine({
               data-level
               data-tone={up ? 'green' : 'red'}
               className={`rounded px-1 py-[1px] text-[0.625rem] font-bold leading-none tabular-nums text-white ${up ? 'bg-bullish' : 'bg-bearish'}`}
-            >{fmtNum(spot)}</span>
+            >{Math.round(spot).toLocaleString('en-IN')}</span>
             <span className="text-left text-[0.5625rem] leading-none tabular-nums">
               {since && <span data-since="pct" className={since.pts >= 0 ? 'text-bullish' : 'text-bearish'}>{signed(since.pct, 2)}%</span>}
             </span>

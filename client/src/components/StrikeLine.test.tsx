@@ -109,7 +109,7 @@ describe('strike line — screen', () => {
   it('red when Nifty is below yesterday\'s close; shows the level, then the move since the last exit', () => {
     const { container, rerender } = render(<StrikeLine lines={[]} />);
     expect(container.querySelector('[data-move]')!.getAttribute('data-move')).toBe('down');
-    expect(screen.getByTestId('nifty-now').textContent).toBe('25,853.8'); // no exit yet → level only
+    expect(screen.getByTestId('nifty-now').textContent).toBe('25,854'); // no exit yet → level only, rounded
     rerender(
       <StrikeLine lines={[line('A', { buyNifty: 25_900, sellNifty: 25_880, soldQty: 65, sellPrice: 90, status: 'CLOSED', closedAt: 5 })]} />,
     );

@@ -74,7 +74,7 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   future rows past Dec 2026 skip weekends only until 2027 holidays are added.
 - *(2026-12-15, strike line changes)* Today's open and yesterday's close markers show how far Nifty now is from them:
   **points just left of the marker, % just right** ("−116 ◆ −0.44%"), no name / level. Nifty-now: the **level in
-  the centre on a solid green / red label, white text** (no dot), **move since the last exit** points left, % right; "from open" moved to
+  the centre on a solid green / red label, white text, rounded — no decimals** (no dot), **move since the last exit** points left, % right; "from open" moved to
   the open marker. Trade markers are **tiny triangles like the day-low ▼, pointing at the line — CALLS left (▶), PUTS
   right (◀)**, **no trade number** — exit points just beside; entry blue next to the line, exit (green / red) one step further out **with its option points**.
   **Only OPEN trades in colour; every closed trade grey** (replaces "open + last closed in colour").
