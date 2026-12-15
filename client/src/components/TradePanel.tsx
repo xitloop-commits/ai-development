@@ -101,6 +101,23 @@ interface ChainRow {
 }
 
 // ─── Panel ────────────────────────────────────────────────────────
+/** useState that remembers its value in browser storage; bad / missing saved values fall back to `def`. */
+export function useSaved<T>(key: string, def: T, valid: (v: unknown) => boolean): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      if (raw == null) return def;
+      const parsed = JSON.parse(raw);
+      return valid(parsed) ? (parsed as T) : def;
+    } catch { return def; }
+  });
+  const set = useCallback((nv: T) => {
+    setV(nv);
+    try { window.localStorage.setItem(key, JSON.stringify(nv)); } catch { /* ignore */ }
+  }, [key]);
+  return [v, set];
+}
+
 export function TradePanel({
   lines,
   strikes,
@@ -117,10 +134,13 @@ export function TradePanel({
   onShowAll?: (v: boolean) => void;
 }) {
   // Trade settings — ONE set for both CALL and PUT (settings strip, Partha 2026-12-15).
-  const [pct, setPct] = useState<number>(DEFAULT_PCT);
+  // Size %, stop loss on/off and stop-loss % survive restarts (browser storage, Partha 2026-12-15).
+  // Expiry is NOT saved — it always starts on this week so it can't stick on an old date.
+  const [pct, setPct] = useSaved<number>('t201.trade.pct', DEFAULT_PCT, (v) => (PCTS as readonly number[]).includes(v as number));
   const [nextWeek, setNextWeek] = useState(false);
-  const [slOn, setSlOn] = useState(false);
-  const [slPct, setSlPct] = useState<number>(DEFAULT_SL_PCT);
+  const [slOn, setSlOn] = useSaved<boolean>('t201.trade.slOn', false, (v) => typeof v === 'boolean');
+  const [slPct, setSlPct] = useSaved<number>('t201.trade.slPct', DEFAULT_SL_PCT,
+    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
   // Nifty now → at-the-money default.
   useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 1000);
   const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);

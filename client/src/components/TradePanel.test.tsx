@@ -117,6 +117,28 @@ describe('trade panel — screen', () => {
     expect(container.querySelector('[data-half="pe"]')!.textContent).toContain('exp 29/12');
   });
 
+  it('size %, stop loss on/off and stop-loss % are remembered after a restart; expiry is not', () => {
+    const first = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(first.getByTestId('pct-10'));
+    fireEvent.click(first.getByTestId('sl'));
+    fireEvent.change(first.getByTestId('sl-pct'), { target: { value: '30' } });
+    fireEvent.click(first.getByTestId('expiry-next'));
+    first.unmount();
+    const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(again.getByTestId('pct-10').getAttribute('data-active')).toBe('true');
+    expect((again.getByTestId('sl') as HTMLInputElement).checked).toBe(true);
+    expect((again.getByTestId('sl-pct') as HTMLInputElement).value).toBe('30');
+    expect(again.getByTestId('expiry-near').getAttribute('data-active')).toBe('true');
+  });
+
+  it('a broken saved value falls back to the default', () => {
+    window.localStorage.setItem('t201.trade.pct', '"junk"');
+    window.localStorage.setItem('t201.trade.slPct', '500');
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    expect(getByTestId('pct-50').getAttribute('data-active')).toBe('true');
+    expect((getByTestId('sl-pct') as HTMLInputElement).value).toBe('20');
+  });
+
   it('auto exit at target + show all trades live in the strip', () => {
     const onShowAll = vi.fn();
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} onShowAll={onShowAll} />);
