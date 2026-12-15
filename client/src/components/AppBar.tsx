@@ -36,7 +36,7 @@ import {
 // the app bar keeps only the My Paper/Live mode tabs (ChannelModeToggle).
 import { toast } from 'sonner';
 import { SHOW_AI } from '@/lib/features';
-import { useJourneyDay } from '@/lib/journeyDay';
+import { useJourneyDay, useJourneyDone } from '@/lib/journeyDay';
 import { AppBarBalance } from './BalanceStrip';
 
 /**
@@ -526,7 +526,10 @@ interface AppBarProps {
  */
 function AppBarDayBadge() {
   const { capital } = useCapital();
-  const currentDay = capital.currentDayIndex;
+  // New 250-day journey (real Dhan trades) when its column is on screen: left = 250 − days done
+  // (Partha 2026-12-15 — the old engine counter showed 241 with 10 done). Else the old counter.
+  const journeyDone = useJourneyDone();
+  const currentDay = journeyDone ?? capital.currentDayIndex;
   const dayProgress = (currentDay / 250) * 100;
   const netWorth = capital.netWorth;
   const initialFunding = capital.initialFunding;
@@ -538,13 +541,13 @@ function AppBarDayBadge() {
       <TooltipTrigger asChild>
         <div className="px-3 flex items-center gap-1.5 shrink-0 cursor-default">
           <Target className="h-3 w-3 text-primary shrink-0" />
-          <span className="text-[0.625rem] font-bold tabular-nums text-primary">{250 - currentDay} left</span>
+          <span data-testid="appbar-days-left" className="text-[0.625rem] font-bold tabular-nums text-primary">{250 - currentDay} left</span>
         </div>
       </TooltipTrigger>
       <TooltipContent side="bottom">
         <div className="text-[0.625rem] space-y-0.5">
           <div className="font-bold">Day 250 Journey — {dayProgress.toFixed(1)}% Complete</div>
-          <div className="text-muted-foreground">Current Day: {currentDay}</div>
+          <div className="text-muted-foreground">Days done: {currentDay}</div>
           <div className="text-muted-foreground">Remaining: {250 - currentDay} days</div>
           <div className="text-muted-foreground">Growth: {growthPercent}% from {formatINR(initialFunding)}</div>
         </div>

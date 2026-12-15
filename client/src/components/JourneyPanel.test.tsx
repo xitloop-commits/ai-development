@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { JourneyPanel, todayFromLines, dateSummaries, rs } from './JourneyPanel';
-import { useJourneyDay } from '@/lib/journeyDay';
+import { useJourneyDay, useJourneyDone } from '@/lib/journeyDay';
 import { renderHook, waitFor } from '@testing-library/react';
 import type { JourneyRow } from '@shared/journey';
 import type { LedgerLine } from '@shared/orderLedger';
@@ -95,8 +95,10 @@ describe('journey column', () => {
 
   it('"Day N" is handed to the top bar (and cleared when the column closes); no ⚙ here', async () => {
     const hook = renderHook(() => useJourneyDay());
+    const done = renderHook(() => useJourneyDone());
     const { queryByTestId, unmount } = render(<JourneyPanel lines={[]} />);
     await waitFor(() => expect(hook.result.current).toBe(1));
+    expect(done.result.current).toBe(0);                               // top bar: 250 − 0 = 250 left
     expect(queryByTestId('journey-gear')).toBeNull();
     unmount();
     await waitFor(() => expect(hook.result.current).toBeNull());

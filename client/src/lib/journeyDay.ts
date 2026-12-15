@@ -6,12 +6,24 @@
 import { useSyncExternalStore } from 'react';
 
 let day: number | null = null;
+let done: number | null = null;
 const subs = new Set<() => void>();
 
-export function setJourneyDay(d: number | null): void {
-  if (d === day) return;
+/** `completed` = days done (banked) — the top bar's "N left" = 250 − completed. */
+export function setJourneyDay(d: number | null, completed: number | null = null): void {
+  if (d === day && completed === done) return;
   day = d;
+  done = d == null ? null : completed;
   subs.forEach((f) => f());
+}
+
+/** Days done in the new journey (null = journey not shown). */
+export function useJourneyDone(): number | null {
+  return useSyncExternalStore(
+    (f) => { subs.add(f); return () => { subs.delete(f); }; },
+    () => done,
+    () => done,
+  );
 }
 
 export function useJourneyDay(): number | null {

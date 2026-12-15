@@ -52,8 +52,8 @@ export function todayFromLines(lines: LedgerLine[], ltpOf: (l: LedgerLine) => nu
 }
 
 /** Hand the current day to the top bar (after render — never set another component's state while rendering). */
-function publishDay(d: number) {
-  queueMicrotask(() => setJourneyDay(d));
+function publishDay(d: number, completed: number) {
+  queueMicrotask(() => setJourneyDay(d, completed));
 }
 
 const STATUS_TEXT = {
@@ -92,7 +92,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
   const t = todayFromLines(lines, (l) => getTickFromStore(l.exchange, l.securityId)?.ltp ?? null);
   const j = journeyToday(config, [...past, ...t.closes], today, t.open, t.charges);
   const s = j.state;
-  publishDay(s.day);
+  publishDay(s.day, j.completedDays);
   const pct = s.target > 0 ? Math.max(-100, Math.min(100, (j.net / s.target) * 100)) : 0;
   /** Fill toward the target, 0–100 (a loss shows as an all-red bar). */
   const fill = Math.max(0, pct);
