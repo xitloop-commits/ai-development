@@ -1033,6 +1033,22 @@ class TickHandler extends EventEmitter {
         }
 
 
+        // ── Manual-exit trades (T201 trade panel, Partha 2026-12-15) ──────
+        // The operator exits by hand: skip the master TP / TSL entirely and
+        // leave the trade's own levels alone. Only its FIXED stop-loss (set at
+        // buy when the panel's stop-loss box was ticked) is enforced here.
+        if (trade.manualExitOnly) {
+          const sl = trade.stopLossPrice;
+          if (!trade.entryPending && sl != null && sl > 0 && (isBuy ? tick.ltp <= sl : tick.ltp >= sl)) {
+            log.important(
+              `[XSYNC-SVR] MANUAL-SL_HIT ${channel} trade=${trade.id} ${trade.instrument} ltp=${tick.ltp} sl=${sl} → emit exit`,
+            );
+            this.exitingTrades.set(trade.id, Date.now());
+            tradesToExit.push({ trade, reason: "SL_HIT", exitPrice: tick.ltp });
+          }
+          continue;
+        }
+
         // ── Master exits (T141) ──────────────────────────────────────────
         // Common-block master SL/TP/TSL OVERRIDE every strategy's own level of
         // that kind for EVERY trade. Evaluated FIRST; the matching per-strategy

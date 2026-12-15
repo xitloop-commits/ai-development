@@ -64,6 +64,10 @@ export interface SubmitTradeRequest {
   /** T171 — collapsed to one exit ("rider"). Free string; old data keeps its label. */
   exitStrategy?: string;
 
+  /** T201 — operator exits by hand: no automatic target / trailing / age exits;
+   *  only the trade's own fixed stop-loss and the EOD close apply. */
+  manualExitOnly?: boolean;
+
   /** T84 multi-strategy twin: skip TEA's per-submit discipline re-check. The
    *  signal already passed the DA gate once (discipline/routes.ts) before the
    *  fan-out, so the twins aren't re-gated per-twin (else the 2nd/3rd twin's

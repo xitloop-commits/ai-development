@@ -45,6 +45,12 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    **% profit on whole capital (Dhan balance at day open)**, **profit ₹**, **Exit (Ctrl+click only, market)**.
    Every money figure shows **before charges (top) and after charges (below)**; hover = charges breakdown.
 13. **"Exit all CALLs" / "Exit all PUTs"** at the top of each half — market, **Ctrl+click only**.
+14. *(2026-12-15)* **No automatic exits by default.** A **"Stop loss" checkbox per half, default OFF**, with a % box
+   (% below the buy, prefilled 20). Panel buys go out as **MARKET** with `manualExitOnly: true`: the app's
+   automatic target, trailing stop and age/stale exits **skip** them; only their own fixed stop-loss (watched by the
+   app, not sent to Dhan) and the **3:25 pm close** still apply (Partha kept the 3:25 close as a safety net).
+   Code: `placeTrade` takes `orderType` + `manualExitOnly`; `tickHandler.ts` checks only the fixed SL for such trades.
+   **Built + Buy switched on 2026-12-15; first live test (5%, 1 lot) still to do.**
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

@@ -1414,7 +1414,7 @@ function buildTradeRecord(
     // off → "manual" (frozen) — after which the per-trade toggle rules regardless
     // of the global switch. originalStopLossPrice snapshots the stop at open so
     // the SL-disabled gate can tell whether the stop has since moved.
-    manualExitOnly: exitFlags.manualExitOnly,
+    manualExitOnly: req.manualExitOnly ?? exitFlags.manualExitOnly,
     // Pluggable exit strategy (T84). The RCA twin fan-out passes one per twin
     // (sprint/runway/anchor); everything else resolves from the AI menu above.
     // Reuse `strategy` — recomputing risked the two drifting apart.

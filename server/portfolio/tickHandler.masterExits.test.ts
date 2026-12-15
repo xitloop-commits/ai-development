@@ -143,3 +143,28 @@ describe("master exits apply to every instrument", () => {
     expect(bank.exited).toBe(false);
   });
 });
+
+describe("T201 — manual-exit trades (trade panel) skip the master exits", () => {
+  const armAll = () => {
+    master.tp.enabled = true; master.tp.value = 10;
+    master.sl.enabled = true; master.sl.value = 10;
+    master.tsl.enabled = true; master.tsl.trailMode = "peak"; master.tsl.value = 3;
+  };
+
+  it("no stop-loss: master TP / SL / TSL never close it", async () => {
+    armAll();
+    const t = { ...trade("NIFTY_50"), manualExitOnly: true, targetPrice: null, stopLossPrice: null };
+    const r = await run(t, [100, 120, 96, 80, 150]);
+    expect(r.exited).toBe(false);
+    // the master block must not write its own levels onto the trade either
+    expect(t.targetPrice).toBeNull();
+    expect(t.stopLossPrice).toBeNull();
+  });
+
+  it("with its own fixed stop-loss: closes only when that level is hit", async () => {
+    armAll();
+    const t = { ...trade("NIFTY_50"), manualExitOnly: true, targetPrice: null, stopLossPrice: 80 };
+    const r = await run(t, [100, 120, 96, 85, 79]);
+    expect(r).toEqual({ exited: true, reason: "SL_HIT", at: 79 });
+  });
+});

@@ -161,6 +161,14 @@ const placeTradeUiSchema = z.object({
    * configured for Runway still ran every manual trade on Sprint.
    */
   exitStrategy: z.enum(["sprint", "runway", "anchor", "glide", "ladder", "rider"]).optional(),
+  /** T201 trade panel: send MARKET (or LIMIT) instead of the broker default. */
+  orderType: z.enum(["MARKET", "LIMIT"]).optional(),
+  /**
+   * T201 trade panel: the operator exits this trade by hand. The app's automatic
+   * target / trailing stop / age exits skip it; only its own fixed stop-loss
+   * (if one was given) and the end-of-day close still apply. Partha 2026-12-15.
+   */
+  manualExitOnly: z.boolean().optional(),
 });
 
 const updateTradeUiSchema = z.object({
@@ -420,7 +428,7 @@ export const executorRouter = router({
       // configured order type.
       const orderType = isEquity
         ? "MARKET"
-        : ((config?.settings?.orderType as "MARKET" | "LIMIT" | undefined) ?? "LIMIT");
+        : (input.orderType ?? (config?.settings?.orderType as "MARKET" | "LIMIT" | undefined) ?? "LIMIT");
       // Equity (stock) trades route to NSE_EQ cash and carry their own product
       // type — MIS→INTRADAY (default) or CNC (delivery); options keep the config
       // default. (`isEquity` computed above.)
@@ -469,6 +477,7 @@ export const executorRouter = router({
         // Carry the caller's strategy through; the executor defaults to sprint
         // when absent, which is what silently ignored the manual config.
         exitStrategy: input.exitStrategy,
+        manualExitOnly: input.manualExitOnly,
         timestamp: Date.now(),
       });
       if (!submitResp.success) {

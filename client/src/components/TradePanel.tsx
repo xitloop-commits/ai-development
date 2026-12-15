@@ -32,11 +32,8 @@ export const DEFAULT_PCT = 50;
 /** Price cushion: the fill can be a little above the price we saw. */
 const CUSHION = 0.02;
 export const DEFAULT_SL_PCT = 20;
-/**
- * Buy stays OFF until the server side is ready (MARKET order type + no
- * automatic "rider" exits for manual trades) — T201 step 2, 2026-12-15.
- */
-export const BUY_ENABLED = false;
+/** Buy switch — on once the server took MARKET + manual-exit trades (2026-12-15). */
+export const BUY_ENABLED = true;
 
 export type Side = 'ce' | 'pe';
 
@@ -255,7 +252,10 @@ function Half({
         stopLossPrice: slOn ? Math.round(price * (1 - slPct / 100) * 100) / 100 : null,
         trailingStopEnabled: false,
         orderType: 'MARKET',
-      } as any);
+        // No automatic target / trailing / age exits — only this stop-loss (if
+        // ticked) and the 3:25 pm close. Partha 2026-12-15.
+        manualExitOnly: true,
+      });
       toast.success(`Buy sent: ${lots} lot${lots > 1 ? 's' : ''} NIFTY ${k} ${isCall ? 'CE' : 'PE'}`);
     } catch (err: any) {
       toast.error(`Buy failed: ${err?.message ?? err}`);

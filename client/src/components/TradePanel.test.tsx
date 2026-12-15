@@ -111,9 +111,24 @@ describe('trade panel — screen', () => {
     expect((getByTestId('ce-sl-pct') as HTMLInputElement).disabled).toBe(true);
   });
 
-  it('Buy stays switched off until the server side is ready', () => {
+  it('Buy: plain click only hints; Ctrl+click sends a MARKET, manual-exit order', async () => {
+    expect(BUY_ENABLED).toBe(true);
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect((getByTestId('ce-buy') as HTMLButtonElement).disabled).toBe(!BUY_ENABLED);
+    fireEvent.click(getByTestId('ce-buy'));
+    expect(placeMutate).not.toHaveBeenCalled();
+    expect(toastMessage).toHaveBeenCalledWith('Hold Ctrl and click to buy');
+    fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
+    expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({
+      channel: 'live', type: 'CALL_BUY', strike: 25_900, qty: 7, contractSecurityId: 'C1',
+      orderType: 'MARKET', manualExitOnly: true, targetPrice: null, stopLossPrice: null,
+    }));
+  });
+
+  it('stop loss ticked → sent as a price that % below the buy', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    fireEvent.click(getByTestId('pe-sl'));
+    fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
+    expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({ type: 'PUT_BUY', stopLossPrice: 64 })); // 80 − 20%
   });
 
   it('Exit needs Ctrl+click; a plain click only shows the hint', () => {

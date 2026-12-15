@@ -13,6 +13,10 @@ export default defineConfig(({ mode }) => {
   // that read MONGODB_URI / INTERNAL_API_SECRET / etc. behave like the
   // server boot path (which uses `dotenv/config`). loadEnv only returns
   // VITE_-prefixed vars by default; passing "" as the prefix grabs all.
+  // Pin NODE_ENV before .env is copied in. With it unset in the shell, test
+  // workers saw React and react-dom disagree ("Cannot read properties of null
+  // (reading 'useMemo')"); setting it either way fixes it (2026-12-15).
+  process.env.NODE_ENV ??= "test";
   const env = loadEnv(mode, templateRoot, "");
   for (const [k, v] of Object.entries(env)) {
     if (process.env[k] === undefined) process.env[k] = v;
