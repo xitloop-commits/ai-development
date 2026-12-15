@@ -3,7 +3,7 @@
  * T201 — Trade panel behaviours agreed with Partha 2026-12-15.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { render, fireEvent, waitFor } from '@testing-library/react';
 import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 
@@ -19,6 +19,9 @@ const exitMutate = vi.fn(async () => ({ failed: [] }));
 const placeMutate = vi.fn(async () => ({}));
 const toastMessage = vi.fn();
 const setAutoExit = vi.fn(async () => ({}));
+let slPlan: unknown[] = [];
+const planSl = vi.fn(async (_: { slPct: number | null }) => slPlan);
+const applySl = vi.fn(async (_: { slPct: number | null }) => ({ updated: slPlan }));
 
 vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/trpc', () => ({
@@ -32,7 +35,11 @@ vi.mock('@/lib/trpc', () => ({
         }),
       },
     },
-    executor: { placeTrade: { useMutation: () => ({ mutateAsync: placeMutate }) } },
+    executor: {
+      placeTrade: { useMutation: () => ({ mutateAsync: placeMutate }) },
+      planPanelStopLoss: { useMutation: () => ({ mutateAsync: planSl }) },
+      applyPanelStopLoss: { useMutation: () => ({ mutateAsync: applySl, isPending: false }) },
+    },
     journey: {
       get: { useQuery: () => ({ data: { autoExitAtTarget: false }, refetch: vi.fn() }) },
       setAutoExit: { useMutation: () => ({ mutateAsync: setAutoExit, isPending: false }) },
@@ -51,6 +58,9 @@ beforeEach(() => {
   placeMutate.mockClear();
   toastMessage.mockClear();
   window.localStorage.clear();
+  slPlan = [];
+  planSl.mockClear();
+  applySl.mockClear();
 });
 
 describe('trade panel — pure rules', () => {
@@ -201,5 +211,53 @@ describe('trade panel — screen', () => {
     expect(exitMutate).not.toHaveBeenCalled();
     fireEvent.click(getByTestId('ce-exit-all'), { ctrlKey: true });
     expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['A', 'B'] });
+  });
+});
+
+describe('trade panel — stop loss on trades already open', () => {
+  const row = (id: string, exitsNow = false) => ({
+    tradeId: id, label: `NIFTY 25900 ${id}`, entryPrice: 100, ltp: exitsNow ? 75 : 110, oldSL: null, newSL: 80, exitsNow,
+  });
+  const panel = () => render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+
+  it('no open panel trades → setting just changes, no popup', async () => {
+    const { getByTestId, queryByTestId } = panel();
+    fireEvent.click(getByTestId('sl'));
+    await waitFor(() => expect(planSl).toHaveBeenCalledWith({ slPct: 20 }), { timeout: 2000 });
+    expect(queryByTestId('sl-confirm')).toBeNull();
+    expect(applySl).not.toHaveBeenCalled();
+  });
+
+  it('ticking stop loss with open trades asks first; Confirm applies it; a trade already below is flagged', async () => {
+    slPlan = [row('T1'), row('T2', true)];
+    const { getByTestId } = panel();
+    fireEvent.click(getByTestId('sl'));
+    await waitFor(() => getByTestId('sl-confirm'), { timeout: 2000 });
+    expect(getByTestId('sl-confirm').textContent).toContain('Set 20% stop loss on 2 open trades?');
+    expect(getByTestId('sl-exits-now').textContent).toContain('1 trade is already below');
+    fireEvent.click(getByTestId('sl-ok'));
+    await waitFor(() => expect(applySl).toHaveBeenCalledWith({ slPct: 20 }));
+    expect((getByTestId('sl') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('Cancel keeps the old stop loss and puts the setting back', async () => {
+    slPlan = [row('T1')];
+    const { getByTestId, queryByTestId } = panel();
+    fireEvent.click(getByTestId('sl'));
+    await waitFor(() => getByTestId('sl-confirm'), { timeout: 2000 });
+    fireEvent.click(getByTestId('sl-cancel'));
+    expect(queryByTestId('sl-confirm')).toBeNull();
+    expect((getByTestId('sl') as HTMLInputElement).checked).toBe(false);
+    expect(applySl).not.toHaveBeenCalled();
+  });
+
+  it('unticking asks to REMOVE the stop loss from open trades', async () => {
+    window.localStorage.setItem('t201.trade.slOn', 'true');
+    slPlan = [row('T1')];
+    const { getByTestId } = panel();
+    fireEvent.click(getByTestId('sl'));
+    await waitFor(() => getByTestId('sl-confirm'), { timeout: 2000 });
+    expect(planSl).toHaveBeenCalledWith({ slPct: null });
+    expect(getByTestId('sl-confirm').textContent).toContain('Remove stop loss from 1 open trade?');
   });
 });

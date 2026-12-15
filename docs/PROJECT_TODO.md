@@ -54,6 +54,12 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
 15. *(2026-12-15)* **Trade settings strip at the TOP of the panel — ONE set for both CALL and PUT:** size % buttons,
    expiry dates as select buttons (same look as Size; always starts on this week), stop-loss box + %, **Auto exit at target** (moved from the journey column) and **Show all
    trades** (moved from the strike line; default off, remembered). Size %, stop loss on/off and stop-loss % are remembered after restarts. Each half keeps strike ▲▼, price, lots, Buy, open trades.
+16. *(2026-12-15)* **Stop-loss setting also updates trades ALREADY OPEN, behind a confirm:** ticking the box / changing
+   the % (after typing settles) sets every open trade-panel trade's stop loss to buy price × (1 − %); unticking removes
+   it. A popup first lists each trade (bought / now / old → new stop) and warns in red when a trade is already below
+   the new stop (it will be SOLD straight away). Cancel = nothing changes and the setting goes back. Server:
+   `server/executor/panelStopLoss.ts` (`executor.planPanelStopLoss` / `applyPanelStopLoss`) — writes the app's own
+   stop only (panel stops are not at Dhan; the normal modify path would try Dhan and mark the trade out of sync).
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

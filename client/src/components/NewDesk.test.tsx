@@ -58,7 +58,11 @@ vi.mock('@/lib/trpc', () => ({
       setRates: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
       setAutoExit: { useMutation: () => ({ mutateAsync: async () => ({}), isPending: false }) },
     },
-    executor: { placeTrade: { useMutation: () => ({ mutateAsync: async () => ({}) }) } },
+    executor: {
+      placeTrade: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
+      planPanelStopLoss: { useMutation: () => ({ mutateAsync: async () => [] }) },
+      applyPanelStopLoss: { useMutation: () => ({ mutateAsync: async () => ({ updated: [] }), isPending: false }) },
+    },
     myOrders: {
       days: { useQuery: () => ({ data: [] }) },
       ledger: { useQuery: () => ({ data: { lines: [], unmatchedSellQty: 0 }, isLoading: false, isError: false, refetch: () => {} }) },

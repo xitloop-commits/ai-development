@@ -190,6 +190,46 @@ export function TradePanel({
     }
   }, [exitMutation]);
 
+  // Stop loss on trades ALREADY OPEN (Partha 2026-12-15): a settings change is
+  // offered to every open panel trade behind a confirm; Cancel puts the setting back.
+  const planSl = trpc.executor.planPanelStopLoss.useMutation();
+  const applySl = trpc.executor.applyPanelStopLoss.useMutation();
+  const appliedSl = useRef({ slOn, slPct });
+  const [slAsk, setSlAsk] = useState<{ slPct: number | null; changes: PanelSlRow[] } | null>(null);
+  useEffect(() => {
+    const done = appliedSl.current;
+    if (done.slOn === slOn && (!slOn || done.slPct === slPct)) return;
+    // wait for typing in the % box to settle
+    const t = setTimeout(async () => {
+      const want = slOn ? slPct : null;
+      try {
+        const changes = (await planSl.mutateAsync({ slPct: want })) as PanelSlRow[];
+        if (!changes.length) { appliedSl.current = { slOn, slPct }; return; }
+        setSlAsk({ slPct: want, changes });
+      } catch (e: any) {
+        toast.error(`Could not check open trades: ${e?.message ?? e}`);
+      }
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slOn, slPct]);
+  const confirmSl = async () => {
+    if (!slAsk) return;
+    try {
+      const r = await applySl.mutateAsync({ slPct: slAsk.slPct });
+      appliedSl.current = { slOn, slPct };
+      toast.success(`Stop loss updated on ${r.updated.length} open trade${r.updated.length > 1 ? 's' : ''}`);
+    } catch (e: any) {
+      toast.error(`Stop loss not changed: ${e?.message ?? e}`);
+    }
+    setSlAsk(null);
+  };
+  const cancelSl = () => {
+    setSlOn(appliedSl.current.slOn);
+    setSlPct(appliedSl.current.slPct);
+    setSlAsk(null);
+  };
+
   const expiry = expiries[nextWeek ? 1 : 0] ?? '';
   const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slOn, slPct };
   return (
@@ -207,6 +247,58 @@ export function TradePanel({
       <div className="shrink-0 border-t border-border/60 px-3 py-1 text-[0.625rem] text-muted-foreground flex justify-between">
         <span>Dhan available <b data-balance className="text-foreground tabular-nums">₹{Math.round(balance).toLocaleString('en-IN')}</b></span>
         <span>at day open <span className="tabular-nums">{dayOpenBalance ? `₹${Math.round(dayOpenBalance).toLocaleString('en-IN')}` : '—'}</span></span>
+      </div>
+      {slAsk && <SlConfirm ask={slAsk} busy={applySl.isPending} onConfirm={confirmSl} onCancel={cancelSl} />}
+    </div>
+  );
+}
+
+/** One open trade's stop-loss change (server: executor.planPanelStopLoss). */
+export interface PanelSlRow {
+  tradeId: string; label: string; entryPrice: number; ltp: number;
+  oldSL: number | null; newSL: number | null; exitsNow: boolean;
+}
+
+const px = (n: number | null) => (n == null ? 'none' : n.toFixed(2));
+
+function SlConfirm({ ask, busy, onConfirm, onCancel }: {
+  ask: { slPct: number | null; changes: PanelSlRow[] }; busy: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  const n = ask.changes.length;
+  const exits = ask.changes.filter((c) => c.exitsNow).length;
+  return (
+    <div data-testid="sl-confirm" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+      <div className="bg-card border border-border rounded-lg p-4 max-w-md w-full mx-4 shadow-xl text-[0.6875rem]">
+        <h3 className="text-sm font-bold text-foreground mb-2">
+          {ask.slPct == null ? `Remove stop loss from ${n} open trade${n > 1 ? 's' : ''}?` : `Set ${ask.slPct}% stop loss on ${n} open trade${n > 1 ? 's' : ''}?`}
+        </h3>
+        <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-3 gap-y-0.5 tabular-nums mb-2">
+          <span className="text-muted-foreground">Trade</span><span className="text-muted-foreground text-right">Bought</span>
+          <span className="text-muted-foreground text-right">Now</span><span className="text-muted-foreground text-right">Stop loss</span>
+          {ask.changes.map((c) => (
+            <div key={c.tradeId} data-sl-row={c.tradeId} className={`contents ${c.exitsNow ? 'text-bearish font-semibold' : ''}`}>
+              <span>{c.label}</span>
+              <span className="text-right">{c.entryPrice.toFixed(2)}</span>
+              <span className="text-right">{c.ltp.toFixed(2)}</span>
+              <span className="text-right">{px(c.oldSL)} → {px(c.newSL)}</span>
+            </div>
+          ))}
+        </div>
+        {exits > 0 && (
+          <p data-testid="sl-exits-now" className="text-bearish font-semibold mb-2">
+            {exits} trade{exits > 1 ? 's are' : ' is'} already below the new stop — {exits > 1 ? 'they' : 'it'} will be SOLD straight away.
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <button data-testid="sl-cancel" onClick={onCancel}
+            className="px-3 py-1 rounded font-medium bg-secondary text-muted-foreground hover:text-foreground">
+            Cancel (keep old)
+          </button>
+          <button data-testid="sl-ok" onClick={onConfirm} disabled={busy}
+            className="px-3 py-1 rounded font-bold bg-destructive/20 text-destructive hover:bg-destructive/30 disabled:opacity-50">
+            Confirm
+          </button>
+        </div>
       </div>
     </div>
   );

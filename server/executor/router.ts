@@ -33,6 +33,7 @@ import { getActiveBrokerConfig } from "../broker/brokerConfig";
 import { getActiveBroker } from "../broker/brokerService";
 import { portfolioAgent } from "../portfolio";
 import { tickHandler } from "../portfolio/tickHandler";
+import { planPanelStopLoss, applyPanelStopLoss } from "./panelStopLoss";
 
 const channelSchema = z.enum([
   "paper", "live",
@@ -703,6 +704,17 @@ export const executorRouter = router({
    * "manual" (frozen — operator sets the stop via updateTrade). Direct
    * portfolio-state edit — no broker call, since these govern the paper exit loop.
    */
+  /**
+   * T201 trade panel — stop loss on trades ALREADY OPEN. `slPct` null = remove.
+   * plan = what would change (screen shows a confirm); apply = write it.
+   */
+  planPanelStopLoss: protectedProcedure
+    .input(z.object({ slPct: z.number().min(1).max(90).nullable() }))
+    .mutation(({ input }) => planPanelStopLoss(input.slPct)),
+  applyPanelStopLoss: protectedProcedure
+    .input(z.object({ slPct: z.number().min(1).max(90).nullable() }))
+    .mutation(({ input }) => applyPanelStopLoss(input.slPct)),
+
   setTradeRisk: protectedProcedure
     .input(
       z.object({
