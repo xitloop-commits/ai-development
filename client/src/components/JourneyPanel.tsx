@@ -22,7 +22,7 @@ import {
 /** ₹ amount; ₹1 crore and above → short form ₹1.23Cr (Partha 2026-12-15). */
 export const rs = (n: number) => {
   const a = Math.abs(n), sign = n < 0 ? '−' : '';
-  if (a >= 1e7) return `${sign}₹${(a / 1e7).toFixed(2)}Cr`;
+  if (a >= 1e7) return `${sign}₹${(a / 1e7).toFixed(2).replace(/\.00$/, '')}Cr`;   // ₹2.00Cr → ₹2Cr
   return `${sign}₹${Math.round(a).toLocaleString('en-IN')}`;
 };
 const signedRs = (n: number) => `${n > 0 ? '+' : ''}${rs(n)}`;

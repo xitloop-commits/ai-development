@@ -160,6 +160,8 @@ describe('journey column', () => {
     expect(rs(99_99_999)).toBe('₹99,99,999');
     expect(rs(1_23_45_678)).toBe('₹1.23Cr');
     expect(rs(-2_50_00_000)).toBe('−₹2.50Cr');
+    expect(rs(2_00_00_000)).toBe('₹2Cr');                        // .00 dropped
+    expect(rs(3_00_40_000)).toBe('₹3Cr');
   });
 
   it('the table shows each date only once', () => {
