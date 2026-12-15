@@ -24,8 +24,13 @@ import { useCapital } from '@/contexts/CapitalContext';
 import { CapitalBookDialog } from './CapitalBookDialog';
 import { formatINR } from '@/lib/formatINR';
 import { trpc } from '@/lib/trpc';
+import { NetWorthLive } from '@/components/NetWorthLive';
+import { FooterProfit } from '@/components/FooterProfit';
 
 // ─── Holiday Helpers ────────────────────────────────────────
+/** Old engine net-worth popover (pools, inject / transfer) — hidden since T201. */
+const SHOW_OLD_NET_WORTH = false;
+
 function _getDaysUntil(dateStr: string): number {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -431,82 +436,10 @@ export default function MainFooter() {
     <div className="sticky bottom-0 z-40 border-t border-border bg-gradient-footer backdrop-blur-md">
       <div className="flex items-center px-3 py-2 gap-4">
 
-        {/* ─── Prev Month P&L ─── */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div className="flex flex-col cursor-default shrink-0">
-              <span className="text-[0.625rem] text-muted-foreground tracking-widest uppercase">{prevMonthName}</span>
-              <span className={`text-[0.8125rem] font-bold tabular-nums ${monthlyPnl.prevPnl >= 0 ? 'text-bullish' : 'text-destructive'}`}>
-                {monthlyPnl.prevPnl >= 0 ? '+' : ''}{fmt(monthlyPnl.prevPnl)}
-              </span>
-            </div>
-          </TooltipTrigger>
-            <TooltipContent side="top">
-              <div className="text-xs space-y-0.5">
-                <div className="font-bold">{prevMonthName}</div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">P&L</span>
-                  <span className={`font-bold ${monthlyPnl.prevPnl >= 0 ? 'text-bullish' : 'text-destructive'}`}>
-                    {monthlyPnl.prevPnl >= 0 ? '+' : ''}{fmt(monthlyPnl.prevPnl)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Charges</span>
-                  <span className="font-bold">{fmt(monthlyPnl.prevCharges)}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Net</span>
-                  <span className={`font-bold ${(monthlyPnl.prevPnl - monthlyPnl.prevCharges) >= 0 ? 'text-bullish' : 'text-destructive'}`}>
-                    {fmt(monthlyPnl.prevPnl - monthlyPnl.prevCharges)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Trades</span>
-                  <span className="font-bold">{monthlyPnl.prevTrades}</span>
-                </div>
-              </div>
-            </TooltipContent>
-        </Tooltip>
-
-        {/* Separator */}
-        <div className="w-px self-stretch -my-2 bg-border shrink-0" />
-
-        {/* ─── Curr Month P&L ─── */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <div className="flex flex-col cursor-default shrink-0">
-              <span className="text-[0.625rem] text-muted-foreground tracking-widest uppercase">{currMonthName}</span>
-                <span className={`text-[0.8125rem] font-bold tabular-nums ${monthlyPnl.currPnl >= 0 ? 'text-bullish' : 'text-destructive'}`}>
-                  {monthlyPnl.currPnl >= 0 ? '+' : ''}{fmt(monthlyPnl.currPnl)}
-                </span>
-              </div>
-            </TooltipTrigger>
-            <TooltipContent side="top">
-              <div className="text-xs space-y-0.5">
-                <div className="font-bold">{currMonthName}</div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">P&L</span>
-                  <span className={`font-bold ${monthlyPnl.currPnl >= 0 ? 'text-bullish' : 'text-destructive'}`}>
-                    {monthlyPnl.currPnl >= 0 ? '+' : ''}{fmt(monthlyPnl.currPnl)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Charges</span>
-                  <span className="font-bold">{fmt(monthlyPnl.currCharges)}</span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Net</span>
-                  <span className={`font-bold ${(monthlyPnl.currPnl - monthlyPnl.currCharges) >= 0 ? 'text-bullish' : 'text-destructive'}`}>
-                    {fmt(monthlyPnl.currPnl - monthlyPnl.currCharges)}
-                  </span>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-muted-foreground">Trades</span>
-                  <span className="font-bold">{monthlyPnl.currTrades}</span>
-                </div>
-              </div>
-            </TooltipContent>
-        </Tooltip>
+        {/* ─── Profit (T201, Partha 2026-12-15): from real Dhan trades since the journey
+            start — past months as totals, the current month day by day. The old
+            engine month boxes (monthlyPnl) are no longer shown. ─── */}
+        <FooterProfit />
 
         {/* Spacer — pushes Net Worth to the right edge (was the milestone bar) */}
         <div className="flex-1" />
@@ -514,17 +447,22 @@ export default function MainFooter() {
         {/* Separator */}
         <div className="w-px self-stretch -my-2 bg-border shrink-0" />
 
-        {/* ─── Net Worth — popover with inject + transfer ─── */}
-        <NetWorthPopover
-          netWorth={netWorth}
-          tradingPool={tradingPool}
-          reservePool={reservePool}
-          growthPercent={growthPercent}
-          tradingPoolGrowth={tradingPoolGrowth}
-          reservePoolGrowth={reservePoolGrowth}
-          fmt={fmt}
-          mode={isLive ? 'LIVE' : 'PAPER'}
-        />
+        {/* ─── Net Worth (T201, Partha 2026-12-15): Dhan available + deployed in open
+            trades + open profit — the real account, not the old engine pools.
+            The old pools popover (NetWorthPopover) is kept but no longer shown. ─── */}
+        <NetWorthLive />
+        {SHOW_OLD_NET_WORTH && (
+          <NetWorthPopover
+            netWorth={netWorth}
+            tradingPool={tradingPool}
+            reservePool={reservePool}
+            growthPercent={growthPercent}
+            tradingPoolGrowth={tradingPoolGrowth}
+            reservePoolGrowth={reservePoolGrowth}
+            fmt={fmt}
+            mode={isLive ? 'LIVE' : 'PAPER'}
+          />
+        )}
       </div>
     </div>
   );

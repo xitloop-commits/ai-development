@@ -89,6 +89,11 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   profit after charges (closed + open at live prices) ≥ the current day's target, ALL open main-account lines are sold
   at market via `exitLines` (same as Exit all, incl. Dhan-app trades); 20 s cooldown; never fires on a missing price.
   Next day's target applies after; fires again if still on. Slippage can land just under target (day stays open).
+- *(2026-12-15)* **Footer from the real account** (old engine figures hidden): bottom-right **Net worth = Dhan
+  available + deployed in open trades (buy × open qty) + open profit at live prices** (`NetWorthLive.tsx`; balance
+  re-read from Dhan whenever a trade opens or closes; parts on hover). Bottom-left (`FooterProfit.tsx`): **past
+  months = one total each; current month = one box per trading day**, today live incl. open trades; after charges,
+  before/charges/trades on hover; counted from the journey start (15 Dec 2026).
 - *(2026-12-15)* **Survives restarts on any day:** journey = config (Mongo `journey_config`) + saved orders
   (`order_fills` + `sell_links`). Checked: today's 17 trades rebuilt from saved data alone = identical to live (same
   close times, ₹15,664 gross). Screen re-reads every minute (date rollover if left open). **Gap:** a day the app never
