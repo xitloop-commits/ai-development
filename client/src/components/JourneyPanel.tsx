@@ -51,7 +51,10 @@ const STATUS_TEXT = {
 } as const;
 
 export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
-  const q = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, staleTime: 60_000 });
+  // Re-read every minute: picks up the new date after midnight (app left open)
+  // and anything saved while away. Everything is rebuilt from saved orders, so a
+  // restart on any day shows the same table (Partha 2026-12-15).
+  const q = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
   // Earlier days only change when a day rolls over — refetch when trades close.
   const closedCount = lines.filter((l) => l.status === 'CLOSED').length;
   const lastClosed = useRef(closedCount);

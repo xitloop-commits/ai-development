@@ -84,6 +84,10 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   Capital, reserve, before-charges, still needed + status on hover; "target reached — close open trades" shown below.
   The **full 250-day table is always shown under the bar** (no expand button), scrolled to today; **each date shown
   once** (repeat rows for days done the same date stay blank).
+- *(2026-12-15)* **Survives restarts on any day:** journey = config (Mongo `journey_config`) + saved orders
+  (`order_fills` + `sell_links`). Checked: today's 17 trades rebuilt from saved data alone = identical to live (same
+  close times, ₹15,664 gross). Screen re-reads every minute (date rollover if left open). **Gap:** a day the app never
+  ran isn't saved (Dhan's trade book holds today only) → needs the Dhan trade-history back-fill (follow-up).
 - **Built 2026-12-15** (left column): `shared/journey.ts` (pure rules: completion, gift days, reserve split,
   clawback/rewind, rate changes by date, fund adds) + `server/journey/journeyRouter.ts` (`journey.get` / `journey.setRates`;
   stores ONLY the config in `journey_config` — start, capital, rates history, fund adds; days are re-worked every time
