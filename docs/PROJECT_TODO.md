@@ -5,7 +5,12 @@ Single source of truth for open project tasks. Top = highest priority. Add new i
 ### T201 [UI/EXEC] — New main screen: Strike line + Trade panel — SPEC IN PROGRESS 2026-12-15 📝
 Brainstorm with Partha, 2026-12-15 (after reading the 250-day plan). Replaces the "My orders" table as the centre
 screen (table code kept, hidden — like the chain). Not built yet; more decisions to come.
-**Layout (top → bottom):** reserved space (purpose decided later) · **Strike line** (vertical middle) · **Trade panel**.
+**Layout — REVISED 2026-12-15: three columns, left → right:** **250-day plan** · **Strike line (vertical)** · **Trade panel**
+(start ≈ 30 / 35 / 35 %, tune live). The strike line runs **top = higher strikes, bottom = lower strikes**, yesterday's
+close in the middle; strikes are **horizontal ticks** across it (long at 100s, short at 50s); **call OI on the LEFT,
+put OI on the RIGHT** of the line. The trade panel stacks **CALL on top, PUT below**. (Points below written for the
+first, horizontal draft: read "above / below the line" as "left / right of it", "left / right" strikes as "lower /
+higher".)
 
 **Strike line** — a horizontal Nifty 50 price scale.
 1. Centre = strike nearest **yesterday's Nifty close**; lower strikes to the left, higher to the right.
