@@ -55,20 +55,20 @@ describe('journey column', () => {
     expect(t.open).toEqual({ net: 650, count: 1 });
   });
 
-  it('one simple bar: Day 1 of 250, days left, profit after charges / target on the bar; rest on hover', () => {
+  it('one simple bar: just Day 1 (no of 250 / date / days left), profit after charges / target on the bar; rest on hover', () => {
     const { container } = render(<JourneyPanel lines={LINES} />);
-    expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1 of 250');
-    expect(container.querySelector('[data-remaining]')!.textContent).toBe('250 days left');
+    expect(container.querySelector('[data-day]')!.textContent).toBe('Day 1');
+    expect(container.querySelector('[data-remaining]')).toBeNull();
     const bar = container.querySelector('[data-progress]')!;
     expect(container.querySelector('[data-mark-zero]')).toBeNull();
     expect(container.querySelector('[data-mark-target]')!.textContent).toBe('₹2,700');
-    // profit below the bar at the fill edge; "to go" above the bar, right end
+    // profit below the bar at the fill edge; amount still needed above the bar, right end (no "to go" word)
     const profit = container.querySelector('[data-mark-profit]') as HTMLElement;
     expect(profit.textContent).toBe('+₹1,950');
     expect(profit.className).toContain('bottom-0');
     expect(profit.getAttribute('data-at')).toBe('72.22');
     const needed = container.querySelector('[data-mark-needed]') as HTMLElement;
-    expect(needed.textContent).toBe('₹750 to go');
+    expect(needed.textContent).toBe('₹750');
     expect(needed.className).toContain('top-0');
     expect(needed.className).toContain('right-0');
     expect(bar.getAttribute('data-progress')).toBe('72');

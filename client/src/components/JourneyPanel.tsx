@@ -91,13 +91,12 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
       {/* ── current day ── */}
       <div className="shrink-0 px-3 py-2 flex flex-col gap-1.5 border-b border-border/50">
         <div className="flex items-baseline gap-2">
-          <span data-day className="text-[0.875rem] font-bold">Day {s.day} <span className="text-muted-foreground font-normal">of {JOURNEY_DAYS}</span></span>
-          <span className="text-muted-foreground">{dmy(today)}</span>
-          <span data-remaining className="ml-auto text-muted-foreground">{j.daysRemaining} days left</span>
-          <button data-testid="journey-gear" title="Daily target % and reserve %" className="text-muted-foreground hover:text-foreground" onClick={() => setGear((g) => !g)}>⚙</button>
+          {/* just "Day N" — no "of 250", date or days left (Partha 2026-12-15) */}
+          <span data-day className="text-[0.875rem] font-bold">Day {s.day}</span>
+          <button data-testid="journey-gear" title="Daily target % and reserve %" className="ml-auto text-muted-foreground hover:text-foreground" onClick={() => setGear((g) => !g)}>⚙</button>
         </div>
         {gear && <RatesEditor targetPct={s.targetPct} reservePct={s.reservePct} onDone={() => { setGear(false); void q.refetch(); }} />}
-        {/* ONE bar (Partha 2026-12-15): "₹N to go" above the bar at the right end;
+        {/* ONE bar (Partha 2026-12-15): amount still needed above the bar at the right end;
             after-charges profit BELOW the bar at the fill's edge; target below at the
             right end; no 0 marker; a loss = all-red bar. Capital, reserve, before-charges on hover. */}
         <div
@@ -115,7 +114,7 @@ export function JourneyPanel({ lines }: { lines: LedgerLine[] }) {
           {/* still needed — above the bar, right end (Partha 2026-12-15) */}
           {fill < 100 && (
             <span data-mark-needed className="absolute top-0 right-0 text-[0.5625rem] font-semibold leading-none tabular-nums text-muted-foreground">
-              {rs(j.stillNeeded)} to go
+              {rs(j.stillNeeded)}
             </span>
           )}
           <div className="relative h-4 rounded bg-secondary/60 overflow-hidden">
