@@ -79,7 +79,7 @@ export function openStopsOf(trades: TradeRecord[]): OpenStop[] {
   for (const t of trades) {
     if (t.status !== "OPEN" || t.entryPending || !(t.entryPrice > 0)) continue;
     if (!(t.stopLossPrice != null && t.stopLossPrice > 0)) continue;
-    const lineIds = [...new Set([t.brokerOrderId, t.superOrderId].filter((x): x is string => !!x).map(String))];
+    const lineIds = Array.from(new Set([t.brokerOrderId, t.superOrderId].filter((x): x is string => !!x).map(String)));
     if (!lineIds.length) continue;
     const trailing = t.trailPercent != null && t.trailPercent > 0;
     const base = { lineIds, entry: t.entryPrice, stop: t.stopLossPrice, peak: t.peakLtp ?? null };
