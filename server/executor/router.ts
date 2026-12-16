@@ -15,6 +15,7 @@
  *     it on the fly into the formal `exitTrade` request.
  */
 
+import { unitsOf } from "../../shared/unitsPerQty";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
@@ -318,7 +319,7 @@ export const executorRouter = router({
       const day = await portfolioAgent.ensureCurrentDay(input.channel);
       const openMargin = day.trades
         .filter((t) => t.status === "OPEN")
-        .reduce((sum, t) => sum + t.entryPrice * t.qty, 0);
+        .reduce((sum, t) => sum + t.entryPrice * t.qty * unitsOf(t), 0);
       const available = calculateAvailableCapital(state.tradingPool, openMargin);
 
       let qty: number;

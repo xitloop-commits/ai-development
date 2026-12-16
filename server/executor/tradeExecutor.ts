@@ -19,6 +19,7 @@
  * tickHandler emits 'autoExitDetected' and TEA owns the close.
  */
 
+import { unitsPerQtyFor } from "../portfolio/mcxUnits";
 import { createLogger } from "../broker/logger";
 import { cancelSuperLegs } from "./superLegs";
 import { nowMs } from "../replay/tickReplay";
@@ -1393,6 +1394,12 @@ function buildTradeRecord(
       (req.contractSecurityId
         ? (getScripBySecurityId(req.contractSecurityId)?.lotSize ?? undefined)
         : undefined),
+    // Money units per Dhan quantity — MCX lot orders (Natural Gas: ×1,250), else 1 (2026-12-16).
+    unitsPerQty: unitsPerQtyFor(
+      req.instrument,
+      req.contractSecurityId ?? null,
+      req.lotSize ?? (req.contractSecurityId ? getScripBySecurityId(req.contractSecurityId)?.lotSize : undefined),
+    ),
     exitPrice: null,
     ltp: req.entryPrice,
     qty: req.quantity,

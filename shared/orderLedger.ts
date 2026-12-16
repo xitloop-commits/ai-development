@@ -13,6 +13,7 @@
  * Charges: each order pays its own (₹20 brokerage + taxes). A sell order's
  * charges are shared across the lines it closed, in proportion to quantity.
  */
+import { unitsOf } from "./unitsPerQty";
 import { estimateSingleLegCharges, type ChargeBreakdown, type ChargeRate } from "./chargesEngine";
 
 export interface LedgerFill {
@@ -43,6 +44,8 @@ export interface LedgerContract {
   optionType: "CE" | "PE";
   expiry: string;
   lotSize: number;
+  /** Money units per quantity: 1 for NSE; MCX lot size for MCX (Natural Gas 1,250) — 2026-12-16. */
+  unitsPerQty?: number;
 }
 
 export interface SellLink {
@@ -129,7 +132,7 @@ export function buildLedger(
     if (!contract) continue; // not an option we can name — not on this screen
 
     if (o.side === "BUY") {
-      const c = o.carried ? { total: 0, breakdown: [] as ChargeBreakdown[] } : estimateSingleLegCharges(o.price, o.qty, true, rates);
+      const c = o.carried ? { total: 0, breakdown: [] as ChargeBreakdown[] } : estimateSingleLegCharges(o.price, o.qty * unitsOf(contract), true, rates);
       const line: LedgerLine = {
         id: o.orderId,
         securityId: o.securityId,
@@ -179,7 +182,7 @@ export function buildLedger(
 
     const sold = o.qty - left;
     if (sold <= 0) continue;
-    const sc = estimateSingleLegCharges(o.price, o.qty, false, rates);
+    const sc = estimateSingleLegCharges(o.price, o.qty * unitsOf(contract), false, rates);
     for (const [line, q] of alloc) {
       const share = q / o.qty;
       const prevValue = (line.sellPrice ?? 0) * line.soldQty;
@@ -213,15 +216,16 @@ export interface LineMoney {
 }
 
 export function lineMoney(line: LedgerLine, ltp: number | null | undefined): LineMoney {
+  const u = unitsOf(line.contract); // MCX lots → units (Natural Gas ×1,250)
   const openQty = line.qty - line.soldQty;
-  const booked = line.sellPrice != null ? (line.sellPrice - line.buyPrice) * line.soldQty : 0;
+  const booked = line.sellPrice != null ? (line.sellPrice - line.buyPrice) * line.soldQty * u : 0;
   const now = ltp && ltp > 0 ? ltp : line.buyPrice;
-  const running = openQty > 0 ? (now - line.buyPrice) * openQty : 0;
+  const running = openQty > 0 ? (now - line.buyPrice) * openQty * u : 0;
   const profit = round2(booked + running);
   const charges = round2(line.buyCharges + line.sellCharges);
-  const invested = round2(line.buyPrice * line.qty);
+  const invested = round2(line.buyPrice * line.qty * u);
   const profitPct = invested > 0 ? round2((profit / invested) * 100) : 0;
-  const points = line.qty > 0 ? round2(profit / line.qty) : 0;
+  const points = line.qty > 0 ? round2(profit / (line.qty * u)) : 0;
   return { profit, charges, net: round2(profit - charges), invested, profitPct, points };
 }
 

@@ -84,6 +84,7 @@ import {
   getRecordsByExchange,
   needsRefresh as scripNeedsRefresh,
   getLotSizeBySecurityId,
+  getScripBySecurityId,
   getLotSizeBySymbol,
   isMcxSymbol,
 } from "./scripMaster";
@@ -1202,12 +1203,19 @@ export class DhanAdapter implements BrokerAdapter {
     const firstEntry = Object.values(ocData.oc ?? {})[0];
     const firstSecId = firstEntry?.ce?.security_id ?? firstEntry?.pe?.security_id;
     const lotSize = firstSecId ? getLotSizeBySecurityId(String(firstSecId)) : 1;
+    // MCX options trade in LOTS at Dhan; their rupee value is ×the MCX lot size
+    // (Natural Gas 1,250). 0 = MCX lot list not loaded → the panel refuses to buy.
+    const firstScrip = firstSecId ? getScripBySecurityId(String(firstSecId)) : undefined;
+    const unitsPerQty = firstScrip?.exchange === "MCX" && !(lotSize > 1)
+      ? (getMcxLot(firstScrip.underlyingSymbol || "") ?? 0)
+      : 1;
 
     return {
       underlying,
       expiry,
       spotPrice: ocData.last_price ?? 0,
       lotSize,
+      unitsPerQty,
       rows,
       timestamp: Date.now(),
     };

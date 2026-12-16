@@ -4,6 +4,7 @@
  * matches what actually books after round-trip charges. (T171 removed the old
  * per-strategy `resolveNetRsExit`; only the charge math remains.)
  */
+import { unitsOf } from "../../shared/unitsPerQty";
 import { estimateSingleLegCharges, type ChargeRate } from "./charges";
 import { chargeRatesForTrade } from "../../shared/chargesEngine";
 import { getUserSettings } from "../userSettings";
@@ -20,10 +21,11 @@ import type { TradeRecord } from "./state";
 export function netPnlAtPrice(trade: TradeRecord, ltp: number, allRates: ChargeRate[]): number {
   const isBuy = trade.type.includes("BUY");
   const dir = isBuy ? 1 : -1;
-  const gross = (ltp - trade.entryPrice) * trade.qty * dir;
+  const units = trade.qty * unitsOf(trade); // MCX lots → units (Natural Gas ×1,250)
+  const gross = (ltp - trade.entryPrice) * units * dir;
   const rates = chargeRatesForTrade(trade, allRates) as ChargeRate[];
-  const entryLeg = estimateSingleLegCharges(trade.entryPrice, trade.qty, isBuy, rates).total;
-  const exitLeg = estimateSingleLegCharges(ltp, trade.qty, !isBuy, rates).total;
+  const entryLeg = estimateSingleLegCharges(trade.entryPrice, units, isBuy, rates).total;
+  const exitLeg = estimateSingleLegCharges(ltp, units, !isBuy, rates).total;
   return gross - entryLeg - exitLeg;
 }
 

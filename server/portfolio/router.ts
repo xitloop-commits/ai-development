@@ -7,6 +7,7 @@
  *   - Trade placement and exit mutations
  *   - Capital injection mutation
  */
+import { unitsOf } from "../../shared/unitsPerQty";
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import {
@@ -102,7 +103,7 @@ export const portfolioRouter = router({
       // Calculate open position margin
       const openMargin = day.trades
         .filter((t) => t.status === "OPEN")
-        .reduce((sum, t) => sum + t.entryPrice * t.qty, 0);
+        .reduce((sum, t) => sum + t.entryPrice * t.qty * unitsOf(t), 0);
 
       const available = calculateAvailableCapital(state.tradingPool, openMargin);
 

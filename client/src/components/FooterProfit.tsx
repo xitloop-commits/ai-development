@@ -11,6 +11,7 @@ import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday } from '@shared/chainLadder';
 import { istDate, type JourneyClose } from '@shared/journey';
 import type { LedgerLine } from '@shared/orderLedger';
+import { unitsOf } from '@shared/unitsPerQty';
 import { todayFromLines } from '@/components/JourneyPanel';
 
 export interface ProfitBox {
@@ -82,7 +83,7 @@ export function FooterProfit() {
     .filter((l) => l.status === 'OPEN')
     .reduce((a, l) => {
       const ltp = getTickFromStore(l.exchange, l.securityId)?.ltp;
-      return a + (ltp && ltp > 0 ? (ltp - l.buyPrice) * (l.qty - l.soldQty) : 0);
+      return a + (ltp && ltp > 0 ? (ltp - l.buyPrice) * (l.qty - l.soldQty) * unitsOf(l.contract) : 0);
     }, 0);
   const { months, days } = profitBoxes([...(data?.closes ?? []), ...t.closes], today, { net: t.open.net, gross: openGross });
 

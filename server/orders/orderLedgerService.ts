@@ -13,6 +13,8 @@
  *     engine exit (EOD square-off, SL, …) closes its own line, not the oldest.
  * The spouse account is never read.
  */
+import { getMcxLot } from "../broker/adapters/dhan/mcxLots";
+import { MCX_LOT_FALLBACK } from "../../shared/unitsPerQty";
 import { getAdapter } from "../broker/brokerService";
 import { tickBus } from "../broker/tickBus";
 import { getScripBySecurityId, resolveMCXFutcom } from "../broker/adapters/dhan/scripMaster";
@@ -109,6 +111,8 @@ export function contractFromScrip(securityId: string): LedgerContract | undefine
     optionType: s.optionType,
     expiry: s.expiryDateOnly,
     lotSize: s.lotSize > 0 ? s.lotSize : 1,
+    // MCX options are counted in lots by Dhan → rupees ×lot size (Natural Gas 1,250), 2026-12-16
+    unitsPerQty: s.exchange === "MCX" && !(s.lotSize > 1) ? (getMcxLot(und) ?? MCX_LOT_FALLBACK[und.toUpperCase()] ?? 1) : 1,
   };
 }
 

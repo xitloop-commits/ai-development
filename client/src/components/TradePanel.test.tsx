@@ -20,6 +20,7 @@ const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
 
 const exitMutate = vi.fn(async () => ({ failed: [] }));
 const placeMutate = vi.fn(async () => ({}));
+const toastError = vi.fn();
 const toastMessage = vi.fn();
 const toastSuccess = vi.fn();
 const toastWarning = vi.fn();
@@ -39,7 +40,7 @@ let slPlan: unknown[] = [];
 const planSl = vi.fn(async (_: { slPct: number | null }) => slPlan);
 const applySl = vi.fn(async (_: { slPct: number | null }) => ({ updated: slPlan }));
 
-vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: (...a: unknown[]) => toastSuccess(...a), warning: (...a: unknown[]) => toastWarning(...a), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { message: (...a: unknown[]) => toastMessage(...a), success: (...a: unknown[]) => toastSuccess(...a), warning: (...a: unknown[]) => toastWarning(...a), error: (...a: unknown[]) => toastError(...a) } }));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
@@ -94,6 +95,8 @@ describe('trade panel — pure rules', () => {
     expect(sizeLots(6_500, 100, 100, 65)).toBe(0);
     expect(sizeLots(0, 50, 100, 65)).toBe(0);
     expect(sizeLots(100_000, 50, 0, 65)).toBe(0);
+    // Natural Gas (2026-12-16): one Dhan lot = 1,250 units → 50% of 1,00,000 at ₹20 = 1 lot (₹25,500 with cushion)
+    expect(sizeLots(100_000, 50, 20, 1 * 1250)).toBe(1);
   });
 
   it('at-the-money rounds to the nearest 50; only Ctrl / ⌘ clicks send orders', () => {
@@ -246,7 +249,7 @@ describe('trade panel — screen', () => {
     }));
   });
 
-  it('NATURAL GAS tab: rows show both, Exit-all only Natural Gas, buying off for now, ₹5 strikes from the future\'s price; rows show only its trades', async () => {
+  it('NATURAL GAS tab: rows show both, Exit-all only Natural Gas, no buy without the MCX lot size, ₹5 strikes from the future\'s price; rows show only its trades', async () => {
     setMarketKey('naturalgas');
     mockTicks.NG1 = { ltp: 25_899 };   // made-up price → nearest ₹5 strike 25,900 (the mocked chain row)
     try {
@@ -261,8 +264,9 @@ describe('trade panel — screen', () => {
       fireEvent.click(getByTestId('ce-exit-all'), { ctrlKey: true });
       expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['G1'] });
       fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
-      // buying switched off for Natural Gas until the MCX lot multiplier is handled
+      // the (mocked) chain has no MCX lot size → never sized with a guess, no order
       expect(placeMutate).not.toHaveBeenCalled();
+      expect((getByTestId('ce-buy') as HTMLButtonElement).disabled).toBe(true);   // 0 lots → greyed out
     } finally {
       delete mockTicks.NG1;
       setMarketKey('nifty');

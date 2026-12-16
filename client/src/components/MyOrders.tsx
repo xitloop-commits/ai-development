@@ -19,6 +19,7 @@ import { trpc } from '@/lib/trpc';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { clickSelect, lineMoney, openAverages, winners, type LedgerLine, type LineMoney } from '@shared/orderLedger';
+import { unitsOf } from '@shared/unitsPerQty';
 
 const inr = (n: number, sign = true) =>
   `${sign && n > 0 ? '+' : n < 0 ? '−' : ''}₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
@@ -36,7 +37,7 @@ function groupMoney(ls: LedgerLine[], money: Map<string, LineMoney>) {
     invested += m.invested;
     profit += m.profit;
     charges += m.charges;
-    buyValue += l.buyPrice * l.qty;
+    buyValue += l.buyPrice * l.qty * unitsOf(l.contract);
   }
   return {
     qty, openQty, invested, profit, charges,
@@ -219,7 +220,7 @@ export function MyOrders() {
       booked += bookedPart;
       running += m.profit - bookedPart;
       charges += m.charges;
-      if (l.status === 'OPEN') openInvested += l.buyPrice * (l.qty - l.soldQty);
+      if (l.status === 'OPEN') openInvested += l.buyPrice * (l.qty - l.soldQty) * unitsOf(l.contract);
     }
     const runningPct = openInvested > 0 ? (running / openInvested) * 100 : 0;
     return { booked, running, charges, net: booked + running - charges, openInvested, runningPct };

@@ -214,6 +214,8 @@ planner reserve. Trade panel buys are sized from `tradableBalance` (planner capi
 markers and Exit-all keys see only that instrument; `hasOpen` drives the dot on a tab. Switching tabs resets the picked
 strikes to at-the-money. Charges still NSE option rates (MCX profile pending). Trade ROWS are common to both
 (Natural Gas rows tagged "NG", 2026-12-16 option a); Buy / Exit-all / keys / points scale follow the tab.
+Money for MCX uses `unitsPerQty` (Dhan qty = lots; Natural Gas lot = 1,250 units) — chain, ledger contract and
+trade records carry it; the panel refuses an MCX buy when it is unknown.
 
 ## 12. Open work
 

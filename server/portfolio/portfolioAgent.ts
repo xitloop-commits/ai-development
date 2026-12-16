@@ -16,6 +16,7 @@
  * spec §6.3 and migrate the underlying collection names accordingly.
  */
 
+import { unitsOf } from "../../shared/unitsPerQty";
 import { createLogger } from "../broker/logger";
 import {
   type Channel,
@@ -98,13 +99,13 @@ function snapshotFromState(
   const trades = currentDay?.trades ?? [];
   const openTrades = trades.filter((t) => t.status === "OPEN");
 
-  const openExposure = openTrades.reduce((sum, t) => sum + t.entryPrice * t.qty, 0);
+  const openExposure = openTrades.reduce((sum, t) => sum + t.entryPrice * t.qty * unitsOf(t), 0);
   const openMargin = openExposure;
   const unrealizedPnl = openTrades.reduce((sum, t) => sum + (t.unrealizedPnl ?? 0), 0);
   const availableCapital = calculateAvailableCapital(state.tradingPool, openMargin);
 
   const largest = openTrades.reduce(
-    (max, t) => Math.max(max, t.entryPrice * t.qty),
+    (max, t) => Math.max(max, t.entryPrice * t.qty * unitsOf(t)),
     0,
   );
   const positionConcentration = openExposure > 0 ? largest / openExposure : 0;
@@ -524,6 +525,7 @@ class PortfolioAgentImpl {
       ltp: trade.ltp,
       qty: trade.qty,
       lotSize: trade.lotSize,
+      unitsPerQty: trade.unitsPerQty,
       capitalPercent: trade.capitalPercent,
       pnl: trade.pnl,
       unrealizedPnl: trade.unrealizedPnl,
@@ -587,7 +589,7 @@ class PortfolioAgentImpl {
     if (trade.status !== "OPEN" && trade.status !== "PENDING") return null;
 
     const isBuy = trade.type.includes("BUY");
-    const grossPnl = (exitPrice - trade.entryPrice) * trade.qty * (isBuy ? 1 : -1);
+    const grossPnl = (exitPrice - trade.entryPrice) * trade.qty * unitsOf(trade) * (isBuy ? 1 : -1);
 
     const settings = await getUserSettings(1);
     const chargeRates = chargeRatesForTrade(trade, settings.charges.rates as ChargeRate[]) as ChargeRate[];
@@ -595,7 +597,7 @@ class PortfolioAgentImpl {
       {
         entryPrice: trade.entryPrice,
         exitPrice,
-        qty: trade.qty,
+        qty: trade.qty * unitsOf(trade),
         isBuy,
         exchange:
           trade.instrument.includes("CRUDE") || trade.instrument.includes("NATURAL") ? "MCX" : "NSE",
@@ -671,7 +673,7 @@ class PortfolioAgentImpl {
     // P&L
     const isBuy = trade.type.includes("BUY");
     const direction = isBuy ? 1 : -1;
-    const grossPnl = (exitPrice - trade.entryPrice) * trade.qty * direction;
+    const grossPnl = (exitPrice - trade.entryPrice) * trade.qty * unitsOf(trade) * direction;
 
     // Charges
     const settings = await getUserSettings(1);
@@ -681,7 +683,7 @@ class PortfolioAgentImpl {
       {
         entryPrice: trade.entryPrice,
         exitPrice,
-        qty: trade.qty,
+        qty: trade.qty * unitsOf(trade),
         isBuy,
         exchange:
           trade.instrument.includes("CRUDE") || trade.instrument.includes("NATURAL")
@@ -799,14 +801,14 @@ class PortfolioAgentImpl {
 
     const isBuy = trade.type.includes("BUY");
     const direction = isBuy ? 1 : -1;
-    const grossPnl = (realExitPrice - trade.entryPrice) * trade.qty * direction;
+    const grossPnl = (realExitPrice - trade.entryPrice) * trade.qty * unitsOf(trade) * direction;
     const settings = await getUserSettings(1);
     const chargeRates = chargeRatesForTrade(trade, settings.charges.rates as ChargeRate[]) as ChargeRate[];
     const charges = calculateTradeCharges(
       {
         entryPrice: trade.entryPrice,
         exitPrice: realExitPrice,
-        qty: trade.qty,
+        qty: trade.qty * unitsOf(trade),
         isBuy,
         exchange:
           trade.instrument.includes("CRUDE") || trade.instrument.includes("NATURAL") ? "MCX" : "NSE",
@@ -876,6 +878,7 @@ class PortfolioAgentImpl {
       ltp: price,
       qty,
       lotSize: 1,
+      unitsPerQty: 1,
       capitalPercent: 0,
       pnl: 0,
       unrealizedPnl: 0,
@@ -2098,6 +2101,7 @@ function positionDocToTradeRecord(p: PositionStateDoc): TradeRecord {
     ltp: p.ltp,
     qty: p.qty,
     lotSize: p.lotSize,
+    unitsPerQty: p.unitsPerQty,
     capitalPercent: p.capitalPercent,
     pnl: p.pnl,
     unrealizedPnl: p.unrealizedPnl,

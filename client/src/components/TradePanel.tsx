@@ -23,6 +23,8 @@ import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday, pickExpiries } from '@shared/chainLadder';
 import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
+import { unitsOf } from '@shared/unitsPerQty';
+
 import { securedRupees, trailedStop, type TrailInfo } from '@shared/trailStop';
 import { journeyToday, ratesOn, type JourneyClose, type JourneyConfig } from '@shared/journey';
 import { todayFromLines } from './JourneyPanel';
@@ -364,7 +366,7 @@ export function TradePanel({
     const st = journeyToday(jd.config, [...(jd.closes ?? []), ...todayFromLines(lines, () => null).closes], jd.today, { net: 0, count: 0 }).state;
     return { capital: st.capital, reserve: st.reserve };
   }, [jd, lines]);
-  const inOpen = lines.reduce((a, l) => a + (l.status === 'OPEN' ? l.buyPrice * (l.qty - l.soldQty) : 0), 0);
+  const inOpen = lines.reduce((a, l) => a + (l.status === 'OPEN' ? l.buyPrice * (l.qty - l.soldQty) * unitsOf(l.contract) : 0), 0);
   const tradable = tradableBalance(balance, plan?.capital ?? null, inOpen);
   const helpRef = useRef(false);
   helpRef.current = help;
@@ -484,7 +486,7 @@ function OrderPreview({ side, o, pct, slPct, exits, autoExit }: {
     ['Expiry', o.expiry ? `${o.expiry.slice(8, 10)}/${o.expiry.slice(5, 7)}/${o.expiry.slice(2, 4)}` : '—'],
     ['Price', o.price > 0 ? `₹${o.price.toFixed(2)}` : '—'],
     ['Use Capital', `${pct}%`],
-    ['Lots', `${o.lots} × ${o.lotSize} = ${o.lots * o.lotSize} qty`],
+    ['Lots', `${o.lots} × ${o.lotSize.toLocaleString('en-IN')} = ${(o.lots * o.lotSize).toLocaleString('en-IN')} qty`],
     ['Cost', `₹${o.cost.toLocaleString('en-IN')}`],
     [exits.slMode === 'TSL' ? 'Trailing stop' : 'Stop loss',
       `${slPct}%${o.price > 0 ? ` → ₹${(o.price * (1 - slPct / 100)).toFixed(2)}${exits.slMode === 'TSL' ? ' (trails)' : ''}` : ''}`],
@@ -635,6 +637,12 @@ function Half({
   const rows = (chainQuery.data?.rows ?? []) as ChainRow[];
   // Lot size from the chain; the old 65 fallback is Nifty-only (no guessing for Natural Gas).
   const lotSize = (chainQuery.data as any)?.lotSize > 0 ? (chainQuery.data as any).lotSize : market.key === 'nifty' ? 65 : 0;
+  // Money units per order quantity (2026-12-16): Dhan counts MCX options in LOTS, each worth the MCX
+  // lot size (Natural Gas 1,250). Nifty = 1. 0 / missing on MCX = lot list not loaded → no buying.
+  const rawUnits = Number((chainQuery.data as any)?.unitsPerQty);
+  const units = market.key === 'nifty' ? (rawUnits > 0 ? rawUnits : 1) : rawUnits > 0 ? rawUnits : 0;
+  // what one lot is worth in units (sizing / cost / preview)
+  const lotUnits = lotSize * units;
   const FNO = market.optionSeg;
   const STEP = market.step;
   const NAME = market.short;
@@ -683,7 +691,7 @@ function Half({
 
   const tick = secId ? getTickFromStore(FNO, secId) : undefined;
   const price = tick && tick.ltp > 0 ? tick.ltp : row ? (isCall ? row.callLTP : row.putLTP) : 0;
-  const lots = sizeLots(balance, pct, price, lotSize);
+  const lots = sizeLots(balance, pct, price, lotUnits);
 
   const place = trpc.executor.placeTrade.useMutation();
   // one buy at a time — a ref, so two fast key presses can't both get through before a re-render
@@ -697,9 +705,8 @@ function Half({
   };
   const sendBuy = async () => {
     if (!BUY_ENABLED || inFlight.current) return;
-    // Natural Gas buying OFF (2026-12-16): Dhan's MCX lot = 1 in the scrip data but 1,250 units in
-    // money, so sizing / P&L would be badly wrong. Exits still work. Re-enable once the multiplier is handled.
-    if (market.key !== 'nifty') { toast.error(`${NAME} buying is switched off for now (lot size fix pending)`); return; }
+    // Never size an MCX buy without its real lot size (2026-12-16).
+    if (!(units > 0)) { toast.error(`${NAME} lot size not loaded yet — can't size the buy`); return; }
     if (!(lots > 0) || !(price > 0) || !secId || !expiry) {
       toast.error(`Can't buy ${label} yet — no price / lots for ${NAME} ${k}`);
       return;
@@ -755,7 +762,7 @@ function Half({
   // the panel's single key listener calls these (latest render's values)
   keyActs.current[side] = {
     buy: () => void sendBuy(), exitAll,
-    peek: { label, name: NAME, strike: k, expiry, price, lots, lotSize, cost: Math.round(lots * lotSize * price) },
+    peek: { label, name: NAME, strike: k, expiry, price, lots, lotSize: lotUnits, cost: Math.round(lots * lotUnits * price) },
   };
   // Money per row once (live price for open trades) → toggles, counts and the bottom total.
   const rowsM = all.map((l) => {
@@ -795,7 +802,7 @@ function Half({
                 <Pair top={pc(m.pctUsed)} bottom={pc(m.pctUsedNet)} n={m.profit} nNet={m.net} attr="pct-used" />
                 <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
                 <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
-                <Locked info={isOpen ? stopOf.get(l.id) : undefined} ltp={t?.ltp ?? null} qty={l.qty - l.soldQty} />
+                <Locked info={isOpen ? stopOf.get(l.id) : undefined} ltp={t?.ltp ?? null} qty={(l.qty - l.soldQty) * unitsOf(l.contract)} />
                 <span className="text-right">
                   {!isOpen ? null : <button
                     data-testid={`exit-${l.id}`}
@@ -832,7 +839,7 @@ function Half({
         {/* lots · ₹cost, centred on the header line */}
         <span data-lots-box className="text-[0.6875rem] whitespace-nowrap text-center">
           <b data-lots className="tabular-nums">{lots}</b> lot{lots === 1 ? '' : 's'}
-          <span className="text-muted-foreground"> · ₹{Math.round(lots * lotSize * price).toLocaleString('en-IN')}</span>
+          <span className="text-muted-foreground"> · ₹{Math.round(lots * lotUnits * price).toLocaleString('en-IN')}</span>
         </span>
         {/* price + Buy at the right end of the header line (Partha 2026-12-15); expiry is picked in the settings strip */}
         <div className="justify-self-end flex items-center gap-2">

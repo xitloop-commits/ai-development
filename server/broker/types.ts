@@ -196,6 +196,8 @@ export interface OptionChainData {
   expiry: string;
   spotPrice: number;
   lotSize: number;   // lot size for this underlying (from scrip master)
+  /** Money units per order quantity: 1 for NSE; MCX lot size (Natural Gas 1,250); 0 = MCX lot unknown. */
+  unitsPerQty?: number;
   rows: OptionChainRow[];
   timestamp: number; // UTC ms
 }

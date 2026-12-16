@@ -12,6 +12,7 @@
  *   - Excess profit cascades forward as Gift Days
  *   - Day Index ≠ calendar day; it is one completed profit cycle
  */
+import { unitsOf } from "../../shared/unitsPerQty";
 import type {
   CapitalState,
   DayRecord,
@@ -592,7 +593,7 @@ export function recalculateDayAggregates(day: DayRecord): DayRecord {
     if (trade.status === "OPEN") {
       // Unrealized P&L (gross — charges deducted at day level)
       const direction = trade.type.includes("BUY") ? 1 : -1;
-      trade.unrealizedPnl = round((trade.ltp - trade.entryPrice) * trade.qty * direction);
+      trade.unrealizedPnl = round((trade.ltp - trade.entryPrice) * trade.qty * unitsOf(trade) * direction);
       totalPnl += trade.unrealizedPnl;
       totalCharges += trade.charges;
     } else {

@@ -12,6 +12,7 @@ import { trpc } from '@/lib/trpc';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import type { LedgerLine } from '@shared/orderLedger';
+import { unitsOf } from '@shared/unitsPerQty';
 
 export interface NetWorthParts {
   available: number;
@@ -26,7 +27,7 @@ export function netWorthParts(available: number, lines: LedgerLine[], ltpOf: (l:
   let openProfit = 0;
   for (const l of lines) {
     if (l.status !== 'OPEN') continue;
-    const q = l.qty - l.soldQty;
+    const q = (l.qty - l.soldQty) * unitsOf(l.contract); // MCX lots → units
     if (!(q > 0)) continue;
     deployed += l.buyPrice * q;
     const ltp = ltpOf(l);

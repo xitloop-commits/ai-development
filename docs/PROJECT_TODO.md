@@ -214,8 +214,12 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    "adopt outside orders" step (stocks only) took each SELL as a new short; its trailing stop then BOUGHT, that buy
    was adopted, sold … (records `AUTO-TSL_HIT-EXT-*`). Fix: `assetKindOf` in orderUpdateWs.ts (any option tag /
    strike / MCX = not a stock) + a scrip-master check in `adoptExternalFill`. Not an AI / signal trade.
-   **Still open:** (a) MCX lot multiplier — scrip lot = 1 but money = ×1,250, so app P&L for NG is wrong (said −₹48;
-   Dhan shows +₹2,875 gross) → Natural Gas BUY in the trade panel switched OFF until handled; (b) a leftover Super
+   (a) *FIXED 2026-12-16:* MCX lot multiplier — Dhan counts MCX options in LOTS, each worth the MCX lot size
+   (Natural Gas 1,250). New `unitsPerQty` (shared/unitsPerQty.ts): on each new trade (`unitsPerQtyFor`, only for MCX
+   orders sent in lots), on the ledger contract, and on the option chain (0 = MCX lot list not loaded → no buy).
+   Profit / charges / exposure / net-₹ exits / Telegram P&L, the trade panel sizing + cost + preview + Locked, footer,
+   My orders and net-worth all multiply by it. Nifty = 1 (unchanged). Natural Gas buying back ON — first trade 1 lot
+   and compare with Dhan. Tests: shared/unitsPerQty.test.ts, TradePanel (sizing). (b) a leftover Super
    Order TARGET leg on NG 355 CE was still PENDING on a flat position at 22:10 — cancel in Dhan (orphan guard does it
    when the app runs).
 

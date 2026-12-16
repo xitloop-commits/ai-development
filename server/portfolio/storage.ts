@@ -76,6 +76,7 @@ export interface PositionStateDoc {
   ltp: number;
   qty: number;
   lotSize?: number;
+  unitsPerQty?: number;
   capitalPercent: number;
 
   pnl: number;
@@ -260,6 +261,7 @@ const positionStateSchema = new Schema(
     ltp: { type: Number, default: 0 },
     qty: { type: Number, required: true },
     lotSize: { type: Number, default: null },
+    unitsPerQty: { type: Number, default: null },
     capitalPercent: { type: Number, default: 0 },
 
     pnl: { type: Number, default: 0 },
@@ -535,6 +537,7 @@ function docToPositionState(doc: Record<string, any>): PositionStateDoc {
     ltp: doc.ltp ?? 0,
     qty: doc.qty,
     lotSize: doc.lotSize ?? undefined,
+    unitsPerQty: doc.unitsPerQty ?? undefined,
     capitalPercent: doc.capitalPercent ?? 0,
     pnl: doc.pnl ?? 0,
     unrealizedPnl: doc.unrealizedPnl ?? 0,

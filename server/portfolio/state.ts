@@ -112,6 +112,7 @@ export interface TradeRecord {
   ltp: number;
   qty: number;
   lotSize?: number;
+  unitsPerQty?: number;
   /** Equity (stock) product type — "INTRADAY" (MIS) or "CNC" (delivery). Set on
    *  stock trades so the exit squares off on the same product; undefined for
    *  options (which exit INTRADAY). */
@@ -395,6 +396,7 @@ export const tradeRecordSchema = new Schema(
     ltp: { type: Number, default: 0 },
     qty: { type: Number, required: true },
     lotSize: { type: Number, default: null },
+    unitsPerQty: { type: Number, default: null },
     productType: { type: String, default: null },
     capitalPercent: { type: Number, default: 0 },
     pnl: { type: Number, default: 0 },
@@ -898,6 +900,7 @@ async function migrateDayRecordTradesToPositionState(): Promise<void> {
         ltp: trade.ltp ?? 0,
         qty: trade.qty,
         lotSize: trade.lotSize,
+        unitsPerQty: trade.unitsPerQty,
         productType: trade.productType ?? null,
         capitalPercent: trade.capitalPercent ?? 0,
         pnl: trade.pnl ?? 0,
@@ -1360,6 +1363,7 @@ function docToDayRecord(doc: Record<string, any>): DayRecord {
       msAboveEntry: t.msAboveEntry ?? undefined,
       qty: t.qty,
       lotSize: t.lotSize ?? undefined,
+      unitsPerQty: t.unitsPerQty ?? undefined,
       productType: (t.productType as "INTRADAY" | "CNC" | undefined) ?? undefined,
       capitalPercent: t.capitalPercent ?? 0,
       pnl: t.pnl ?? 0,
