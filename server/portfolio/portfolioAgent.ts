@@ -362,9 +362,10 @@ class PortfolioAgentImpl {
       // Stocks use their equity (intraday/delivery) profile; options use settings.
       const rates = chargeRatesForTrade(trade, settings.charges.rates as ChargeRate[]) as ChargeRate[];
       const isBuy = trade.type.includes("BUY");
-      const entryLeg = estimateSingleLegCharges(trade.entryPrice, trade.qty, isBuy, rates).total;
-      const exitLeg = estimateSingleLegCharges(trade.entryPrice, trade.qty, !isBuy, rates).total;
-      const perUnit = (entryLeg + exitLeg) / trade.qty;
+      const units = trade.qty * unitsOf(trade); // MCX lots → units
+      const entryLeg = estimateSingleLegCharges(trade.entryPrice, units, isBuy, rates).total;
+      const exitLeg = estimateSingleLegCharges(trade.entryPrice, units, !isBuy, rates).total;
+      const perUnit = (entryLeg + exitLeg) / units;
       const be = isBuy ? trade.entryPrice + perUnit : trade.entryPrice - perUnit;
       return Math.round(be * 100) / 100;
     } catch {

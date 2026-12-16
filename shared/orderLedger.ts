@@ -14,7 +14,11 @@
  * charges are shared across the lines it closed, in proportion to quantity.
  */
 import { unitsOf } from "./unitsPerQty";
-import { estimateSingleLegCharges, type ChargeBreakdown, type ChargeRate } from "./chargesEngine";
+import { DEFAULT_MCX_OPTION_CHARGES, estimateSingleLegCharges, isMcxName, type ChargeBreakdown, type ChargeRate } from "./chargesEngine";
+
+/** MCX orders (Natural Gas) use the MCX option charges; everything else the given (NSE) rates. */
+const ratesFor = (exchange: string | null | undefined, rates: ChargeRate[]): ChargeRate[] =>
+  isMcxName(exchange) ? DEFAULT_MCX_OPTION_CHARGES : rates;
 
 export interface LedgerFill {
   orderId: string;
@@ -132,7 +136,7 @@ export function buildLedger(
     if (!contract) continue; // not an option we can name — not on this screen
 
     if (o.side === "BUY") {
-      const c = o.carried ? { total: 0, breakdown: [] as ChargeBreakdown[] } : estimateSingleLegCharges(o.price, o.qty * unitsOf(contract), true, rates);
+      const c = o.carried ? { total: 0, breakdown: [] as ChargeBreakdown[] } : estimateSingleLegCharges(o.price, o.qty * unitsOf(contract), true, ratesFor(o.exchange, rates));
       const line: LedgerLine = {
         id: o.orderId,
         securityId: o.securityId,
@@ -182,7 +186,7 @@ export function buildLedger(
 
     const sold = o.qty - left;
     if (sold <= 0) continue;
-    const sc = estimateSingleLegCharges(o.price, o.qty * unitsOf(contract), false, rates);
+    const sc = estimateSingleLegCharges(o.price, o.qty * unitsOf(contract), false, ratesFor(o.exchange, rates));
     for (const [line, q] of alloc) {
       const share = q / o.qty;
       const prevValue = (line.sellPrice ?? 0) * line.soldQty;

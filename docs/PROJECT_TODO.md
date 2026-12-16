@@ -219,7 +219,11 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    orders sent in lots), on the ledger contract, and on the option chain (0 = MCX lot list not loaded → no buy).
    Profit / charges / exposure / net-₹ exits / Telegram P&L, the trade panel sizing + cost + preview + Locked, footer,
    My orders and net-worth all multiply by it. Nifty = 1 (unchanged). Natural Gas buying back ON — first trade 1 lot
-   and compare with Dhan. Tests: shared/unitsPerQty.test.ts, TradePanel (sizing). (b) a leftover Super
+   and compare with Dhan. Tests: shared/unitsPerQty.test.ts, TradePanel (sizing).
+   *MCX charges added 2026-12-16:* `DEFAULT_MCX_OPTION_CHARGES` (shared/chargesEngine.ts) — ₹20/order, CTT 0.05% on
+   sell premium (no STT), MCX exchange fee 0.0418%, GST 18% on brokerage + exchange, SEBI 0.0001%, stamp 0.003% buy.
+   Used by `chargeRatesForTrade` for CRUDE / NATURAL trades, the ledger for MCX orders, and the panel's NG sizing.
+   **VERIFY these rates against Dhan's brokerage calculator.** (b) a leftover Super
    Order TARGET leg on NG 355 CE was still PENDING on a flat position at 22:10 — cancel in Dhan (orphan guard does it
    when the app runs).
 

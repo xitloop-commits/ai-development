@@ -21,7 +21,7 @@ import { linesOf, useDeskMarket, type DeskMarket } from '@/lib/deskMarket';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday, pickExpiries } from '@shared/chainLadder';
-import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
+import { DEFAULT_CHARGES, DEFAULT_MCX_OPTION_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
 import { unitsOf } from '@shared/unitsPerQty';
 
@@ -691,7 +691,7 @@ function Half({
 
   const tick = secId ? getTickFromStore(FNO, secId) : undefined;
   const price = tick && tick.ltp > 0 ? tick.ltp : row ? (isCall ? row.callLTP : row.putLTP) : 0;
-  const lots = sizeLots(balance, pct, price, lotUnits);
+  const lots = sizeLots(balance, pct, price, lotUnits, market.key === 'nifty' ? DEFAULT_CHARGES : DEFAULT_MCX_OPTION_CHARGES);
 
   const place = trpc.executor.placeTrade.useMutation();
   // one buy at a time — a ref, so two fast key presses can't both get through before a re-render

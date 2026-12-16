@@ -32,6 +32,21 @@ export const DEFAULT_CHARGES: ChargeRate[] = [
   { name: "Stamp Duty", rate: 0.003, unit: "percent_buy", description: "0.003% buy side", enabled: true },
 ];
 
+// ── MCX commodity OPTIONS (Natural Gas, Crude) — Partha 2026-12-16 ────────────
+// MCX options pay CTT (commodity transaction tax) on the SELL premium instead of
+// STT, and MCX's own exchange fee. VERIFY against the Dhan brokerage calculator.
+export const DEFAULT_MCX_OPTION_CHARGES: ChargeRate[] = [
+  { name: "Brokerage", rate: 20, unit: "flat_per_order", description: "₹20/order flat (Dhan)", enabled: true },
+  { name: "CTT", rate: 0.05, unit: "percent_sell", description: "0.05% on sell premium (commodity options)", enabled: true },
+  { name: "Exchange Transaction", rate: 0.0418, unit: "percent", description: "0.0418% of premium (MCX options)", enabled: true },
+  { name: "GST", rate: 18, unit: "percent_on_brokerage", description: "18% on brokerage + exchange transaction", enabled: true },
+  { name: "SEBI", rate: 0.0001, unit: "percent", description: "0.0001% (₹10/crore turnover fee)", enabled: true },
+  { name: "Stamp Duty", rate: 0.003, unit: "percent_buy", description: "0.003% buy side", enabled: true },
+];
+
+/** MCX commodity instrument name (CRUDEOIL, NATURALGAS…) or MCX exchange segment. */
+export const isMcxName = (s: string | null | undefined): boolean => /CRUDE|NATURAL|MCX/i.test(s ?? "");
+
 // ── NSE cash-equity charge profiles (stocks) ─────────────────────────────────
 // Rates per the standard Indian equity schedule (Dhan/NSE). VERIFY against the
 // Dhan brokerage calculator before enabling live. `flat_per_scrip_sell` = DP
@@ -62,10 +77,12 @@ export const DEFAULT_EQUITY_DELIVERY_CHARGES: ChargeRate[] = [
  * option profile (defaults to the global DEFAULT_CHARGES).
  */
 export function chargeRatesForTrade(
-  trade: { strike?: number | null; type?: string; productType?: string | null },
+  trade: { strike?: number | null; type?: string; productType?: string | null; instrument?: string | null },
   optionRates: ChargeRate[] = DEFAULT_CHARGES,
 ): ChargeRate[] {
   const isEquity = trade.strike == null && (trade.type === "BUY" || trade.type === "SELL");
+  // MCX options (Natural Gas, Crude) have their own profile (2026-12-16).
+  if (!isEquity && isMcxName(trade.instrument)) return DEFAULT_MCX_OPTION_CHARGES;
   if (!isEquity) return optionRates;
   return trade.productType === "CNC" ? DEFAULT_EQUITY_DELIVERY_CHARGES : DEFAULT_EQUITY_INTRADAY_CHARGES;
 }

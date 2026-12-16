@@ -25,3 +25,25 @@ describe("Natural Gas lot fix (2026-12-16)", () => {
     expect(m.points).toBe(-0.05);
   });
 });
+
+describe("MCX option charges (2026-12-16)", () => {
+  it("Natural Gas trades use the MCX profile (CTT on sell, MCX fee); Nifty keeps NSE rates", async () => {
+    const { chargeRatesForTrade, DEFAULT_CHARGES, DEFAULT_MCX_OPTION_CHARGES, estimateSingleLegCharges } = await import("./chargesEngine");
+    expect(chargeRatesForTrade({ strike: 355, type: "CALL_BUY", instrument: "NATURALGAS" })).toBe(DEFAULT_MCX_OPTION_CHARGES);
+    expect(chargeRatesForTrade({ strike: 25900, type: "CALL_BUY", instrument: "NIFTY50" })).toBe(DEFAULT_CHARGES);
+    // made-up sell: 2 lots × 1,250 at ₹22 = ₹55,000 premium → CTT 0.05% = ₹27.50 (rounded to ₹28)
+    const sell = estimateSingleLegCharges(22, 2 * 1250, false, DEFAULT_MCX_OPTION_CHARGES);
+    expect(sell.breakdown.find((b) => b.name === "CTT")!.amount).toBe(28);
+    expect(sell.breakdown.find((b) => b.name === "STT")).toBeUndefined();
+  });
+  it("the ledger charges MCX orders with the MCX profile", async () => {
+    const { buildLedger } = await import("./orderLedger");
+    const { DEFAULT_CHARGES } = await import("./chargesEngine");
+    const contract = { label: "NG", underlying: "NATURALGAS", strike: 355, optionType: "CE" as const, expiry: "2026-12-23", lotSize: 1, unitsPerQty: 1250 };
+    const fills = [{ orderId: "B", securityId: "G", side: "BUY" as const, qty: 2, price: 22, time: 1, exchange: "MCX_COMM" }];
+    const { lines } = buildLedger(fills as any, [], () => contract, DEFAULT_CHARGES);
+    expect(lines[0].chargesBreakdown.some((b) => b.name === "Exchange Transaction")).toBe(true);
+    // exchange fee 0.0418% of ₹55,000 = ₹22.99
+    expect(lines[0].chargesBreakdown.find((b) => b.name === "Exchange Transaction")!.amount).toBeCloseTo(22.99, 1);
+  });
+});
