@@ -246,15 +246,20 @@ describe('trade panel — screen', () => {
     }));
   });
 
-  it('NATURAL GAS tab: buying is off for now, ₹5 strikes from the future\'s price; rows show only its trades', async () => {
+  it('NATURAL GAS tab: rows show both, Exit-all only Natural Gas, buying off for now, ₹5 strikes from the future\'s price; rows show only its trades', async () => {
     setMarketKey('naturalgas');
     mockTicks.NG1 = { ltp: 25_899 };   // made-up price → nearest ₹5 strike 25,900 (the mocked chain row)
     try {
       const nifty = line('N1');
       const ng = line('G1', { exchange: 'MCX_COMM' });
       const { getByTestId, container } = render(<TradePanel lines={[nifty, ng]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-      expect(container.querySelector('[data-row="G1"]')).not.toBeNull();
-      expect(container.querySelector('[data-row="N1"]')).toBeNull();
+      // rows show BOTH instruments (Partha 2026-12-16, option a); Natural Gas rows tagged NG
+      expect(container.querySelector('[data-row="G1"] [data-ng]')).not.toBeNull();
+      expect(container.querySelector('[data-row="N1"]')).not.toBeNull();
+      expect(container.querySelector('[data-row="N1"] [data-ng]')).toBeNull();
+      // Exit-all only closes this tab's instrument
+      fireEvent.click(getByTestId('ce-exit-all'), { ctrlKey: true });
+      expect(exitMutate).toHaveBeenCalledWith({ lineIds: ['G1'] });
       fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
       // buying switched off for Natural Gas until the MCX lot multiplier is handled
       expect(placeMutate).not.toHaveBeenCalled();

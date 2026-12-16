@@ -445,7 +445,7 @@ export function TradePanel({
   }, []);
   const activeSide = picked ?? defaultSide(mLines);
   activeRef.current = activeSide;
-  const common = { market, lines: mLines, expiry, atm, balance: tradable, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
+  const common = { market, lines: mLines, allLines: lines, expiry, atm, balance: tradable, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* settings strip at the top, one set for both sides; the balance strip moved to the top bar (Partha 2026-12-15) */}
@@ -598,13 +598,16 @@ function SlConfirm({ ask, busy, onConfirm, onCancel }: {
 }
 
 function Half({
-  market, side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs, active,
+  market, side, strike, onStrike, lines, allLines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs, active,
 }: {
   market: DeskMarket;
   side: Side;
   strike: number | null;
   onStrike: (k: number | null) => void;
+  /** This tab's instrument only — Buy, Exit-all, keys and the points scale use these. */
   lines: LedgerLine[];
+  /** Both instruments — the trade ROWS show these (Partha 2026-12-16, option a). */
+  allLines: LedgerLine[];
   expiry: string;
   atm: number;
   balance: number;
@@ -643,14 +646,20 @@ function Half({
     () => lines.filter((l) => l.status === 'OPEN' && l.contract.optionType === (isCall ? 'CE' : 'PE')),
     [lines, isCall],
   );
-  const seqOf = useMemo(() => new Map(lines.map((l, i) => [l.id, i + 1])), [lines]);
+  const seqOf = useMemo(() => new Map(allLines.map((l, i) => [l.id, i + 1])), [allLines]);
   // ALL of this side's trades today (Partha 2026-12-15): open first, then closed; each ordered by
   // the time the order was placed, newest on top (was by strike — changed same day).
-  const all = useMemo(() => {
-    const mine = lines.filter((l) => l.contract.optionType === (isCall ? 'CE' : 'PE'));
+  // Rows show BOTH instruments (Partha 2026-12-16, option a); Natural Gas rows carry an "NG" tag.
+  const sortSide = (src: LedgerLine[]) => {
+    const mine = src.filter((l) => l.contract.optionType === (isCall ? 'CE' : 'PE'));
     const newest = (a: LedgerLine, b: LedgerLine) => b.buyTime - a.buyTime;
     return [...mine.filter((l) => l.status === 'OPEN').sort(newest), ...mine.filter((l) => l.status !== 'OPEN').sort(newest)];
-  }, [lines, isCall]);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const all = useMemo(() => sortSide(allLines), [allLines, isCall]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allMarket = useMemo(() => sortSide(lines), [lines, isCall]);
+  const openAny = useMemo(() => all.filter((l) => l.status === 'OPEN'), [all]);
   // each open trade's stop inputs → "locked" column (Partha 2026-12-16)
   const stopsQ = trpc.myOrders.openStops.useQuery(undefined, { refetchInterval: 5_000, refetchOnWindowFocus: false });
   const stopOf = useMemo(() => {
@@ -659,8 +668,8 @@ function Half({
     return m;
   }, [stopsQ.data]);
   // the scale's trade: newest OPEN trade, else the most recent closed one (all[] is open-first, newest-first)
-  const lastTrade = all[0] ?? null;
-  const subSig = Array.from(new Set([secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`),
+  const lastTrade = allMarket[0] ?? null;
+  const subSig = Array.from(new Set([secId ? `${FNO}:${secId}` : '', ...openAny.map((l) => `${l.exchange}:${l.securityId}`),
     lastTrade ? `${lastTrade.exchange}:${lastTrade.securityId}` : ''].filter(Boolean))).sort().join(',');
   const subs = useMemo<SubscribeInstrument[]>(
     () => Array.from(new Set(subSig ? subSig.split(',') : [])).map((key) => {
@@ -775,7 +784,10 @@ function Half({
                 <span data-time className="text-muted-foreground" title={`Bought ${hhmm(l.buyTime, true)}${isOpen ? '' : ` · sold ${l.closedAt ? hhmm(l.closedAt, true) : '—'}`}`}>
                   {hhmm(l.buyTime)}
                 </span>
-                <span className="text-right pr-2">{l.contract.strike}</span>
+                <span className="text-right pr-2">
+                  {l.exchange === 'MCX_COMM' && <span data-ng title="Natural Gas" className="mr-0.5 text-[0.5rem] font-bold text-amber-500">NG</span>}
+                  {l.contract.strike}
+                </span>
                 <span className="text-right pr-2">{lotsLeft}</span>
                 {/* buy price (Partha 2026-12-15); hover = sell price on closed rows */}
                 <span data-buy className="text-right pr-2" title={`Bought ₹${l.buyPrice.toFixed(2)}${!isOpen && l.sellPrice != null ? ` · sold ₹${l.sellPrice.toFixed(2)}` : ''}`}>{l.buyPrice.toFixed(2)}</span>

@@ -212,7 +212,8 @@ planner reserve. Trade panel buys are sized from `tradableBalance` (planner capi
 (Nifty IDX_I:13 / nearest NG future on MCX_COMM), option segment, order instrument (NIFTY50 / NATURALGAS), strike step
 (50 / 5) and major tick (100 / 10). `linesOf` splits trades by `exchange` (MCX_COMM = Natural Gas) so each tab's rows,
 markers and Exit-all keys see only that instrument; `hasOpen` drives the dot on a tab. Switching tabs resets the picked
-strikes to at-the-money. Charges still NSE option rates (MCX profile pending).
+strikes to at-the-money. Charges still NSE option rates (MCX profile pending). Trade ROWS are common to both
+(Natural Gas rows tagged "NG", 2026-12-16 option a); Buy / Exit-all / keys / points scale follow the tab.
 
 ## 12. Open work
 

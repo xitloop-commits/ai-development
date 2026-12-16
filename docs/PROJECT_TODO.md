@@ -207,6 +207,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    reserve guard use ALL trades as before. **Open:** charges still use the NSE option rates (no MCX profile yet — MCX
    options pay CTT, not STT, different exchange fee) → add MCX rates; MCX Super Order never tried live → first NG buy
    1 lot. Tests: StrikeLine (tab), TradePanel (NG buy + rows).
+   *Revised same day (Partha, option a):* trade ROWS are common — both instruments' trades show in the CALL / PUT
+   halves (Natural Gas rows tagged "NG"); Buy, Exit-all, the keys and the points scale still follow the tab only.
 32. *(2026-12-16, FIXED)* **Natural Gas buy/sell loop.** 21:58–22:05 the app kept buying and selling NG 355 CE by
    itself. Cause: an MCX option order update does not carry a CE/PE tag, so it was labelled a STOCK and the
    "adopt outside orders" step (stocks only) took each SELL as a new short; its trailing stop then BOUGHT, that buy
