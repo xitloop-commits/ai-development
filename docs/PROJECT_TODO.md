@@ -169,7 +169,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    funds). Money added to Dhan becomes tradable once recorded as a planner fund addition.
    **Salary first (2026-12-16):** the tracker's optional monthly salary pays the month's need first (Partha: EMIs,
    interest and home costs all come from salary); the reserve covers only what salary doesn't, the rest goes to the
-   jewel loans.
+   jewel loans. Salary left over after the month is NOT counted toward the jewel loans (Partha's choice).
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):
