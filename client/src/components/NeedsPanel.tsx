@@ -107,10 +107,9 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
           <span className="w-28 shrink-0 truncate">
             All loans <span className="font-normal text-muted-foreground">{m.loans.filter((l) => l.done).length}/{m.loans.length}</span>
           </span>
+          <span data-paid className="w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">{rs(m.pot)}</span>
           <div className="flex-1 min-w-0"><Bar value={m.pot} total={m.totalClosing} testId="loans-master-bar" /></div>
-          <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">
-            {rs(m.pot)}<span className="font-normal text-muted-foreground"> / {rsShort(m.totalClosing)}</span>
-          </span>
+          <span data-total className="w-[4.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] text-muted-foreground font-normal">{rsShort(m.totalClosing)}</span>
         </div>
       </div>
       {open && (
@@ -127,25 +126,23 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
                   <span className="w-28 shrink-0 truncate">
                     {g.label} <span className="normal-case">{list.filter((l) => l.done).length}/{list.length}</span>
                   </span>
+                  <span data-paid className="w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] normal-case tracking-normal">{rs(covered)}</span>
                   <div className="flex-1 min-w-0"><Bar value={covered} total={closing} testId={`group-bar-${g.key}`} /></div>
-                  <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap normal-case tracking-normal">
-                    {rs(covered)} / {rsShort(closing)}
-                  </span>
+                  <span data-total className="w-[4.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] text-muted-foreground normal-case tracking-normal">{rsShort(closing)}</span>
                 </div>
                 {list.map((l, i) => (
                   <div key={l.id} data-testid={`loan-${l.id}`}>
-                    {/* ONE line per loan (Partha 2026-12-16): label · progress bar · ₹ covered / to close */}
+                    {/* ONE line per loan (Partha 2026-12-16): label · ₹ paid · progress bar · ₹ to close */}
                     <div className="flex items-center gap-2">
                       <span className="w-28 shrink-0 truncate" title={l.name}>
                         <span className="text-muted-foreground">{i + 1}.</span> {l.name}
                       </span>
+                      {/* paid in FRONT of the bar, total after it (Partha 2026-12-16) */}
+                      <span data-paid className={`w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] ${l.done ? 'text-bullish' : ''}`}>{rs(l.covered)}</span>
                       <div className="flex-1 min-w-0">
                         <Bar value={l.covered} total={l.closing} testId={`loan-bar-${l.id}`} onClick={() => setDetail((d) => (d === l.id ? null : l.id))} />
                       </div>
-                      <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">
-                        <span className={l.done ? 'text-bullish' : ''}>{rs(l.covered)}</span>
-                        <span className="text-muted-foreground"> / {rs(l.closing)}</span>
-                      </span>
+                      <span data-total className="w-[4.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] text-muted-foreground">{rs(l.closing)}</span>
                     </div>
                     {detail === l.id && <Detail l={l} today={data.today} />}
                   </div>

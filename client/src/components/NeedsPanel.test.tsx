@@ -103,6 +103,12 @@ describe('NeedsPanel', () => {
     expect(getByTestId('loans-master').textContent).toContain('₹2,000');
     expect(getByTestId('loan-bar-small').getAttribute('data-pct')).toBe('40');   // 2,000 of 5,000
     expect(getByTestId('loan-bar-io').getAttribute('data-pct')).toBe('0');
+    // paid comes BEFORE the bar, the amount to close after it
+    const row = getByTestId('loan-small').firstElementChild!;
+    expect(row.querySelector('[data-paid]')!.textContent).toBe('₹2,000');
+    expect(row.querySelector('[data-total]')!.textContent).toBe('₹5,000');
+    const kids = Array.from(row.children);
+    expect(kids.indexOf(row.querySelector('[data-paid]')!)).toBeLessThan(kids.indexOf(row.querySelector('[data-total]')!));
     // grouped: gold first, then personal, each with a subtotal line
     expect(getByTestId('group-gold').textContent).toContain('Gold 0/1');
     expect(getByTestId('group-personal').textContent).toContain('Personal 0/2');
