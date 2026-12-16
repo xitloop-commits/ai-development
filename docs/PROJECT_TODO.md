@@ -177,7 +177,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    kind: gold yearly-interest = principal + interest since taken; gold monthly-interest and interest-only = principal;
    EMI loan = balance on its `asOf` date lowered by each EMI paid since (`emiBalance`). `needs.moveLoan` replaces
    `moveJewel`. Master progress bar on top (all reserve ÷ everything to close, loans closed, ₹ to go — stays when
-   folded). One line per loan: name · bar · ₹ covered / to close (fixed-width amounts so bars line up).
+   folded). One line per loan AND for the master ("All loans n/11"): name · bar · ₹ covered / to close
+   (fixed-width amounts so bars line up; big totals as ₹x.xxCr); header shows % done · ₹ to go.
    Tests: NeedsPanel.test.tsx (11).
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs

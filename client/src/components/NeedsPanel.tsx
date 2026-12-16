@@ -21,6 +21,8 @@ import { getTickFromStore } from '@/hooks/useTickStream';
 
 const OPEN_KEY = 't201.needs.open';
 const rs = (n: number) => `${n < 0 ? '−' : ''}₹${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
+/** Short ₹ for big totals: ₹1.41Cr (crore), else the full amount. */
+const rsShort = (n: number) => (Math.abs(n) >= 1e7 ? `₹${(n / 1e7).toFixed(2)}Cr` : rs(n));
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}`;
 
 function Bar({ value, total, testId, onClick }: { value: number; total: number; testId: string; onClick?: () => void }) {
@@ -84,6 +86,8 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
   const t = todayFromLines(lines, (l) => getTickFromStore(l.exchange, l.securityId)?.ltp ?? null);
   const j = journeyToday(jd.config, [...jd.closes, ...t.closes], jd.today, t.open, t.charges);
   const m = needsModel(data.config, reserveByDate(j.state), data.today);
+  const share = m.totalClosing > 0 ? m.pot / m.totalClosing : 0;
+  const pctDone = (share * 100).toFixed(share < 0.001 ? 2 : 1);
 
   return (
     <div data-testid="needs" className="shrink-0 border-t border-border/50 text-[0.6875rem]">
@@ -91,15 +95,22 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
         className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground">
         <span>Loans to close</span>
         <span className="normal-case tracking-normal tabular-nums truncate">
-          reserve {rs(m.pot)} / {rs(m.totalClosing)} {open ? '▾' : '▸'}
+          {pctDone}% · {rsShort(Math.max(0, m.totalClosing - m.pot))} to go {open ? '▾' : '▸'}
         </span>
       </button>
-      {/* master progress: all loans together (Partha 2026-12-16) */}
-      <div data-testid="loans-master" className="px-3 pb-2">
-        <Bar value={m.pot} total={m.totalClosing} testId="loans-master-bar" />
-        <div className="mt-0.5 flex justify-between text-[0.5625rem] text-muted-foreground tabular-nums">
-          <span>{m.loans.filter((l) => l.done).length} of {m.loans.length} loans closed</span>
-          <span>{m.totalClosing > 0 ? ((m.pot / m.totalClosing) * 100).toFixed(m.pot / m.totalClosing < 0.1 ? 2 : 1) : '0'}% · {rs(Math.max(0, m.totalClosing - m.pot))} to go</span>
+      {/* master progress: all loans together, ONE line like each loan (Partha 2026-12-16):
+          label · bar · ₹ reserve / everything to close */}
+      <div data-testid="loans-master" className="px-3 pb-1.5 flex gap-1.5 items-center font-semibold"
+        title={`Reserve ${rs(m.pot)} of ${rs(m.totalClosing)} to close · ${pctDone}%`}>
+        <span className="flex flex-col leading-none invisible text-[0.5625rem]" aria-hidden>▲</span>
+        <div className="flex-1 min-w-0 flex items-center gap-2">
+          <span className="w-28 shrink-0 truncate">
+            All loans <span className="font-normal text-muted-foreground">{m.loans.filter((l) => l.done).length}/{m.loans.length}</span>
+          </span>
+          <div className="flex-1 min-w-0"><Bar value={m.pot} total={m.totalClosing} testId="loans-master-bar" /></div>
+          <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">
+            {rs(m.pot)}<span className="font-normal text-muted-foreground"> / {rsShort(m.totalClosing)}</span>
+          </span>
         </div>
       </div>
       {open && (
