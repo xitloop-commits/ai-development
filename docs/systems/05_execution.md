@@ -92,6 +92,13 @@ Three rules enforced by code, not just convention:
 2. **Single Portfolio writer.** TEA is also the only module that updates Portfolio state from fills. SEA never touches Portfolio; Discipline never touches Portfolio. Single-writer prevents desync.
 3. **Idempotency at the submit boundary.** Every TEA submission carries an `executionId`. The `idempotencyStore` deduplicates retries — same `executionId` submitted twice → second call short-circuits to the first call's result.
 
+**Super Order leg safety (2026-12-16).** After the entry of a Super Order has traded, Dhan will not cancel the
+whole order — the exit legs must be cancelled one by one. `server/executor/superLegs.ts` does this on every exit
+(`cancelSuperLegs`: TARGET_LEG + STOP_LOSS_LEG, ENTRY_LEG only while the entry is pending), then re-reads the super
+order book and logs/reports any leg still live. An orphan-leg guard (`startOrphanLegGuard`, every 15 s, market
+hours, started at boot) cancels live exit legs on a flat position after two sightings in a row. A leg left live on a
+flat position would sell again and open a SHORT.
+
 ## 6. Paper vs live divergence
 
 **Paper** (`mock-ai`, `mock-my`):

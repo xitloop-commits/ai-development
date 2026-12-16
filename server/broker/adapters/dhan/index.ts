@@ -36,6 +36,7 @@ import type {
   SecurityLookupResult,
   SuperOrderResult,
   SuperOrderLeg,
+  SuperOrderBookEntry,
 } from "../../types";
 
 import {
@@ -626,6 +627,32 @@ export class DhanAdapter implements BrokerAdapter {
       message: `Super order leg ${leg} modified: ${orderId}`,
       timestamp: Date.now(),
     };
+  }
+
+  /** Today's Super Order book (GET /super/orders) — entry + each exit leg's status. Read-only. */
+  async listSuperOrders(): Promise<SuperOrderBookEntry[]> {
+    this._ensureToken();
+    await this.rateLimiter.acquire();
+    const result = await this._dhanRequest<any[]>("GET", DHAN_ENDPOINTS.SUPER_ORDER_BOOK);
+    if (result.isAuthError) {
+      await this._handleAuthFailure();
+      throw new Error("Token expired. Restart BSA to refresh.");
+    }
+    if (!result.ok || !Array.isArray(result.data)) {
+      throw new Error(`Super order book read failed (HTTP ${result.status})`);
+    }
+    return result.data.map((o: any) => ({
+      orderId: String(o.orderId),
+      securityId: String(o.securityId ?? ""),
+      status: String(o.orderStatus ?? ""),
+      quantity: Number(o.quantity) || 0,
+      legs: (Array.isArray(o.legDetails) ? o.legDetails : []).map((l: any) => ({
+        leg: String(l.legName) as SuperOrderLeg,
+        status: String(l.orderStatus ?? ""),
+        remainingQuantity: Number(l.remainingQuantity) || 0,
+        price: Number(l.price) || 0,
+      })),
+    }));
   }
 
   /** Cancel a Super Order leg (or the whole order if `leg` omitted → entry leg). */

@@ -20,6 +20,7 @@
  */
 
 import { createLogger } from "../broker/logger";
+import { cancelSuperLegs } from "./superLegs";
 import { nowMs } from "../replay/tickReplay";
 import {
   notifyTradeExit,
@@ -677,16 +678,17 @@ class TradeExecutorAgent {
         const adapter = getAdapter(channel);
 
         // Super Order: cancel the resting target/stop legs FIRST so neither can
-        // fire while we flatten. Best-effort (non-fatal) — we still place the
-        // reverse order below to guarantee the position is flat regardless of
-        // Dhan's cancel-vs-squareoff semantics. NOTE: exact Dhan behavior on
-        // cancelSuperOrder needs live verification (Super Orders are live-only).
+        // fire after we flatten (a leg firing on a flat position = a SHORT).
+        // Verified live 2026-12-16: once the entry has filled Dhan refuses
+        // "cancel whole order" (ENTRY_LEG) — the legs must be cancelled ONE BY
+        // ONE (cancelSuperLegs). Non-fatal: we still flatten below; any leg left
+        // live is logged loudly and the orphan-leg guard retries.
         if (trade.superOrderId && typeof adapter.cancelSuperOrder === "function") {
-          try {
-            await adapter.cancelSuperOrder(trade.superOrderId);
-            log.info(`exitTrade cancelled super-order legs channel=${channel} trade=${tradeId} super=${trade.superOrderId}`);
-          } catch (e: any) {
-            log.warn(`exitTrade cancelSuperOrder failed (continuing to flatten) trade=${tradeId}: ${e?.message ?? e}`);
+          const r = await cancelSuperLegs(adapter, trade.superOrderId, `exit ${tradeId}`);
+          if (r.stillLive.length) {
+            log.error(`exitTrade super-order legs STILL LIVE (continuing to flatten) trade=${tradeId} super=${trade.superOrderId} legs=${r.stillLive.join(",")}`);
+          } else {
+            log.info(`exitTrade super-order legs cleared channel=${channel} trade=${tradeId} super=${trade.superOrderId}`);
           }
         }
 

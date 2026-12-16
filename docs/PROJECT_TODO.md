@@ -153,6 +153,16 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    + click for details (EMIs left, end dates). Items stored in MongoDB (local), like the journey config. The actual
    amounts are personal — NOT in this repo (kept in Claude's local notes on Partha's machine). Open: order leftover
    profit fills jewel loans (proposed: smallest first); one jewel loan's rate + date; EMI due days (optional).
+29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
+   order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
+   stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):
+   exits now cancel TARGET_LEG and STOP_LOSS_LEG one by one (whole order only while the entry is still pending), then
+   re-read Dhan's super order book; any leg still live → loud red error (line exits show it in the failed list). Both
+   exit paths covered (engine `exitTrade` + plain `exitLines`). Plus a guard every 15 s in market hours: a live exit
+   leg on a contract whose position is flat (net ≤ 0, contract must be in the positions list) is cancelled — only
+   after it is seen in TWO sweeps in a row, so a just-filled trade never loses its stop. Tests: superLegs.test.ts (10).
+30. *(2026-12-16, NEXT)* **Secured profit from the trailing stop in trade rows** — app tracks the high since buy and
+   works out the trailed stop like Dhan (same gap, same `trailingJump` step); row shows "locked +₹X" or "risk −₹X".
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

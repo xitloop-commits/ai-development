@@ -155,6 +155,13 @@ async function startServer() {
       tradeExecutor.start();
       registerShutdownHook("tradeExecutor", () => tradeExecutor.stop(), 100);
 
+      // Super Order leg guard: cancels target/stop legs left live on a flat
+      // position (they would sell again → short). Market hours only.
+      const { startOrphanLegGuard, stopOrphanLegGuard } = await import("../executor/superLegs");
+      const { _getAdapterByBrokerId } = await import("../broker/brokerService");
+      startOrphanLegGuard(() => _getAdapterByBrokerId("dhan-primary-ac") as any);
+      registerShutdownHook("orphanLegGuard", () => stopOrphanLegGuard(), 100);
+
       // Ribbon-geometry recorder — per-candle MA/SMA5 angle/slope for the locked
       // ATM contract → ribbon_geometry time-series collection (paper/live/replay).
       const { startRibbonGeometryRecorder, stopRibbonGeometryRecorder } = await import(

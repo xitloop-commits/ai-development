@@ -404,6 +404,16 @@ export interface SuperOrderResult {
 /** Which leg of a Super Order a modify/cancel targets. */
 export type SuperOrderLeg = "ENTRY_LEG" | "TARGET_LEG" | "STOP_LOSS_LEG";
 
+/** One Super Order from the broker's book: the entry + its exit legs' live status. */
+export interface SuperOrderBookEntry {
+  orderId: string;
+  securityId: string;
+  /** Entry status, e.g. TRADED / PENDING / CANCELLED. */
+  status: string;
+  quantity: number;
+  legs: Array<{ leg: SuperOrderLeg; status: string; remainingQuantity: number; price: number }>;
+}
+
 // ─── Subscription Manager Types ────────────────────────────────
 
 export interface SubscriptionState {
@@ -583,6 +593,8 @@ export interface BrokerAdapter {
   ): Promise<OrderResult>;
   /** Cancel a Super Order (a specific leg, or the whole order if leg omitted). */
   cancelSuperOrder?(orderId: string, leg?: SuperOrderLeg): Promise<OrderResult>;
+  /** Today's Super Order book with each leg's status (read-only). */
+  listSuperOrders?(): Promise<SuperOrderBookEntry[]>;
 
   /** Exit all open positions and cancel all pending orders. */
   exitAll(): Promise<OrderResult[]>;

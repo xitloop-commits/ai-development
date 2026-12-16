@@ -17,6 +17,7 @@ import { sellGroups, type LedgerLine } from "../../shared/orderLedger";
 import { orderLedgerService } from "../orders/orderLedgerService";
 import { saveSellLink } from "../orders/sellLinkModel";
 import { tradeExecutor } from "./tradeExecutor";
+import { cancelSuperLegs, liveLegs } from "./superLegs";
 
 const log = createLogger("TEA", "LineExit");
 
@@ -67,8 +68,23 @@ export async function exitLines(lineIds: string[]): Promise<ExitLinesResult> {
     );
   }
 
-  // ── One market sell per contract ──
+  // ── Super Order lines: clear their target / stop legs BEFORE selling ──
+  // (Partha 2026-12-16) a leg left live on a flat position sells again → SHORT.
   const adapter = getAdapter("live");
+  const superIds = new Map<string, string>();   // super order id → contract label
+  for (const line of chosen) {
+    const t = engineOpen.get(line.id);
+    superIds.set(String(t?.superOrderId ?? line.id), line.contract.label);
+  }
+  const book = typeof adapter.listSuperOrders === "function"
+    ? await adapter.listSuperOrders().catch((e: any) => { log.warn(`super order book read failed: ${e?.message ?? e}`); return []; })
+    : [];
+  const superLines = book.filter((o) => superIds.has(o.orderId));
+  await Promise.all(plain
+    .filter((l) => superLines.some((o) => o.orderId === l.id && liveLegs(o).length))
+    .map((l) => cancelSuperLegs(adapter, l.id, `line exit ${l.id}`)));
+
+  // ── One market sell per contract ──
   const byId = new Map(plain.map((l) => [l.id, l]));
   const sellJobs = sellGroups(plain).map(async (g, i) => {
     const first = byId.get(g.lines[0].lineId)!;
@@ -101,6 +117,19 @@ export async function exitLines(lineIds: string[]): Promise<ExitLinesResult> {
   });
 
   await Promise.all([...engineJobs, ...sellJobs]);
+
+  // ── Verify: no target / stop leg of an exited super order may stay live ──
+  if (superLines.length && typeof adapter.listSuperOrders === "function") {
+    const after = await adapter.listSuperOrders().catch(() => [] as typeof book);
+    for (const o of after.filter((x) => superIds.has(x.orderId) && liveLegs(x).length)) {
+      const r = await cancelSuperLegs(adapter, o.orderId, "line exit verify");
+      if (r.stillLive.length) {
+        const msg = `${superIds.get(o.orderId)}: sold, but its super order ${r.stillLive.join(" + ")} is STILL LIVE at Dhan — cancel it in Dhan NOW or it can sell again (short)`;
+        log.error(`exitLines ${msg}`);
+        out.failed.push({ contract: superIds.get(o.orderId) ?? o.orderId, error: msg });
+      }
+    }
+  }
   orderLedgerService.invalidate();
   return out;
 }
