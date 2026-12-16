@@ -22,7 +22,8 @@ const needsSchema = new Schema<NeedsDoc>(
     startDate: { type: String, required: true },
     items: [{ _id: false, id: String, name: String, kind: String, amount: Number,
       outstanding: Number, ratePct: Number, interestOnly: Boolean }],
-    jewels: [{ _id: false, id: String, name: String, principal: Number, ratePct: Number, takenOn: String }],
+    jewels: [{ _id: false, id: String, name: String, principal: Number, ratePct: Number, takenOn: String,
+      interestPaidMonthly: Boolean }],
   },
   { timestamps: true, collection: "needs_config" },
 );

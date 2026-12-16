@@ -125,7 +125,7 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
                     <div className="flex justify-between gap-2"><span className="shrink-0">Loan</span><span>{rs(j.principal)}</span></div>
                     <div className="flex justify-between gap-2">
                       <span className="shrink-0">Interest so far</span>
-                      <span className="text-right">{j.ratePct && j.takenOn ? `${rs(j.interest)} · ${j.ratePct}% since ${j.takenOn.slice(8, 10)}/${j.takenOn.slice(5, 7)}/${j.takenOn.slice(2, 4)}` : 'rate / date not given'}</span>
+                      <span className="text-right">{j.interestPaidMonthly ? `paid monthly${j.ratePct ? ` · ${j.ratePct}%` : ''}` : j.ratePct && j.takenOn ? `${rs(j.interest)} · ${j.ratePct}% since ${j.takenOn.slice(8, 10)}/${j.takenOn.slice(5, 7)}/${j.takenOn.slice(2, 4)}` : 'rate / date not given'}</span>
                     </div>
                     <div className="flex justify-between gap-2"><span className="shrink-0">To close today</span><span>{rs(j.closing)}</span></div>
                     <div className="flex justify-between gap-2"><span className="shrink-0">Still needed</span><span>{rs(j.closing - j.covered)}</span></div>

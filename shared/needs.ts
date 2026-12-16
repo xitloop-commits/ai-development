@@ -34,6 +34,9 @@ export interface JewelLoan {
   ratePct?: number | null;
   /** YYYY-MM-DD taken; null = not given yet. */
   takenOn?: string | null;
+  /** Interest is paid every month (listed as a monthly need) → it never builds
+   *  up; closing = principal only. */
+  interestPaidMonthly?: boolean;
 }
 
 export interface NeedsConfig {
@@ -55,7 +58,7 @@ export const monthlyNeed = (c: NeedsConfig) => c.items.reduce((a, i) => a + (i.a
 
 /** Interest so far (simple, whole days from the date taken up to `today`). */
 export function jewelInterest(j: JewelLoan, today: string): number {
-  if (!j.ratePct || !j.takenOn) return 0;
+  if (j.interestPaidMonthly || !j.ratePct || !j.takenOn) return 0;
   const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(j.takenOn)) / DAY));
   return Math.round((j.principal * j.ratePct / 100) * days / 365);
 }

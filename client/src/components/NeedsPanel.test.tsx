@@ -48,6 +48,8 @@ describe('needsModel', () => {
   it('jewel closing = principal + simple interest from the date taken; no rate → principal only', () => {
     expect(jewelClosing(CFG.jewels[1], '2027-01-01')).toBe(22_000);   // 365 days at 10%
     expect(jewelClosing(CFG.jewels[0], '2027-01-01')).toBe(5000);
+    // interest paid every month → never builds up
+    expect(jewelClosing({ ...CFG.jewels[1], interestPaidMonthly: true }, '2027-01-01')).toBe(20_000);
   });
 
   it('EMIs left on a reducing loan; none for an interest-only loan', () => {

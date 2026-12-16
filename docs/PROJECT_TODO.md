@@ -159,6 +159,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    `needs_config`), `client/src/components/NeedsPanel.tsx` under the planner (collapsible; month bar, a bar per jewel
    loan with ▲▼ order, click a bar for details). A finished short month takes its shortfall from the leftover pot; the
    current month only adds. Figures were loaded on this PC by a local script (not in git). Tests: NeedsPanel.test.tsx (8).
+   Jewel loans can be marked "interest paid monthly" (2026-12-16): that interest is a monthly need item and the loan's
+   closing amount stays at the principal (no build-up).
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):
