@@ -7,8 +7,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { NeedsPanel } from './NeedsPanel';
 import { needsModel, jewelClosing, emisLeft, moveJewel, istDate, type NeedsConfig } from '@shared/needs';
+import { reserveByDate, replayJourney } from '@shared/journey';
 
 const at = (date: string) => Date.parse(`${date}T06:00:00Z`);   // 11:30 IST that day
+const inc = (date: string, amount: number) => ({ date, amount });
 
 const CFG: NeedsConfig = {
   startDate: '2026-11-01',
@@ -25,9 +27,9 @@ const CFG: NeedsConfig = {
 
 describe('needsModel', () => {
   it('this month pays the need first; only the extra goes to the jewel loans, in order', () => {
-    const m = needsModel(CFG, [{ closedAt: at('2026-12-02'), net: 18_000 }], '2026-12-16');
+    const m = needsModel(CFG, [inc('2026-12-02', 10_000), inc('2026-12-09', 8000)], '2026-12-16');
     expect(m.need).toBe(11_000);
-    expect(m.monthProfit).toBe(18_000);
+    expect(m.monthIn).toBe(18_000);
     expect(m.monthCovered).toBe(11_000);
     expect(m.pot).toBe(7000);
     expect(m.jewels[0]).toMatchObject({ id: 'small', covered: 5000, done: true });
@@ -35,14 +37,26 @@ describe('needsModel', () => {
   });
 
   it('a finished short month takes its shortfall from the pot; the current month only adds', () => {
-    const closes = [
-      { closedAt: at('2026-10-20'), net: 99_000 },   // before the start → ignored
-      { closedAt: at('2026-11-05'), net: 4000 },     // Nov: 7,000 short, pot was 0 → stays 0
-      { closedAt: at('2026-12-03'), net: 5000 },     // Dec (current): short → adds nothing
+    const incomes = [
+      inc('2026-10-20', 99_000),   // before the start → ignored
+      inc('2026-11-05', 4000),     // Nov: 7,000 short, pot was 0 → stays 0
+      inc('2026-12-03', 5000),     // Dec (current): short → adds nothing
     ];
-    const m = needsModel(CFG, closes, '2026-12-16');
+    const m = needsModel(CFG, incomes, '2026-12-16');
     expect(m.pot).toBe(0);
-    expect(m.monthProfit).toBe(5000);
+    expect(m.monthIn).toBe(5000);
+  });
+
+  it('a good finished month fills the pot; a later short month takes from it', () => {
+    const m = needsModel({ ...CFG, startDate: '2026-10-01' },
+      [inc('2026-10-10', 20_000), inc('2026-11-10', 8000)], '2026-12-16');
+    expect(m.pot).toBe(6000);   // Oct +9,000 → Nov −3,000
+  });
+
+  it('money in = the planner reserve of each completed day', () => {
+    const cfg = { startDate: '2026-12-15', startCapital: 100_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 25 }], fundAdds: [] };
+    const st = replayJourney(cfg, [{ buyTime: at('2026-12-15'), closedAt: at('2026-12-15') + 1, net: 5000, profit: 5100 }]);
+    expect(reserveByDate(st)).toEqual([{ date: '2026-12-15', amount: 1250 }]);   // 25% of the 5,000 target
   });
 
   it('jewel closing = principal + simple interest from the date taken; no rate → principal only', () => {
@@ -69,9 +83,16 @@ describe('needsModel', () => {
 });
 
 let mockData: unknown = undefined;
+const JOURNEY = { config: { startDate: '2026-12-01', startCapital: 100_000, rates: [], fundAdds: [] }, closes: [], today: '2026-12-16' };
+let mockReserve: Array<{ date: string; amount: number }> | null = null;   // null = real
+vi.mock('@shared/journey', async (orig) => {
+  const real = await orig<typeof import('@shared/journey')>();
+  return { ...real, reserveByDate: (st: Parameters<typeof real.reserveByDate>[0]) => mockReserve ?? real.reserveByDate(st) };
+});
 const moveMutate = vi.fn();
 vi.mock('@/lib/trpc', () => ({
   trpc: {
+    journey: { get: { useQuery: () => ({ data: JOURNEY }) } },
     needs: {
       get: { useQuery: () => ({ data: mockData, refetch: vi.fn() }) },
       moveJewel: { useMutation: () => ({ mutate: moveMutate, isPending: false }) },
@@ -84,13 +105,14 @@ describe('NeedsPanel', () => {
   beforeEach(() => { moveMutate.mockClear(); window.localStorage.clear(); });
 
   it('shows nothing until the tracker is set up', () => {
-    mockData = { config: null, closes: [], today: '2026-12-16' };
+    mockData = { config: null, today: '2026-12-16' };
     const { queryByTestId } = render(<NeedsPanel lines={[]} />);
     expect(queryByTestId('needs')).toBeNull();
   });
 
   it('month bar + a bar per jewel loan; click for details; ▲▼ reorders', () => {
-    mockData = { config: CFG, closes: [{ closedAt: at('2026-12-02'), net: 13_000 }], today: '2026-12-16' };
+    mockData = { config: CFG, today: '2026-12-16' };
+    mockReserve = [inc('2026-12-02', 13_000)];
     const { getByTestId, queryByTestId } = render(<NeedsPanel lines={[]} />);
     expect(getByTestId('needs-month-bar').getAttribute('data-full')).toBe('true');
     expect(getByTestId('jewel-bar-small').getAttribute('data-pct')).toBe('40');   // 2,000 of 5,000

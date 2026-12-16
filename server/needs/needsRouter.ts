@@ -3,8 +3,8 @@
  *
  * Stores only the tracker's items (local MongoDB, collection `needs_config`).
  * The amounts are personal — they are put into the database on this machine
- * and are never written to the repo. Profit comes from the same finished trades
- * the 250-day planner uses (journeyRouter.pastCloses); the screen adds today's.
+ * and are never written to the repo. The money in is the 250-day planner's
+ * reserve, worked out on the screen from journey.get (same data as the planner).
  * Read-only toward trading: never places or changes an order.
  */
 import { z } from "zod";
@@ -12,7 +12,6 @@ import mongoose, { Schema } from "mongoose";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { istToday } from "../../shared/chainLadder";
 import { moveJewel, type NeedsConfig } from "../../shared/needs";
-import { pastCloses } from "../journey/journeyRouter";
 
 interface NeedsDoc extends NeedsConfig { key: string }
 
@@ -45,15 +44,8 @@ export async function loadNeeds(): Promise<NeedsConfig | null> {
 }
 
 export const needsRouter = router({
-  /** Tracker items + finished trades of earlier days (null config = not set up yet). */
-  get: publicProcedure.query(async () => {
-    const today = istToday();
-    const config = await loadNeeds();
-    const closes = config
-      ? (await pastCloses(config.startDate, today)).map((c) => ({ closedAt: c.closedAt, net: c.net }))
-      : [];
-    return { config, closes, today };
-  }),
+  /** Tracker items (null = not set up on this machine). */
+  get: publicProcedure.query(async () => ({ config: await loadNeeds(), today: istToday() })),
 
   /** Change the order the jewel loans are filled in. */
   moveJewel: protectedProcedure

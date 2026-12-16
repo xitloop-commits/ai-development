@@ -2,8 +2,9 @@
  * Monthly needs + loan targets (Partha 2026-12-16, PROJECT_TODO item 28).
  * Sits under the 250-day planner (left column). The planner is NOT changed.
  *
- *  - Month bar: this month's profit after charges ÷ the month's need
- *    (expenses + EMIs); green when covered.
+ *  - Month bar: reserve put aside this month (the planner's reserve share of each
+ *    completed day — what is withdrawn to the bank) ÷ the month's need
+ *    (expenses + EMIs); green when covered. (Was all profit; Partha 2026-12-16.)
  *  - One bar per jewel loan: leftover profit fills them one at a time, in the
  *    order set with ▲▼ (started smallest first); green when fully covered.
  *  - Click a bar for its details. Header collapses the section (remembered).
@@ -12,7 +13,8 @@
 import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import type { LedgerLine } from '@shared/orderLedger';
-import { emisLeft, needsModel, type NeedsClose, type NeedsConfig } from '@shared/needs';
+import { emisLeft, needsModel, type NeedsConfig } from '@shared/needs';
+import { journeyToday, reserveByDate, type JourneyClose, type JourneyConfig } from '@shared/journey';
 import { todayFromLines } from './JourneyPanel';
 import { getTickFromStore } from '@/hooks/useTickStream';
 
@@ -37,6 +39,8 @@ function Bar({ value, total, testId, onClick, children }: {
 
 export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
   const q = trpc.needs.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
+  // same query as the planner (shared cache) → the same reserve the planner shows
+  const jq = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
   const move = trpc.needs.moveJewel.useMutation({ onSuccess: () => void q.refetch() });
   const [open, setOpenState] = useState<boolean>(() => {
     try { return window.localStorage.getItem(OPEN_KEY) !== '0'; } catch { return true; }
@@ -48,12 +52,14 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
   const [detail, setDetail] = useState<string | null>(null);
   const toggle = (id: string) => setDetail((d) => (d === id ? null : id));
 
-  const data = q.data as { config: NeedsConfig | null; closes: NeedsClose[]; today: string } | undefined;
-  if (!data?.config) return null;   // not set up on this machine → nothing shown
+  const data = q.data as { config: NeedsConfig | null; today: string } | undefined;
+  const jd = jq.data as { config: JourneyConfig; closes: JourneyClose[]; today: string } | undefined;
+  if (!data?.config || !jd) return null;   // not set up on this machine → nothing shown
   const cfg = data.config;
   const t = todayFromLines(lines, (l) => getTickFromStore(l.exchange, l.securityId)?.ltp ?? null);
-  const m = needsModel(cfg, [...data.closes, ...t.closes], data.today);
-  const short = Math.max(0, m.need - m.monthProfit);
+  const j = journeyToday(jd.config, [...jd.closes, ...t.closes], jd.today, t.open, t.charges);
+  const m = needsModel(cfg, reserveByDate(j.state), data.today);
+  const short = Math.max(0, m.need - m.monthIn);
 
   return (
     <div data-testid="needs" className="shrink-0 border-t border-border/50 text-[0.6875rem]">
@@ -68,13 +74,13 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
             <div className="flex justify-between gap-2 mb-0.5">
               <span className="font-semibold truncate min-w-0">Month need</span>
               <span className="tabular-nums whitespace-nowrap">
-                <span className={m.monthProfit >= m.need ? 'text-bullish' : ''}>{rs(m.monthProfit)}</span>
+                <span className={m.monthIn >= m.need ? 'text-bullish' : ''}>{rs(m.monthIn)}</span>
                 <span className="text-muted-foreground"> / {rs(m.need)}</span>
               </span>
             </div>
-            <Bar value={m.monthProfit} total={m.need} testId="needs-month-bar" onClick={() => toggle('month')}>
+            <Bar value={m.monthIn} total={m.need} testId="needs-month-bar" onClick={() => toggle('month')}>
               <div className="mt-0.5 text-[0.5625rem] text-muted-foreground">
-                {short > 0 ? `${rs(short)} still needed` : 'Covered ✓'} · after charges
+                {short > 0 ? `${rs(short)} still needed` : 'Covered ✓'} · from reserve
               </div>
             </Bar>
             {detail === 'month' && (

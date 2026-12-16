@@ -331,6 +331,13 @@ export function journeyToday(
   };
 }
 
+/** Reserve put aside by each completed day (date it completed, ₹) — what can be
+ *  withdrawn for the needs & loans tracker (Partha 2026-12-16). Undone days are
+ *  already gone from `banked`, so their reserve is not counted. */
+export function reserveByDate(state: JourneyState): Array<{ date: string; amount: number }> {
+  return state.banked.map((b) => ({ date: b.date, amount: r2(b.target - b.share) }));
+}
+
 /** Next trading dates after `from` (weekends + holidays skipped). */
 export function nextTradingDates(from: string, count: number, holidays: Set<string>): string[] {
   const out: string[] = [];
