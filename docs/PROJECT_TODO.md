@@ -173,7 +173,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    **Reworked 2026-12-16 → "Loans to close":** Partha: "we don't need to manage monthly needs" — the month bar and
    the salary / expense items are gone (bills are paid from salary outside the tracker). Now ONE ordered list of every
    loan — gold (Canara, Axis), the interest-only finance loan and the personal (EMI) loans — filled by the planner's
-   reserve, gold loans first (smallest first), then the others (smallest first); ▲▼ reorders. Closing amount per
+   reserve, gold loans first (smallest first), then the others (smallest first). ▲▼ reorder arrows removed from the screen (Partha 2026-12-16) — the
+   order is set in the database (`needs.moveLoan` kept on the server). Closing amount per
    kind: gold yearly-interest = principal + interest since taken; gold monthly-interest and interest-only = principal;
    EMI loan = balance on its `asOf` date lowered by each EMI paid since (`emiBalance`). `needs.moveLoan` replaces
    `moveJewel`. Master progress bar on top (all reserve ÷ everything to close, loans closed, ₹ to go — stays when

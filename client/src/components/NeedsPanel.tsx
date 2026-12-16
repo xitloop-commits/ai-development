@@ -4,8 +4,9 @@
  *
  *  - Monthly bills are paid from salary and not shown here.
  *  - One bar per loan (gold, Bajaj, personal): the planner's reserve (what is
- *    withdrawn to the bank) fills them one at a time, in the order set with ▲▼
- *    (gold loans first, smallest first); green when fully covered.
+ *    withdrawn to the bank) fills them one at a time, in the stored order
+ *    (gold loans first, smallest first); green when fully covered. No ▲▼ on
+ *    screen (removed, Partha 2026-12-16) — order is changed in the database.
  *  - Master bar (Partha 2026-12-16): all reserve ÷ everything to close, loans
  *    closed so far — stays in view when the list is folded.
  *  - Click a bar for its details. Header collapses the section (remembered).
@@ -70,7 +71,6 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
   const q = trpc.needs.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
   // same query as the planner (shared cache) → the same reserve the planner shows
   const jq = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
-  const move = trpc.needs.moveLoan.useMutation({ onSuccess: () => void q.refetch() });
   const [open, setOpenState] = useState<boolean>(() => {
     try { return window.localStorage.getItem(OPEN_KEY) !== '0'; } catch { return true; }
   });
@@ -100,9 +100,8 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
       </button>
       {/* master progress: all loans together, ONE line like each loan (Partha 2026-12-16):
           label · bar · ₹ reserve / everything to close */}
-      <div data-testid="loans-master" className="px-3 pb-1.5 flex gap-1.5 items-center font-semibold"
+      <div data-testid="loans-master" className="px-3 pb-1.5 flex items-center font-semibold"
         title={`Reserve ${rs(m.pot)} of ${rs(m.totalClosing)} to close · ${pctDone}%`}>
-        <span className="flex flex-col leading-none invisible text-[0.5625rem]" aria-hidden>▲</span>
         <div className="flex-1 min-w-0 flex items-center gap-2">
           <span className="w-28 shrink-0 truncate">
             All loans <span className="font-normal text-muted-foreground">{m.loans.filter((l) => l.done).length}/{m.loans.length}</span>
@@ -116,15 +115,7 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
       {open && (
         <div className="px-3 pb-2 space-y-1 max-h-[40vh] overflow-y-auto">
           {m.loans.map((l, i) => (
-            <div key={l.id} data-testid={`loan-${l.id}`} className="flex gap-1.5 items-start">
-              <div className="flex flex-col leading-none">
-                <button type="button" data-testid={`loan-up-${l.id}`} disabled={i === 0 || move.isPending}
-                  onClick={() => move.mutate({ id: l.id, dir: -1 })}
-                  className="text-[0.5625rem] text-muted-foreground hover:text-foreground disabled:opacity-30">▲</button>
-                <button type="button" data-testid={`loan-down-${l.id}`} disabled={i === m.loans.length - 1 || move.isPending}
-                  onClick={() => move.mutate({ id: l.id, dir: 1 })}
-                  className="text-[0.5625rem] text-muted-foreground hover:text-foreground disabled:opacity-30">▼</button>
-              </div>
+            <div key={l.id} data-testid={`loan-${l.id}`} >
               <div className="flex-1 min-w-0">
                 {/* ONE line per loan (Partha 2026-12-16): label · progress bar · ₹ covered / to close */}
                 <div className="flex items-center gap-2">

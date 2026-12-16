@@ -94,7 +94,7 @@ describe('NeedsPanel', () => {
     expect(queryByTestId('needs')).toBeNull();
   });
 
-  it('a bar per loan (no monthly needs); click for details; ▲▼ reorders; header folds', () => {
+  it('a bar per loan (no monthly needs); click for details; no reorder arrows; header folds', () => {
     mockData = { config: { startDate: '2026-12-01', loans: [SMALL, IO, EMI] }, today: '2026-12-16' };
     mockReserve = [inc('2026-12-02', 2000)];
     const { getByTestId, queryByTestId, container } = render(<NeedsPanel lines={[]} />);
@@ -107,8 +107,7 @@ describe('NeedsPanel', () => {
     expect(getByTestId('loan-detail-io').textContent).toContain('never falls');
     fireEvent.click(getByTestId('loan-bar-emi'));
     expect(getByTestId('loan-detail-emi').textContent).toContain('about 29');
-    fireEvent.click(getByTestId('loan-down-small'));
-    expect(moveMutate).toHaveBeenCalledWith({ id: 'small', dir: 1 });
+    expect(queryByTestId('loan-down-small')).toBeNull();   // no reorder arrows (removed)
     fireEvent.click(getByTestId('needs-toggle'));
     expect(queryByTestId('loan-small')).toBeNull();
     // master bar stays when folded: 2,000 of 5,000 + 50,000 + 1,00,000
