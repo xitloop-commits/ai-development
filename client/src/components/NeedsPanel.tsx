@@ -3,9 +3,9 @@
  * Sits under the 250-day planner (left column). The planner is NOT changed.
  *
  *  - Monthly bills are paid from salary and not shown here.
- *  - One bar per loan (gold, Bajaj, personal): the planner's reserve (what is
- *    withdrawn to the bank) fills them one at a time, in the stored order
- *    (gold loans first, smallest first); green when fully covered. No ▲▼ on
+ *  - One bar per loan (gold, Bajaj, personal). The reserve (what is withdrawn to
+ *    the bank) goes to ONE loan at a time — the one marked ● (click ○ to switch;
+ *    default Bajaj). Earlier money stays with the loans it went to. No ▲▼ on
  *    screen (removed, Partha 2026-12-16) — order is changed in the database.
  *  - Master bar (Partha 2026-12-16): all reserve ÷ everything to close, loans
  *    closed so far — stays in view when the list is folded.
@@ -80,6 +80,8 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
     setOpenState(v);
   };
   const [detail, setDetail] = useState<string | null>(null);
+  // pick the loan that receives the reserve (Partha 2026-12-16: one account at a time)
+  const pick = trpc.needs.setReceiving.useMutation({ onSuccess: () => void q.refetch() });
 
   const data = q.data as { config: NeedsConfig | null; today: string } | undefined;
   const jd = jq.data as { config: JourneyConfig; closes: JourneyClose[]; today: string } | undefined;
@@ -126,11 +128,19 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
                   <span data-total className="w-[4.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] text-muted-foreground normal-case tracking-normal">{rsShort(closing)}</span>
                 </div>
                 {list.map((l, i) => (
-                  <div key={l.id} data-testid={`loan-${l.id}`}>
+                  <div key={l.id} data-testid={`loan-${l.id}`} data-receiving={l.id === m.receivingId || undefined}
+                    className={l.id === m.receivingId ? '-mx-1 px-1 rounded bg-info-cyan/10' : ''}>
                     {/* ONE line per loan (Partha 2026-12-16): label · ₹ paid · progress bar · ₹ to close */}
                     <div className="flex items-center gap-2">
-                      <span className="w-28 shrink-0 truncate" title={l.name}>
-                        <span className="text-muted-foreground">{i + 1}.</span> {l.name}
+                      <span className="w-28 shrink-0 truncate flex items-center gap-1" title={l.name}>
+                        {/* ● = receiving the reserve now; click ○ to send new reserve here */}
+                        <button type="button" data-testid={`receive-${l.id}`} disabled={pick.isPending || l.id === m.receivingId}
+                          title={l.id === m.receivingId ? 'Receiving the reserve now' : 'Send new reserve to this loan'}
+                          onClick={() => pick.mutate({ id: l.id })}
+                          className={`shrink-0 text-[0.625rem] leading-none ${l.id === m.receivingId ? 'text-info-cyan' : 'text-muted-foreground/60 hover:text-info-cyan'}`}>
+                          {l.id === m.receivingId ? '●' : '○'}
+                        </button>
+                        <span className="truncate"><span className="text-muted-foreground">{i + 1}.</span> {l.name}</span>
                       </span>
                       {/* paid in FRONT of the bar, total after it (Partha 2026-12-16) */}
                       <span data-paid className={`w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] ${l.done ? 'text-bullish' : ''}`}>{rs(l.covered)}</span>

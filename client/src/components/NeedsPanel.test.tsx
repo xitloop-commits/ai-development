@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { NeedsPanel } from './NeedsPanel';
-import { needsModel, loanClosing, emiBalance, emisLeft, moveLoan, monthsBetween, istDate, type NeedsConfig, type Loan } from '@shared/needs';
+import { needsModel, receivingOn, withReceiving, loanClosing, emiBalance, emisLeft, moveLoan, monthsBetween, istDate, type NeedsConfig, type Loan } from '@shared/needs';
 import { reserveByDate, replayJourney } from '@shared/journey';
 
 const at = (date: string) => Date.parse(`${date}T06:00:00Z`);   // 11:30 IST that day
@@ -57,6 +57,24 @@ describe('needsModel', () => {
     const st = replayJourney(cfg, [{ buyTime: at('2026-12-15'), closedAt: at('2026-12-15') + 1, net: 5000, profit: 5100 }]);
     expect(reserveByDate(st)).toEqual([{ date: '2026-12-15', amount: 1250 }]);   // 25% of the 5,000 target
   });
+  it('reserve goes to the loan picked on that date; switching keeps what earlier loans got', () => {
+    const cfg: NeedsConfig = { startDate: '2026-12-01', loans: [SMALL, IO, EMI],
+      receiving: [{ id: 'io', from: '2026-12-01' }, { id: 'small', from: '2026-12-10' }] };
+    const m = needsModel(cfg, [inc('2026-12-02', 3000), inc('2026-12-11', 1000)], '2026-12-16');
+    expect(m.receivingId).toBe('small');
+    expect(m.loans.find((l) => l.id === 'io')!.covered).toBe(3000);
+    expect(m.loans.find((l) => l.id === 'small')!.covered).toBe(1000);
+  });
+  it('a fully paid loan spills the extra to the next unpaid loan in the list', () => {
+    const cfg: NeedsConfig = { startDate: '2026-12-01', loans: [SMALL, IO], receiving: [{ id: 'small', from: '2026-12-01' }] };
+    const m = needsModel(cfg, [inc('2026-12-02', 7000)], '2026-12-16');
+    expect(m.loans.map((l) => l.covered)).toEqual([5000, 2000]);
+  });
+  it('no pick → the first loan; a same-day pick replaces the earlier one', () => {
+    expect(receivingOn({ startDate: '2026-12-01', loans: [SMALL, IO] }, '2026-12-16')).toBe('small');
+    const r = withReceiving({ startDate: '2026-12-01', loans: [SMALL, IO], receiving: [{ id: 'small', from: '2026-12-16' }] }, 'io', '2026-12-16');
+    expect(r).toEqual([{ id: 'io', from: '2026-12-16' }]);
+  });
   it('moveLoan swaps with the neighbour; ends stay put', () => {
     expect(moveLoan(CFG.loans, 'big', -1).map((l) => l.id)).toEqual(['big', 'small']);
     expect(moveLoan(CFG.loans, 'small', -1)).toBe(CFG.loans);
@@ -74,12 +92,14 @@ vi.mock('@shared/journey', async (orig) => {
   return { ...real, reserveByDate: (st: Parameters<typeof real.reserveByDate>[0]) => mockReserve ?? real.reserveByDate(st) };
 });
 const moveMutate = vi.fn();
+const pickMutate = vi.fn();
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     journey: { get: { useQuery: () => ({ data: JOURNEY }) } },
     needs: {
       get: { useQuery: () => ({ data: mockData, refetch: vi.fn() }) },
       moveLoan: { useMutation: () => ({ mutate: moveMutate, isPending: false }) },
+      setReceiving: { useMutation: () => ({ mutate: pickMutate, isPending: false }) },
     },
   },
 }));
@@ -120,6 +140,11 @@ describe('NeedsPanel', () => {
     fireEvent.click(getByTestId('loan-bar-emi'));
     expect(getByTestId('loan-detail-emi').textContent).toContain('about 29');
     expect(queryByTestId('loan-down-small')).toBeNull();   // no reorder arrows (removed)
+    // no pick saved → the first loan receives (●); click ○ on another to switch
+    expect(getByTestId('loan-small').getAttribute('data-receiving')).toBe('true');
+    expect(getByTestId('receive-small').textContent).toBe('●');
+    fireEvent.click(getByTestId('receive-io'));
+    expect(pickMutate).toHaveBeenCalledWith({ id: 'io' });
     fireEvent.click(getByTestId('needs-toggle'));
     expect(queryByTestId('loan-small')).toBeNull();
     // master bar stays when folded: 2,000 of 5,000 + 50,000 + 1,00,000

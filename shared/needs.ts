@@ -5,8 +5,11 @@
  *  - Monthly bills (home costs, EMIs, interest) are paid from salary and are NOT
  *    tracked here (Partha: "we don't need to manage monthly needs").
  *  - The 250-day planner's RESERVE (the share of each completed day set aside —
- *    what Partha withdraws to the bank) closes loans, one at a time, in the order
- *    Partha sets: gold loans first (smallest first), then the others.
+ *    what Partha withdraws to the bank) is fed to ONE loan at a time: the loan
+ *    Partha picks ("receiving"; default Bajaj — Partha 2026-12-16). Each day's
+ *    reserve goes to the loan receiving on that date; switching keeps what earlier
+ *    loans already got. A fully paid loan's extra spills to the next unpaid loan
+ *    in list order.
  *  - Closing amount per loan:
  *      gold, interest yearly  → principal + simple interest since taken (grows daily)
  *      gold, interest monthly → principal (interest is paid as it comes)
@@ -41,8 +44,25 @@ export interface Loan {
 export interface NeedsConfig {
   /** First day reserve counts toward the tracker (YYYY-MM-DD). */
   startDate: string;
-  /** In fill order: the reserve fills [0] first. */
+  /** Display order (gold smallest first, then the others); also the spill order. */
   loans: Loan[];
+  /** Which loan receives the reserve from which date (history kept, oldest first).
+   *  Empty → the first loan in the list. */
+  receiving?: Array<{ id: string; from: string }>;
+}
+
+/** Loan receiving the reserve on `date` (last pick made on or before it). */
+export function receivingOn(cfg: NeedsConfig, date: string): string | null {
+  let id: string | null = cfg.loans[0]?.id ?? null;
+  for (const r of [...(cfg.receiving ?? [])].sort((a, b) => a.from.localeCompare(b.from))) {
+    if (r.from <= date && cfg.loans.some((l) => l.id === r.id)) id = r.id;
+  }
+  return id;
+}
+
+/** Pick `id` as the receiving loan from `today` (a same-day pick replaces the earlier one). */
+export function withReceiving(cfg: NeedsConfig, id: string, today: string): NeedsConfig["receiving"] {
+  return [...(cfg.receiving ?? []).filter((r) => r.from !== today), { id, from: today }];
 }
 
 /** Money in for the tracker: reserve put aside on a date (YYYY-MM-DD). */
@@ -94,6 +114,8 @@ export function emisLeft(l: Loan, today: string): number | null {
 
 export interface LoanProgress extends Loan { interest: number; closing: number; covered: number; done: boolean }
 export interface NeedsModel {
+  /** Loan receiving the reserve now. */
+  receivingId: string | null;
   /** All reserve since the start — money for closing loans. */
   pot: number;
   /** Total still needed to close every loan today. */
@@ -101,20 +123,31 @@ export interface NeedsModel {
   loans: LoanProgress[];
 }
 
-/** The reserve fills the loans in order, one at a time. */
+/** Each day's reserve goes to the loan receiving that day; a full loan spills down the list. */
 export function needsModel(cfg: NeedsConfig, incomes: NeedsIncome[], today: string): NeedsModel {
-  const pot = Math.round(incomes
-    .filter((c) => c.date >= cfg.startDate && c.date <= today)
-    .reduce((a, c) => a + c.amount, 0));
-  let left = pot;
+  const ins = incomes.filter((c) => c.date >= cfg.startDate && c.date <= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const closing = new Map(cfg.loans.map((l) => [l.id, loanClosing(l, today)]));
+  const got = new Map<string, number>(cfg.loans.map((l) => [l.id, 0]));
+  const room = (id: string) => (closing.get(id) ?? 0) - (got.get(id) ?? 0);
+  for (const c of ins) {
+    let amt = c.amount;
+    const first = receivingOn(cfg, c.date);
+    const order = [first, ...cfg.loans.map((l) => l.id).filter((id) => id !== first)];
+    for (const id of order) {
+      if (!id || amt <= 0) continue;
+      const put = Math.min(amt, Math.max(0, room(id)));
+      got.set(id, (got.get(id) ?? 0) + put);
+      amt -= put;
+    }
+  }
+  const pot = Math.round(ins.reduce((a, c) => a + c.amount, 0));
   const loans = cfg.loans.map((l) => {
-    const interest = goldInterest(l, today);
-    const closing = loanClosing(l, today);
-    const covered = Math.min(closing, left);
-    left -= covered;
-    return { ...l, interest, closing, covered, done: covered >= closing };
+    const cl = closing.get(l.id) ?? 0;
+    const covered = Math.round(got.get(l.id) ?? 0);
+    return { ...l, interest: goldInterest(l, today), closing: cl, covered, done: covered >= cl };
   });
-  return { pot, totalClosing: loans.reduce((a, l) => a + l.closing, 0), loans };
+  return { receivingId: receivingOn(cfg, today), pot, totalClosing: loans.reduce((a, l) => a + l.closing, 0), loans };
 }
 
 /** Move one loan up (−1) or down (+1) in the fill order. */
