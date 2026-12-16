@@ -43,6 +43,10 @@ export interface JewelLoan {
 export interface NeedsConfig {
   /** First day profit counts toward the tracker (YYYY-MM-DD). */
   startDate: string;
+  /** Monthly salary (₹). It pays the month's need FIRST (Partha 2026-12-16:
+   *  EMIs, interest and home costs all come out of salary); the reserve only
+   *  covers what salary doesn't, then goes to the jewel loans. */
+  salary?: number | null;
   items: NeedItem[];
   /** In fill order: the pot fills [0] first. */
   jewels: JewelLoan[];
@@ -81,7 +85,11 @@ export interface NeedsModel {
   need: number;
   /** Reserve put aside this month. */
   monthIn: number;
-  /** Part of the need covered this month (0 … need). */
+  /** Salary per month (0 = none). */
+  salary: number;
+  /** Part of the need the reserve must cover after salary (0 when salary covers it). */
+  gap: number;
+  /** Part of the need covered this month by salary + reserve (0 … need). */
   monthCovered: number;
   /** Leftover reserve for the jewel loans (earlier months + this month's extra). */
   pot: number;
@@ -89,13 +97,16 @@ export interface NeedsModel {
 }
 
 /**
- * Reserve per month from `startDate` → pot. A finished month adds (profit − need)
+ * Salary pays the month's need first; the reserve covers the rest (`gap`).
+ * Reserve per month from `startDate` → pot. A finished month adds (reserve − gap)
  * to the pot; a short month takes its shortfall from the pot (never below 0).
  * The current month only ADDS (it isn't over yet, so its shortfall isn't charged).
  * The pot then fills the jewel loans in order.
  */
 export function needsModel(cfg: NeedsConfig, incomes: NeedsIncome[], today: string): NeedsModel {
   const need = monthlyNeed(cfg);
+  const salary = Math.max(0, cfg.salary ?? 0);
+  const gap = Math.max(0, need - salary);
   const month = today.slice(0, 7);
   const byMonth = new Map<string, number>();
   for (const c of incomes) {
@@ -106,10 +117,10 @@ export function needsModel(cfg: NeedsConfig, incomes: NeedsIncome[], today: stri
   let pot = 0;
   for (const m of Array.from(byMonth.keys()).sort()) {
     if (m >= month) continue;
-    pot = Math.max(0, pot + (byMonth.get(m) ?? 0) - need);
+    pot = Math.max(0, pot + (byMonth.get(m) ?? 0) - gap);
   }
   const monthIn = Math.round(byMonth.get(month) ?? 0);
-  pot = Math.round(pot + Math.max(0, monthIn - need));
+  pot = Math.round(pot + Math.max(0, monthIn - gap));
   let left = pot;
   const jewels = cfg.jewels.map((j) => {
     const interest = jewelInterest(j, today);
@@ -118,7 +129,7 @@ export function needsModel(cfg: NeedsConfig, incomes: NeedsIncome[], today: stri
     left -= covered;
     return { ...j, interest, closing, covered, done: covered >= closing };
   });
-  return { month, need, monthIn, monthCovered: Math.max(0, Math.min(need, monthIn)), pot, jewels };
+  return { month, need, monthIn, salary, gap, monthCovered: Math.max(0, Math.min(need, salary + monthIn)), pot, jewels };
 }
 
 /** Move one jewel loan up (−1) or down (+1) in the fill order. */

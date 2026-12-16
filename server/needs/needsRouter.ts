@@ -19,6 +19,7 @@ const needsSchema = new Schema<NeedsDoc>(
   {
     key: { type: String, required: true, unique: true },
     startDate: { type: String, required: true },
+    salary: { type: Number, default: null },
     items: [{ _id: false, id: String, name: String, kind: String, amount: Number,
       outstanding: Number, ratePct: Number, interestOnly: Boolean }],
     jewels: [{ _id: false, id: String, name: String, principal: Number, ratePct: Number, takenOn: String,
@@ -38,6 +39,7 @@ export async function loadNeeds(): Promise<NeedsConfig | null> {
   if (!doc) return null;
   return {
     startDate: doc.startDate,
+    ...(doc.salary != null ? { salary: doc.salary } : {}),
     items: (doc.items ?? []).map((i) => clean({ ...i })),
     jewels: (doc.jewels ?? []).map((j) => clean({ ...j })),
   };

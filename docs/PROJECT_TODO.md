@@ -167,6 +167,9 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    trading" → trade panel sizes buys from `tradableBalance` = min(Dhan available, planner capital − money in open
    trades); the settings strip shows "Tradable ₹X · reserve ₹Y kept out". Guards app orders only (Dhan can't lock
    funds). Money added to Dhan becomes tradable once recorded as a planner fund addition.
+   **Salary first (2026-12-16):** the tracker's optional monthly salary pays the month's need first (Partha: EMIs,
+   interest and home costs all come from salary); the reserve covers only what salary doesn't, the rest goes to the
+   jewel loans.
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):

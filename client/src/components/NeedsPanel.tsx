@@ -2,9 +2,9 @@
  * Monthly needs + loan targets (Partha 2026-12-16, PROJECT_TODO item 28).
  * Sits under the 250-day planner (left column). The planner is NOT changed.
  *
- *  - Month bar: reserve put aside this month (the planner's reserve share of each
- *    completed day — what is withdrawn to the bank) ÷ the month's need
- *    (expenses + EMIs); green when covered. (Was all profit; Partha 2026-12-16.)
+ *  - Month bar: the month's need (expenses + EMIs) covered by SALARY first, then
+ *    the planner's reserve (what is withdrawn to the bank); green when covered.
+ *    Reserve not needed for the month goes to the jewel loans (Partha 2026-12-16).
  *  - One bar per jewel loan: leftover profit fills them one at a time, in the
  *    order set with ▲▼ (started smallest first); green when fully covered.
  *  - Click a bar for its details. Header collapses the section (remembered).
@@ -59,7 +59,7 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
   const t = todayFromLines(lines, (l) => getTickFromStore(l.exchange, l.securityId)?.ltp ?? null);
   const j = journeyToday(jd.config, [...jd.closes, ...t.closes], jd.today, t.open, t.charges);
   const m = needsModel(cfg, reserveByDate(j.state), data.today);
-  const short = Math.max(0, m.need - m.monthIn);
+  const short = Math.max(0, m.need - m.monthCovered);
 
   return (
     <div data-testid="needs" className="shrink-0 border-t border-border/50 text-[0.6875rem]">
@@ -74,13 +74,14 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
             <div className="flex justify-between gap-2 mb-0.5">
               <span className="font-semibold truncate min-w-0">Month need</span>
               <span className="tabular-nums whitespace-nowrap">
-                <span className={m.monthIn >= m.need ? 'text-bullish' : ''}>{rs(m.monthIn)}</span>
+                <span className={m.monthCovered >= m.need ? 'text-bullish' : ''}>{rs(m.monthCovered)}</span>
                 <span className="text-muted-foreground"> / {rs(m.need)}</span>
               </span>
             </div>
-            <Bar value={m.monthIn} total={m.need} testId="needs-month-bar" onClick={() => toggle('month')}>
+            <Bar value={m.monthCovered} total={m.need} testId="needs-month-bar" onClick={() => toggle('month')}>
               <div className="mt-0.5 text-[0.5625rem] text-muted-foreground">
-                {short > 0 ? `${rs(short)} still needed` : 'Covered ✓'} · from reserve
+                {short > 0 ? `${rs(short)} still needed` : 'Covered ✓'}
+                {m.salary > 0 ? ` · salary ${rs(m.salary)}${m.gap > 0 ? ` + reserve ${rs(Math.min(m.gap, m.monthIn))}` : ''}` : ' · from reserve'}
               </div>
             </Bar>
             {detail === 'month' && (
@@ -105,7 +106,7 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
 
           {/* ── jewel loans, in fill order ── */}
           <div className="flex justify-between text-[0.625rem] text-muted-foreground">
-            <span>Jewel loans · leftover {rs(m.pot)}</span>
+            <span>Jewel loans · from reserve {rs(m.pot)}</span>
           </div>
           {m.jewels.map((j, i) => (
             <div key={j.id} data-testid={`jewel-${j.id}`} className="flex gap-1.5 items-start">

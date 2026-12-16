@@ -53,6 +53,21 @@ describe('needsModel', () => {
     expect(m.pot).toBe(6000);   // Oct +9,000 → Nov −3,000
   });
 
+  it('salary pays the month first; then ALL reserve goes to the jewel loans', () => {
+    const m = needsModel({ ...CFG, salary: 12_000 }, [inc('2026-12-02', 3000)], '2026-12-16');
+    expect(m.gap).toBe(0);
+    expect(m.monthCovered).toBe(11_000);
+    expect(m.pot).toBe(3000);
+    expect(m.jewels[0].covered).toBe(3000);
+  });
+
+  it('salary short of the need → the reserve covers the gap first', () => {
+    const m = needsModel({ ...CFG, salary: 8000 }, [inc('2026-12-02', 5000)], '2026-12-16');
+    expect(m.gap).toBe(3000);
+    expect(m.monthCovered).toBe(11_000);
+    expect(m.pot).toBe(2000);
+  });
+
   it('money in = the planner reserve of each completed day', () => {
     const cfg = { startDate: '2026-12-15', startCapital: 100_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 25 }], fundAdds: [] };
     const st = replayJourney(cfg, [{ buyTime: at('2026-12-15'), closedAt: at('2026-12-15') + 1, net: 5000, profit: 5100 }]);
