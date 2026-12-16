@@ -151,8 +151,9 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    closing goals; jewel-loan closing amount = principal + simple interest from the date taken (grows daily). Planned
    view: "this month's need" bar (month profit / need, green when covered) + jewel loans (closing today, covered)
    + click for details (EMIs left, end dates). Items stored in MongoDB (local), like the journey config. The actual
-   amounts are personal — NOT in this repo (kept in Claude's local notes on Partha's machine). Open: order leftover
-   profit fills jewel loans (proposed: smallest first); one jewel loan's rate + date; EMI due days (optional).
+   amounts are personal — NOT in this repo (kept in Claude's local notes on Partha's machine). Decided 2026-12-16: leftover profit fills
+   jewel loans one at a time in an order Partha sets (editable any time). Open: the starting order; one jewel loan's
+   rate + date; EMI due days (optional).
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):
