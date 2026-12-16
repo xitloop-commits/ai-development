@@ -202,6 +202,10 @@ tRPC queries used by the main loop:
 
 **Removed 2026-06-14:** the hotkey-triggered Quick-Order popup (`QuickOrderPopup` + `useHotkeyListener` + the 1/2/3/4 hotkeys) and its dedicated `defaultQty` setting. The always-on instrument bars are the sole manual-entry path now. Per-instrument sizing + SL/TP settings stay (shared with the bars). The unused `defaultQty` field remains in the server schema (no DB migration).
 
+**Needs & loans section (2026-12-16).** Under the 250-day planner in the main screen's left column: `NeedsPanel`
+(month profit vs the month's need; one bar per jewel loan filled in a set order by leftover profit). Data:
+`needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`.
+
 ## 12. Open work
 
 - [T50 [H2H]](../PROJECT_TODO.md) — HeadToHead backend. Frontend exists; tRPC endpoint is stub.

@@ -12,6 +12,7 @@ import { trpc } from '@/lib/trpc';
 import { StrikeLine } from '@/components/StrikeLine';
 import { TradePanel, type Side } from '@/components/TradePanel';
 import { JourneyPanel } from '@/components/JourneyPanel';
+import { NeedsPanel } from '@/components/NeedsPanel';
 import type { LedgerLine } from '@shared/orderLedger';
 
 const SHOW_ALL_KEY = 't201.strikeLine.showAllTrades';
@@ -34,8 +35,10 @@ export function NewDesk() {
 
   return (
     <div data-testid="new-desk" className="h-full w-full overflow-hidden bg-background flex">
-      <section data-testid="journey-area" className="w-[30%] min-w-0 h-full overflow-hidden border-r border-border/40">
-        <JourneyPanel lines={lines} />
+      <section data-testid="journey-area" className="w-[30%] min-w-0 h-full overflow-hidden border-r border-border/40 flex flex-col">
+        <div className="flex-1 min-h-0"><JourneyPanel lines={lines} /></div>
+        {/* monthly needs + loan targets, under the planner (Partha 2026-12-16) */}
+        <NeedsPanel lines={lines} />
       </section>
       <section data-testid="strike-line-area" className="w-[20%] min-w-0">
         <StrikeLine lines={lines} picked={strikes} onPick={pick} showAll={showAll} />

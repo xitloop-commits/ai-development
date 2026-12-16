@@ -1,0 +1,128 @@
+/**
+ * Monthly needs + loan targets tracker (Partha 2026-12-16, PROJECT_TODO item 28).
+ *
+ * Rules agreed:
+ *  - ALL trading profit (after charges) pays the month's need first
+ *    (home expenses + personal-loan EMIs).
+ *  - What is left over goes to closing the jewel loans, one at a time, in the
+ *    order Partha sets (started smallest first).
+ *  - A jewel loan's closing amount = principal + simple interest from the date
+ *    it was taken (grows daily). No rate / date yet → principal only.
+ *
+ * The amounts are personal: they live only in the local MongoDB, never in git.
+ * Pure — the server supplies config + finished trades, the screen adds today.
+ */
+
+export interface NeedItem {
+  id: string;
+  name: string;
+  /** expense = monthly spending; emi = a personal-loan instalment. */
+  kind: "expense" | "emi";
+  /** ₹ per month (the EMI for a loan). */
+  amount: number;
+  /** emi only: ₹ still owed, yearly rate %, interest-only (principal never falls). */
+  outstanding?: number | null;
+  ratePct?: number | null;
+  interestOnly?: boolean;
+}
+
+export interface JewelLoan {
+  id: string;
+  name: string;
+  principal: number;
+  /** Simple interest % a year; null = not given yet. */
+  ratePct?: number | null;
+  /** YYYY-MM-DD taken; null = not given yet. */
+  takenOn?: string | null;
+}
+
+export interface NeedsConfig {
+  /** First day profit counts toward the tracker (YYYY-MM-DD). */
+  startDate: string;
+  items: NeedItem[];
+  /** In fill order: the pot fills [0] first. */
+  jewels: JewelLoan[];
+}
+
+/** A finished trade: when it closed + profit after charges. */
+export interface NeedsClose { closedAt: number; net: number }
+
+const DAY = 86_400_000;
+/** IST calendar date of a ms time. */
+export const istDate = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+export const monthlyNeed = (c: NeedsConfig) => c.items.reduce((a, i) => a + (i.amount || 0), 0);
+
+/** Interest so far (simple, whole days from the date taken up to `today`). */
+export function jewelInterest(j: JewelLoan, today: string): number {
+  if (!j.ratePct || !j.takenOn) return 0;
+  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(j.takenOn)) / DAY));
+  return Math.round((j.principal * j.ratePct / 100) * days / 365);
+}
+export const jewelClosing = (j: JewelLoan, today: string) => j.principal + jewelInterest(j, today);
+
+/** EMIs left on a reducing loan (null = interest only / not enough data). */
+export function emisLeft(i: NeedItem): number | null {
+  if (i.kind !== "emi" || i.interestOnly || !i.outstanding || !i.ratePct || !(i.amount > 0)) return null;
+  const r = i.ratePct / 1200;
+  const x = 1 - (r * i.outstanding) / i.amount;
+  if (x <= 0) return null;   // EMI doesn't even cover the interest
+  return Math.ceil(-Math.log(x) / Math.log(1 + r));
+}
+
+export interface JewelProgress extends JewelLoan { interest: number; closing: number; covered: number; done: boolean }
+export interface NeedsModel {
+  /** YYYY-MM of today. */
+  month: string;
+  need: number;
+  /** This month's profit after charges (finished trades). */
+  monthProfit: number;
+  /** Part of the need covered this month (0 … need). */
+  monthCovered: number;
+  /** Leftover profit for the jewel loans (earlier months + this month's extra). */
+  pot: number;
+  jewels: JewelProgress[];
+}
+
+/**
+ * Profit per month from `startDate` → pot. A finished month adds (profit − need)
+ * to the pot; a short month takes its shortfall from the pot (never below 0).
+ * The current month only ADDS (it isn't over yet, so its shortfall isn't charged).
+ * The pot then fills the jewel loans in order.
+ */
+export function needsModel(cfg: NeedsConfig, closes: NeedsClose[], today: string): NeedsModel {
+  const need = monthlyNeed(cfg);
+  const month = today.slice(0, 7);
+  const byMonth = new Map<string, number>();
+  for (const c of closes) {
+    const d = istDate(c.closedAt);
+    if (d < cfg.startDate || d > today) continue;
+    byMonth.set(d.slice(0, 7), (byMonth.get(d.slice(0, 7)) ?? 0) + c.net);
+  }
+  let pot = 0;
+  for (const m of Array.from(byMonth.keys()).sort()) {
+    if (m >= month) continue;
+    pot = Math.max(0, pot + (byMonth.get(m) ?? 0) - need);
+  }
+  const monthProfit = Math.round(byMonth.get(month) ?? 0);
+  pot = Math.round(pot + Math.max(0, monthProfit - need));
+  let left = pot;
+  const jewels = cfg.jewels.map((j) => {
+    const interest = jewelInterest(j, today);
+    const closing = j.principal + interest;
+    const covered = Math.min(closing, left);
+    left -= covered;
+    return { ...j, interest, closing, covered, done: covered >= closing };
+  });
+  return { month, need, monthProfit, monthCovered: Math.max(0, Math.min(need, monthProfit)), pot, jewels };
+}
+
+/** Move one jewel loan up (−1) or down (+1) in the fill order. */
+export function moveJewel(jewels: JewelLoan[], id: string, dir: -1 | 1): JewelLoan[] {
+  const i = jewels.findIndex((j) => j.id === id);
+  const k = i + dir;
+  if (i < 0 || k < 0 || k >= jewels.length) return jewels;
+  const out = [...jewels];
+  [out[i], out[k]] = [out[k], out[i]];
+  return out;
+}

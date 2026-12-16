@@ -144,7 +144,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    on a stale early-morning figure). Now = Dhan's own start-of-day balance (`sodLimit`, sent as margin `total`); the
    first reading is only a fallback. Also moved: day-open is its own top-bar cell on the LEFT right after "Day N"
    (`AppBarDayOpen`); "Dhan now · day gain %" stays before NSE / MCX. Bottom-bar day-wise profit: scrollbars hidden.
-28. *(2026-12-16, PENDING — requirement agreed, build on hold until Partha returns)* **Monthly needs + loan targets
+28. *(2026-12-16, BUILT)* **Monthly needs + loan targets
    tracker** — new section on the LEFT, under the 250-day planner table. **Planner NOT changed** (separate tracker).
    Items: monthly expenses, personal-loan EMIs (incl. one interest-only loan), jewel loans (closing goals). Decisions:
    ALL trading profit (after charges) pays the month's need first (expenses + EMIs); leftover goes to jewel-loan
@@ -153,8 +153,12 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    + click for details (EMIs left, end dates). Items stored in MongoDB (local), like the journey config. The actual
    amounts are personal — NOT in this repo (kept in Claude's local notes on Partha's machine). Decided 2026-12-16: leftover profit fills
    jewel loans one at a time in an order Partha sets (editable any time). Starting order: smallest first (agreed). Open: one jewel loan's
-   rate + date; EMI due days (optional). Each jewel loan gets its own
+   rate + date (Partha will add later). EMI due days: skipped for now. Each jewel loan gets its own
    progress bar (covered ₹ / closing ₹, green when full) — Partha 2026-12-16.
+   Built: `shared/needs.ts` (rules, pure), `server/needs/needsRouter.ts` (`needs.get`, `needs.moveJewel`; Mongo
+   `needs_config`), `client/src/components/NeedsPanel.tsx` under the planner (collapsible; month bar, a bar per jewel
+   loan with ▲▼ order, click a bar for details). A finished short month takes its shortfall from the leftover pot; the
+   current month only adds. Figures were loaded on this PC by a local script (not in git). Tests: NeedsPanel.test.tsx (8).
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):

@@ -53,6 +53,10 @@ vi.mock('@/lib/trpc', () => ({
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
       margin: { useQuery: () => ({ data: { available: 50_000 }, refetch: () => {} }) },
     },
+    needs: {
+      get: { useQuery: () => ({ data: undefined, refetch: () => {} }) },
+      moveJewel: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
+    },
     journey: {
       get: { useQuery: () => ({ data: undefined, isError: false, refetch: () => {} }) },
       setRates: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
@@ -64,6 +68,7 @@ vi.mock('@/lib/trpc', () => ({
       applyPanelStopLoss: { useMutation: () => ({ mutateAsync: async () => ({ updated: [] }), isPending: false }) },
     },
     myOrders: {
+      openStops: { useQuery: () => ({ data: [] }) },
       days: { useQuery: () => ({ data: [] }) },
       ledger: { useQuery: () => ({ data: { lines: [], unmatchedSellQty: 0 }, isLoading: false, isError: false, refetch: () => {} }) },
       exitLines: { useMutation: () => ({ mutateAsync: async () => ({}) }) },
