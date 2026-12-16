@@ -197,6 +197,16 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    after it is seen in TWO sweeps in a row, so a just-filled trade never loses its stop. Tests: superLegs.test.ts (10).
 30. *(2026-12-16, BUILT)* **Secured profit from the trailing stop in trade rows** (new "Locked" column, shared/trailStop.ts, server `myOrders.openStops`; "—" = no stop known, e.g. bought in the Dhan app) — app tracks the high since buy and
    works out the trailed stop like Dhan (same gap, same `trailingJump` step); row shows "locked +₹X" or "risk −₹X".
+31. *(2026-12-16, BUILT — live check pending)* **NIFTY | NATURAL GAS tabs on the strike line.** Tabs at the top of the
+   middle column (choice remembered, `client/src/lib/deskMarket.ts`); the trade panel follows the tab. Natural Gas =
+   strike line on the nearest NG future (`feed.resolveInstruments`), ₹5 strikes (major every 10), MCX option chain +
+   expiries, Dhan lot size from the chain (no guessed fallback), buys sent as `instrument: NATURALGAS` (executor routes
+   to MCX; 23:25 MCX auto-close already exists). Each tab shows ONLY its own trades (`exchange === MCX_COMM` = Natural
+   Gas), so Exit-all / keys never touch the other one; a blue dot on a tab = it has an open trade. Ledger fix: MCX orders
+   are now tagged `MCX_COMM` (were NSE_FNO) and their marker price is the NG future (not Nifty). Planner, loans and the
+   reserve guard use ALL trades as before. **Open:** charges still use the NSE option rates (no MCX profile yet — MCX
+   options pay CTT, not STT, different exchange fee) → add MCX rates; MCX Super Order never tried live → first NG buy
+   1 lot. Tests: StrikeLine (tab), TradePanel (NG buy + rows).
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

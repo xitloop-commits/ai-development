@@ -22,12 +22,12 @@ import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedC
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday, pickExpiries } from '@shared/chainLadder';
 import type { LedgerLine } from '@shared/orderLedger';
+import { hasOpen, linesOf, setMarketKey, useDeskMarket, type MarketKey } from '@/lib/deskMarket';
 
-const NIFTY_ID = '13';
-const NIFTY_SEG = 'IDX_I';
-const FNO = 'NSE_FNO';
-const STEP = 50;
-const HALF_RANGE = 300;
+const TABS: Array<{ key: MarketKey; label: string }> = [
+  { key: 'nifty', label: 'NIFTY' },
+  { key: 'naturalgas', label: 'NATURAL GAS' },
+];
 
 interface ChainRow {
   strike: number;
@@ -63,13 +63,13 @@ export const PREV_CLOSE_GLYPH = '\u23FE'; // ⏾
  *  (still on data-tone, and in the points / % beside it). */
 export const DAY_OPEN_GLYPH = '\u{1F31E}'; // 🌞
 
-export function strikeRange(centre: number, include: number[]): { lo: number; hi: number } {
-  let lo = centre - HALF_RANGE;
-  let hi = centre + HALF_RANGE;
+export function strikeRange(centre: number, include: number[], step = 50, halfRange = 300): { lo: number; hi: number } {
+  let lo = centre - halfRange;
+  let hi = centre + halfRange;
   for (const p of include) {
     if (!(p > 0)) continue;
-    if (p < lo) lo = Math.floor(p / STEP) * STEP;
-    if (p > hi) hi = Math.ceil(p / STEP) * STEP;
+    if (p < lo) lo = Math.floor(p / step) * step;
+    if (p > hi) hi = Math.ceil(p / step) * step;
   }
   return { lo, hi };
 }
@@ -137,7 +137,7 @@ export function lastExitNifty(lines: LedgerLine[]): number | null {
 
 // ─── Component ────────────────────────────────────────────────────
 export function StrikeLine({
-  lines,
+  lines: allLines,
   picked,
   onPick,
   showAll = false,
@@ -150,21 +150,29 @@ export function StrikeLine({
   /** "Show all trades" (switch in the trade panel's settings strip): off = open + last trade only. */
   showAll?: boolean;
 }) {
+  // NIFTY / NATURAL GAS tab (Partha 2026-12-16) — the trade panel follows the same choice.
+  const market = useDeskMarket();
+  const lines = useMemo(() => linesOf(allLines, market.key), [allLines, market.key]);
+  const NAME = market.key === 'nifty' ? 'Nifty' : 'Natural Gas';
+  const UND_ID = market.underlyingId;
+  const UND_SEG = market.underlyingSeg;
+  const FNO = market.optionSeg;
+  const STEP = market.step;
   // Nearest expiry's chain: strikes + leg IDs (+ OI fallbacks before ticks arrive).
   const expiryQuery = trpc.broker.expiryList.useQuery(
-    { underlying: NIFTY_ID, exchangeSegment: NIFTY_SEG },
-    { staleTime: 60_000, refetchOnWindowFocus: false },
+    { underlying: UND_ID, exchangeSegment: UND_SEG },
+    { enabled: !!UND_ID, staleTime: 60_000, refetchOnWindowFocus: false },
   );
   const expiry = useMemo(() => pickExpiries(expiryQuery.data ?? [], istToday())[0] ?? '', [expiryQuery.data]);
   const chainQuery = trpc.broker.optionChain.useQuery(
-    { underlying: NIFTY_ID, expiry, exchangeSegment: NIFTY_SEG },
-    { enabled: !!expiry, refetchInterval: 15_000, refetchOnWindowFocus: false },
+    { underlying: UND_ID, expiry, exchangeSegment: UND_SEG },
+    { enabled: !!expiry && !!UND_ID, refetchInterval: 15_000, refetchOnWindowFocus: false },
   );
   const rows = (chainQuery.data?.rows ?? []) as ChainRow[];
 
   // Nifty now + yesterday's close (live index tick).
-  useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 250);
-  const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
+  useTicksVersion(useMemo(() => [`${UND_SEG}:${UND_ID}`], [UND_SEG, UND_ID]), 250);
+  const idx = UND_ID ? getTickFromStore(UND_SEG, UND_ID) : undefined;
   const spot = idx && idx.ltp > 0 ? idx.ltp : 0;
   // Yesterday's close: the prev-close packet (sent once, when the server first
   // subscribes) — else the quote packet's "close", which for an index is
@@ -179,31 +187,31 @@ export function StrikeLine({
   const markers = useMemo(() => visibleMarkers(tradeMarkers(lines), showAll), [lines, showAll]);
   const exitNifty = useMemo(() => lastExitNifty(lines), [lines]);
   const { lo, hi } = useMemo(
-    () => strikeRange(centre, [spot, dayHigh, dayLow, ...markers.map((m) => m.price)]),
-    [centre, spot, dayHigh, dayLow, markers],
+    () => strikeRange(centre, [spot, dayHigh, dayLow, ...markers.map((m) => m.price)], STEP, STEP * market.halfSteps),
+    [centre, spot, dayHigh, dayLow, markers, STEP, market.halfSteps],
   );
   const strikes = useMemo(() => {
     const s: number[] = [];
     if (centre > 0) for (let k = lo; k <= hi; k += STEP) s.push(k);
     return s;
-  }, [centre, lo, hi]);
+  }, [centre, lo, hi, STEP]);
 
   // Live feed for the legs on screen (+ the index).
   const inView = useMemo(() => rows.filter((r) => r.strike >= lo && r.strike <= hi), [rows, lo, hi]);
   const legSig = inView.map((r) => `${r.callSecurityId ?? ''}|${r.putSecurityId ?? ''}`).join(',');
   const subs = useMemo<SubscribeInstrument[]>(() => {
     // 'quote' (not 'ticker') — it carries the day's open for the "from open" points.
-    const out: SubscribeInstrument[] = [{ securityId: NIFTY_ID, exchange: NIFTY_SEG, mode: 'quote' }];
+    const out: SubscribeInstrument[] = UND_ID ? [{ securityId: UND_ID, exchange: UND_SEG, mode: 'quote' }] : [];
     for (const pair of legSig ? legSig.split(',') : []) {
       const [ce, pe] = pair.split('|');
       if (ce) out.push({ securityId: ce, exchange: FNO, mode: 'full' });
       if (pe) out.push({ securityId: pe, exchange: FNO, mode: 'full' });
     }
     return out;
-  }, [legSig]);
+  }, [legSig, UND_ID, UND_SEG, FNO]);
   useFeedSubscriptions(subs);
-  const legIds = useMemo(() => subs.filter((s) => s.exchange === FNO).map((s) => s.securityId), [subs]);
-  const tickV = useTicksVersion(useMemo(() => legIds.map((id) => `${FNO}:${id}`), [legIds]), 500);
+  const legIds = useMemo(() => subs.filter((s) => s.exchange === FNO && s.securityId !== UND_ID).map((s) => s.securityId), [subs, FNO, UND_ID]);
+  const tickV = useTicksVersion(useMemo(() => legIds.map((id) => `${FNO}:${id}`), [legIds, FNO]), 500);
   const memoryQuery = trpc.broker.chainMemory.useQuery(
     { securityIds: legIds },
     { enabled: legIds.length > 0, refetchInterval: 15_000, refetchOnWindowFocus: false },
@@ -227,10 +235,37 @@ export function StrikeLine({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inView, memory, tickV]);
 
+  // Tabs on top (Partha 2026-12-16); a dot = that instrument has an open trade.
+  const tabs = (
+    <div data-testid="market-tabs" className="shrink-0 flex justify-center gap-1 pt-1">
+      {TABS.map((t) => {
+        const on = t.key === market.key;
+        return (
+          <button
+            key={t.key}
+            type="button"
+            data-tab={t.key}
+            data-active={on || undefined}
+            onClick={() => setMarketKey(t.key)}
+            className={`relative rounded px-2 py-[2px] text-[0.625rem] font-semibold tracking-wide ${on ? 'bg-secondary text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          >
+            {t.label}
+            {hasOpen(allLines, t.key) && (
+              <span data-open-dot className="absolute -top-[1px] -right-[1px] h-1.5 w-1.5 rounded-full bg-blue-500" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+
   if (!(centre > 0)) {
     return (
-      <div data-testid="strike-line" className="h-full flex items-center justify-center text-[0.75rem] text-muted-foreground">
-        Waiting for Nifty…
+      <div className="h-full w-full flex flex-col">
+        {tabs}
+        <div data-testid="strike-line" className="flex-1 flex items-center justify-center text-[0.75rem] text-muted-foreground">
+          Waiting for {NAME}…
+        </div>
       </div>
     );
   }
@@ -244,7 +279,9 @@ export function StrikeLine({
   const since = exitNifty && spot > 0 ? { pts: spot - exitNifty, pct: ((spot - exitNifty) / exitNifty) * 100 } : null;
 
   return (
-    <div data-testid="strike-line" className="relative h-full w-full select-none">
+    <div className="h-full w-full flex flex-col">
+    {tabs}
+    <div data-testid="strike-line" className="relative flex-1 min-h-0 w-full select-none">
       {/* inner area keeps the top / bottom labels inside the column */}
       <div className="absolute inset-x-0 top-6 bottom-6">
         {/* the line */}
@@ -260,7 +297,7 @@ export function StrikeLine({
 
         {/* strikes: call OI left · tick + strike · put OI right */}
         {strikes.map((k) => {
-          const major = k % 100 === 0;
+          const major = k % market.major === 0;
           const o = oiBy.get(k);
           return (
             <div
@@ -303,7 +340,7 @@ export function StrikeLine({
         {/* trade markers: solid arrows pointing at the line — calls left (▶),
             puts right (◀); entry next to the line, exit one step further out
             with its points. Closed trades grey (Partha 2026-12-15). */}
-        {markers.map((m) => <TradeArrow key={`${m.kind}-${m.n}`} m={m} top={y(m.price)} />)}
+        {markers.map((m) => <TradeArrow key={`${m.kind}-${m.n}`} m={m} top={y(m.price)} name={NAME} />)}
 
         {/* tiny markers on the line: yesterday's close (yellow night moon ⏾), today's open 🌞
             (emoji — own colours; above/below shown by the points + % beside it) — Partha 2026-12-15 */}
@@ -362,13 +399,14 @@ export function StrikeLine({
               data-level
               data-tone={up ? 'green' : 'red'}
               className={`rounded px-1 py-[1px] text-[0.625rem] font-bold leading-none tabular-nums text-white ${up ? 'bg-bullish' : 'bg-bearish'}`}
-            >{Math.round(spot).toLocaleString('en-IN')}</span>
+            >{spot.toLocaleString('en-IN', { maximumFractionDigits: STEP < 50 ? 1 : 0 })}</span>
             <span className="text-left text-[0.5625rem] leading-none tabular-nums">
               {since && <span data-since="pct" className={since.pts >= 0 ? 'text-bullish' : 'text-bearish'}>{signed(since.pct, 2)}%</span>}
             </span>
           </div>
         )}
       </div>
+    </div>
     </div>
   );
 }
@@ -394,7 +432,7 @@ function LevelLabel({ mark, level, spot, top }: { mark: string; level: number; s
  * (Partha 2026-12-15): ▶ for calls (left of the line), ◀ for puts (right).
  * No trade number (Partha 2026-12-15); an exit shows its points just beside it.
  */
-function TradeArrow({ m, top }: { m: Marker; top: string }) {
+function TradeArrow({ m, top, name = 'Nifty' }: { m: Marker; top: string; name?: string }) {
   const left = m.side === 'ce';
   // entry right next to the line, exit one step further out
   const gap = m.kind === 'entry' ? '0.25rem' : '1rem';
@@ -411,7 +449,7 @@ function TradeArrow({ m, top }: { m: Marker; top: string }) {
       data-side={m.side}
       data-tone={m.tone}
       data-faded={m.faded || undefined}
-      title={`${m.side === 'ce' ? 'CALL' : 'PUT'} ${m.kind === 'entry' ? 'entry' : 'exit'} ${m.n} · Nifty ${fmtNum(m.price)}${m.points != null ? ` · ${signed(m.points, 2)} pts` : ''}`}
+      title={`${m.side === 'ce' ? 'CALL' : 'PUT'} ${m.kind === 'entry' ? 'entry' : 'exit'} ${m.n} · ${name} ${fmtNum(m.price)}${m.points != null ? ` · ${signed(m.points, 2)} pts` : ''}`}
       className={`absolute -translate-y-1/2 flex items-center gap-[2px] ${colour} ${m.faded ? 'z-[2]' : 'z-[3]'}`}
       style={left ? { top, right: `calc(50% + ${gap})` } : { top, left: `calc(50% + ${gap})` }}
     >

@@ -49,6 +49,7 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
       expiryList: { useQuery: () => ({ data: EXPIRIES, isError: false }) },
+      feed: { resolveInstruments: { useQuery: () => ({ data: [{ name: 'NATURALGAS', securityId: 'NG1', exchange: 'MCX_COMM', mode: 'ticker' }] }) } },
       optionChain: { useQuery: () => ({ data: CHAIN, isError: false }) },
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
       margin: { useQuery: () => ({ data: { available: 50_000 }, refetch: () => {} }) },
@@ -56,6 +57,7 @@ vi.mock('@/lib/trpc', () => ({
     needs: {
       get: { useQuery: () => ({ data: undefined, refetch: () => {} }) },
       moveLoan: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
+      setReceiving: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
     },
     journey: {
       get: { useQuery: () => ({ data: undefined, isError: false, refetch: () => {} }) },

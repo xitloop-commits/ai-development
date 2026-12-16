@@ -3,7 +3,8 @@
  * T201 — Strike line behaviours agreed with Partha 2026-12-15.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { getMarketKey, setMarketKey } from '@/lib/deskMarket';
 import { StrikeLine, lastExitNifty, sideOI, strikeRange, tradeMarkers, fmtOI, distance, visibleMarkers } from './StrikeLine';
 import type { LedgerLine } from '@shared/orderLedger';
 
@@ -24,6 +25,8 @@ const ROWS = [25_900, 25_950].map((strike) => ({
 }));
 const TICKS: Record<string, any> = {
   'IDX_I:13': IDX,
+  // made-up Natural Gas future: yesterday 340, now 342.6
+  'MCX_COMM:NG1': { ltp: 342.6, prevClose: 340, dayOpen: 0, dayHigh: 0, dayLow: 0 },
   'NSE_FNO:C25900': { oi: 1_200_000, prevOI: 1_000_000 },
 };
 const MEMORY = { C25900: { oi5: 1_100_000 }, P25900: { oi5: 600_000 } };
@@ -32,6 +35,7 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
       expiryList: { useQuery: () => ({ data: ['2026-12-15', '2026-12-22'] }) },
+      feed: { resolveInstruments: { useQuery: () => ({ data: [{ name: 'NATURALGAS', securityId: 'NG1', exchange: 'MCX_COMM', mode: 'ticker' }] }) } },
       optionChain: { useQuery: () => ({ data: { rows: ROWS } }) },
       chainMemory: { useQuery: () => ({ data: MEMORY }) },
     },
@@ -174,5 +178,27 @@ describe('strike line — screen', () => {
     expect(shown()).toEqual(['entry-2', 'exit-2', 'entry-3']); // default off
     rerender(<StrikeLine lines={lines} showAll />);
     expect(shown()).toEqual(['entry-1', 'exit-1', 'entry-2', 'exit-2', 'entry-3']);
+  });
+});
+
+describe('strike line — NIFTY / NATURAL GAS tabs (Partha 2026-12-16)', () => {
+  it('NIFTY by default; Natural Gas tab: ₹5 strikes round its future, remembered, dot when it has an open trade', () => {
+    const ng = line('G1', { exchange: 'MCX_COMM' });
+    const { container } = render(<StrikeLine lines={[line('N1'), ng]} />);
+    expect(container.querySelector('[data-tab="nifty"]')!.hasAttribute('data-active')).toBe(true);
+    // both have an open trade → both dots
+    expect(container.querySelectorAll('[data-open-dot]').length).toBe(2);
+    act(() => { fireEvent.click(container.querySelector('[data-tab="naturalgas"]')!); });
+    try {
+      expect(getMarketKey()).toBe('naturalgas');
+      expect(window.localStorage.getItem('desk.market')).toBe('naturalgas');
+      const strikes = Array.from(container.querySelectorAll('[data-strike]')).map((s) => Number(s.getAttribute('data-strike')));
+      expect(strikes).toEqual(Array.from({ length: 13 }, (_, i) => 310 + i * 5));
+      expect(container.querySelector('[data-strike="340"]')!.hasAttribute('data-major')).toBe(true);
+      expect(container.querySelector('[data-strike="345"]')!.hasAttribute('data-major')).toBe(false);
+      expect(screen.getByTestId('nifty-now').textContent).toBe('342.6');
+    } finally {
+      act(() => { setMarketKey('nifty'); });
+    }
   });
 });

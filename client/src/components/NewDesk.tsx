@@ -7,13 +7,14 @@
  *   - the TRADE PANEL (CALL on top, PUT below) — step 2.
  * Kept but not shown: the "My orders" table (T200) and the NIFTY option chain (T199).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { StrikeLine } from '@/components/StrikeLine';
 import { TradePanel, type Side } from '@/components/TradePanel';
 import { JourneyPanel } from '@/components/JourneyPanel';
 import { NeedsPanel } from '@/components/NeedsPanel';
 import type { LedgerLine } from '@shared/orderLedger';
+import { useMarketKey } from '@/lib/deskMarket';
 
 const SHOW_ALL_KEY = 't201.strikeLine.showAllTrades';
 
@@ -32,6 +33,9 @@ export function NewDesk() {
     setShowAllState(v);
   };
   const pick = (side: Side, k: number | null) => setStrikes((s) => ({ ...s, [side]: k }));
+  // NIFTY ⇄ NATURAL GAS tab: picked strikes belong to the old instrument → back to at-the-money.
+  const marketKey = useMarketKey();
+  useEffect(() => { setStrikes({ ce: null, pe: null }); }, [marketKey]);
 
   return (
     <div data-testid="new-desk" className="h-full w-full overflow-hidden bg-background flex">

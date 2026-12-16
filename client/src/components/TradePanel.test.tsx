@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import { TradePanel, tradableBalance, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel, twoMonthExpiries } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
+import { setMarketKey } from '@/lib/deskMarket';
 import { AppBarBalance, AppBarDayOpen } from './BalanceStrip';
 import { trailedStop, securedRupees } from '@shared/trailStop';
 
@@ -43,6 +44,7 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
       expiryList: { useQuery: () => ({ data: ['2026-12-22', '2026-12-29', '2027-01-05', '2027-06-29'] }) },
+      feed: { resolveInstruments: { useQuery: () => ({ data: [{ name: 'NATURALGAS', securityId: 'NG1', exchange: 'MCX_COMM', mode: 'ticker' }] }) } },
       margin: { useQuery: () => ({ data: { available: 100_000, ...mockMargin }, refetch: vi.fn() }) },
       optionChain: {
         useQuery: () => ({
@@ -242,6 +244,23 @@ describe('trade panel — screen', () => {
       orderType: 'MARKET', manualExitOnly: true, targetPrice: expect.any(Number), stopLossPrice: expect.any(Number), // stop always sent
       superOrder: true,   // Super order is ON by default
     }));
+  });
+
+  it('NATURAL GAS tab: the buy goes to Natural Gas (MCX), ₹5 strikes from the future\'s price; rows show only its trades', async () => {
+    setMarketKey('naturalgas');
+    mockTicks.NG1 = { ltp: 25_899 };   // made-up price → nearest ₹5 strike 25,900 (the mocked chain row)
+    try {
+      const nifty = line('N1');
+      const ng = line('G1', { exchange: 'MCX_COMM' });
+      const { getByTestId, container } = render(<TradePanel lines={[nifty, ng]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+      expect(container.querySelector('[data-row="G1"]')).not.toBeNull();
+      expect(container.querySelector('[data-row="N1"]')).toBeNull();
+      fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
+      expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({ instrument: 'NATURALGAS', strike: 25_900, contractSecurityId: 'C1' }));
+    } finally {
+      delete mockTicks.NG1;
+      setMarketKey('nifty');
+    }
   });
 
   it('exit switches: SL ⇄ TSL, Target %, Super order — sent with the buy, remembered', async () => {

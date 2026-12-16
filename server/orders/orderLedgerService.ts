@@ -15,7 +15,7 @@
  */
 import { getAdapter } from "../broker/brokerService";
 import { tickBus } from "../broker/tickBus";
-import { getScripBySecurityId } from "../broker/adapters/dhan/scripMaster";
+import { getScripBySecurityId, resolveMCXFutcom } from "../broker/adapters/dhan/scripMaster";
 import { createLogger } from "../broker/logger";
 import { getUserSettings } from "../userSettings";
 import { getTradesForDate } from "../portfolio/state";
@@ -39,6 +39,18 @@ const NIFTY_SEGMENT = "IDX_I";
 const NIFTY_ID = "13";
 const niftyNow = (): number | undefined => {
   const t = tickBus.getLatestTick(NIFTY_SEGMENT, NIFTY_ID);
+  return t && t.ltp > 0 ? t.ltp : undefined;
+};
+/**
+ * The underlying's price when an order happens — Nifty for NSE options, the
+ * Natural Gas future for MCX options (Natural Gas tab, Partha 2026-12-16).
+ * Stored on the fill as `nifty` (the strike line's marker level).
+ */
+export const underlyingNow = (securityId: string): number | undefined => {
+  if (exchangeOf(securityId) !== "MCX_COMM") return niftyNow();
+  const und = getScripBySecurityId(securityId)?.underlyingSymbol || "NATURALGAS";
+  const fut = resolveMCXFutcom(und);
+  const t = fut ? tickBus.getLatestTick("MCX_COMM", fut.securityId) : undefined;
   return t && t.ltp > 0 ? t.ltp : undefined;
 };
 /** Safety re-read of the trade book (orders the live messages may have missed). */
@@ -124,6 +136,7 @@ async function engineLinks(day: string): Promise<SellLink[]> {
 
 function exchangeOf(securityId: string): string {
   const s = getScripBySecurityId(securityId);
+  if (s?.exchange === "MCX") return "MCX_COMM";
   return s?.exchange === "BSE" ? "BSE_FNO" : "NSE_FNO";
 }
 
@@ -211,7 +224,7 @@ class OrderLedgerService {
     tickBus.on("orderUpdate", (u: any) => {
       if (u?.brokerId !== PRIMARY) return;
       this.rollDay();
-      if (applyOrderUpdate(this.orders, u, Date.now(), niftyNow())) this.persist(this.orders.get(String(u.orderId))!);
+      if (applyOrderUpdate(this.orders, u, Date.now(), underlyingNow(String(u.securityId)))) this.persist(this.orders.get(String(u.orderId))!);
     });
   }
 

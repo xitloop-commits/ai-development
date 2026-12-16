@@ -207,6 +207,13 @@ tRPC queries used by the main loop:
 `needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`. Bars fill from the
 planner reserve. Trade panel buys are sized from `tradableBalance` (planner capital cap) so the reserve is never traded.
 
+**NIFTY | NATURAL GAS tabs (2026-12-16).** Tabs on top of the strike line (`StrikeLine.tsx`); the choice lives in
+`client/src/lib/deskMarket.ts` (localStorage `desk.market`) and the trade panel follows it. Per market: underlying
+(Nifty IDX_I:13 / nearest NG future on MCX_COMM), option segment, order instrument (NIFTY50 / NATURALGAS), strike step
+(50 / 5) and major tick (100 / 10). `linesOf` splits trades by `exchange` (MCX_COMM = Natural Gas) so each tab's rows,
+markers and Exit-all keys see only that instrument; `hasOpen` drives the dot on a tab. Switching tabs resets the picked
+strikes to at-the-money. Charges still NSE option rates (MCX profile pending).
+
 ## 12. Open work
 
 - [T50 [H2H]](../PROJECT_TODO.md) — HeadToHead backend. Frontend exists; tRPC endpoint is stub.

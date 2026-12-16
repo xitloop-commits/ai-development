@@ -17,6 +17,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { trpc } from '@/lib/trpc';
+import { linesOf, useDeskMarket, type DeskMarket } from '@/lib/deskMarket';
 import { useFeedSubscriptions, type SubscribeInstrument } from '@/hooks/useFeedControl';
 import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday, pickExpiries } from '@shared/chainLadder';
@@ -27,10 +28,7 @@ import { journeyToday, ratesOn, type JourneyClose, type JourneyConfig } from '@s
 import { todayFromLines } from './JourneyPanel';
 import { setDayBalance } from './BalanceStrip';
 
-const NIFTY_ID = '13';
-const NIFTY_SEG = 'IDX_I';
-const FNO = 'NSE_FNO';
-const STEP = 50;
+// Instrument (NIFTY / NATURAL GAS) comes from the strike-line tab — see @/lib/deskMarket.
 export const PCTS = [100, 75, 50, 25, 10, 5] as const;
 export const DEFAULT_PCT = 50;
 /** Price cushion: the fill can be a little above the price we saw. */
@@ -99,7 +97,7 @@ export function pausedKey(e: { key: string; shiftKey: boolean; ctrlKey: boolean;
   return tradeKey({ key: e.key, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, target: null }) != null;
 }
 /** What a buy of this side would send right now (for the Space preview). */
-export interface OrderPeek { label: string; strike: number; expiry: string; price: number; lots: number; lotSize: number; cost: number }
+export interface OrderPeek { label: string; name?: string; strike: number; expiry: string; price: number; lots: number; lotSize: number; cost: number }
 type KeyActs = Partial<Record<Side, { buy: () => void; exitAll: () => void; peek: OrderPeek }>>;
 
 /** Active side(s) = those with open trades; none open → CALL (Partha 2026-12-15). */
@@ -145,7 +143,7 @@ export function sizeLots(balance: number, pct: number, price: number, lotSize: n
   return 0;
 }
 
-export const atmStrike = (spot: number) => (spot > 0 ? Math.round(spot / STEP) * STEP : 0);
+export const atmStrike = (spot: number, step = 50) => (spot > 0 ? Math.round(spot / step) * step : 0);
 
 /** A Ctrl (or ⌘) click — the only way to send an order from this panel. */
 export const isOrderClick = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
@@ -242,15 +240,21 @@ export function TradePanel({
     (v) => typeof v === 'number' && Number.isFinite(v) && v >= 1 && v <= 90);
   // SL ⇄ TSL, Target, Super order (Partha 2026-12-15) — remembered.
   const [exits, setExits] = useSaved<ExitSettings>('t201.trade.exits', DEFAULT_EXITS, validExits);
-  // Nifty now → at-the-money default.
-  useTicksVersion(useMemo(() => [`${NIFTY_SEG}:${NIFTY_ID}`], []), 1000);
-  const idx = getTickFromStore(NIFTY_SEG, NIFTY_ID);
-  const atm = atmStrike(idx?.ltp ?? 0);
+  // Instrument from the strike-line tab (NIFTY / NATURAL GAS, Partha 2026-12-16).
+  // The halves, keys and rows show ONLY this instrument's trades; balance / planner use all.
+  const market = useDeskMarket();
+  const mLines = useMemo(() => linesOf(lines, market.key), [lines, market.key]);
+  useEffect(() => { setPickedExpiry(null); }, [market.key]);
+  // Underlying now (Nifty index / Natural Gas future) → at-the-money default.
+  const undKey = `${market.underlyingSeg}:${market.underlyingId}`;
+  useTicksVersion(useMemo(() => [undKey], [undKey]), 1000);
+  const idx = market.underlyingId ? getTickFromStore(market.underlyingSeg, market.underlyingId) : undefined;
+  const atm = atmStrike(idx?.ltp ?? 0, market.step);
 
   // Expiries: upcoming ones in THIS month + NEXT month (Partha 2026-12-15), nearest first.
   const expiryQuery = trpc.broker.expiryList.useQuery(
-    { underlying: NIFTY_ID, exchangeSegment: NIFTY_SEG },
-    { staleTime: 60_000, refetchOnWindowFocus: false },
+    { underlying: market.underlyingId, exchangeSegment: market.underlyingSeg },
+    { enabled: !!market.underlyingId, staleTime: 60_000, refetchOnWindowFocus: false },
   );
   const expiries = useMemo(() => twoMonthExpiries(expiryQuery.data ?? [], istToday()), [expiryQuery.data]);
 
@@ -439,9 +443,9 @@ export function TradePanel({
       window.removeEventListener('blur', onBlur);
     };
   }, []);
-  const activeSide = picked ?? defaultSide(lines);
+  const activeSide = picked ?? defaultSide(mLines);
   activeRef.current = activeSide;
-  const common = { lines, expiry, atm, balance: tradable, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
+  const common = { market, lines: mLines, expiry, atm, balance: tradable, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* settings strip at the top, one set for both sides; the balance strip moved to the top bar (Partha 2026-12-15) */}
@@ -476,7 +480,7 @@ function OrderPreview({ side, o, pct, slPct, exits, autoExit }: {
   const isCall = side === 'ce';
   const rows: Array<[string, string]> = o ? [
     ['Side', `${o.label} (${isCall ? 'CE' : 'PE'})`],
-    ['Strike', `NIFTY ${o.strike.toLocaleString('en-IN')}`],
+    ['Strike', `${o.name ?? 'NIFTY'} ${o.strike.toLocaleString('en-IN')}`],
     ['Expiry', o.expiry ? `${o.expiry.slice(8, 10)}/${o.expiry.slice(5, 7)}/${o.expiry.slice(2, 4)}` : '—'],
     ['Price', o.price > 0 ? `₹${o.price.toFixed(2)}` : '—'],
     ['Use Capital', `${pct}%`],
@@ -594,8 +598,9 @@ function SlConfirm({ ask, busy, onConfirm, onCancel }: {
 }
 
 function Half({
-  side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs, active,
+  market, side, strike, onStrike, lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs, active,
 }: {
+  market: DeskMarket;
   side: Side;
   strike: number | null;
   onStrike: (k: number | null) => void;
@@ -621,11 +626,15 @@ function Half({
 
   const k = strike ?? atm;
   const chainQuery = trpc.broker.optionChain.useQuery(
-    { underlying: NIFTY_ID, expiry, exchangeSegment: NIFTY_SEG },
-    { enabled: !!expiry, refetchInterval: 15_000, refetchOnWindowFocus: false },
+    { underlying: market.underlyingId, expiry, exchangeSegment: market.underlyingSeg },
+    { enabled: !!expiry && !!market.underlyingId, refetchInterval: 15_000, refetchOnWindowFocus: false },
   );
   const rows = (chainQuery.data?.rows ?? []) as ChainRow[];
-  const lotSize = (chainQuery.data as any)?.lotSize > 0 ? (chainQuery.data as any).lotSize : 65;
+  // Lot size from the chain; the old 65 fallback is Nifty-only (no guessing for Natural Gas).
+  const lotSize = (chainQuery.data as any)?.lotSize > 0 ? (chainQuery.data as any).lotSize : market.key === 'nifty' ? 65 : 0;
+  const FNO = market.optionSeg;
+  const STEP = market.step;
+  const NAME = market.short;
   const row = rows.find((r) => r.strike === k);
   const secId = row ? (isCall ? row.callSecurityId : row.putSecurityId) : undefined;
 
@@ -680,16 +689,16 @@ function Half({
   const sendBuy = async () => {
     if (!BUY_ENABLED || inFlight.current) return;
     if (!(lots > 0) || !(price > 0) || !secId || !expiry) {
-      toast.error(`Can't buy ${label} yet — no price / lots for NIFTY ${k}`);
+      toast.error(`Can't buy ${label} yet — no price / lots for ${NAME} ${k}`);
       return;
     }
     inFlight.current = true;
     setSending(true);
-    toast.message(`Buying ${lots} lot${lots > 1 ? 's' : ''} NIFTY ${k} ${isCall ? 'CE' : 'PE'}…`);
+    toast.message(`Buying ${lots} lot${lots > 1 ? 's' : ''} ${NAME} ${k} ${isCall ? 'CE' : 'PE'}…`);
     try {
       await place.mutateAsync({
         channel: 'live',
-        instrument: 'NIFTY50',
+        instrument: market.instrument,
         type: isCall ? 'CALL_BUY' : 'PUT_BUY',
         strike: k,
         entryPrice: price,
@@ -704,7 +713,7 @@ function Half({
         // (held at Dhan when Super order is on) and the 3:25 pm close.
         manualExitOnly: true,
       });
-      toast.success(`Buy sent: ${lots} lot${lots > 1 ? 's' : ''} NIFTY ${k} ${isCall ? 'CE' : 'PE'}`);
+      toast.success(`Buy sent: ${lots} lot${lots > 1 ? 's' : ''} ${NAME} ${k} ${isCall ? 'CE' : 'PE'}`);
     } catch (err: any) {
       toast.error(`Buy failed: ${err?.message ?? err}`);
     } finally {
@@ -734,7 +743,7 @@ function Half({
   // the panel's single key listener calls these (latest render's values)
   keyActs.current[side] = {
     buy: () => void sendBuy(), exitAll,
-    peek: { label, strike: k, expiry, price, lots, lotSize, cost: Math.round(lots * lotSize * price) },
+    peek: { label, name: NAME, strike: k, expiry, price, lots, lotSize, cost: Math.round(lots * lotSize * price) },
   };
   // Money per row once (live price for open trades) → toggles, counts and the bottom total.
   const rowsM = all.map((l) => {
