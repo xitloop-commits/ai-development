@@ -202,7 +202,7 @@ tRPC queries used by the main loop:
 
 **Removed 2026-06-14:** the hotkey-triggered Quick-Order popup (`QuickOrderPopup` + `useHotkeyListener` + the 1/2/3/4 hotkeys) and its dedicated `defaultQty` setting. The always-on instrument bars are the sole manual-entry path now. Per-instrument sizing + SL/TP settings stay (shared with the bars). The unused `defaultQty` field remains in the server schema (no DB migration).
 
-**Needs & loans section (2026-12-16).** Under the 250-day planner in the main screen's left column: `NeedsPanel`
+**Loans to close section (2026-12-16; was "Needs & loans").** Under the 250-day planner in the main screen's left column: `NeedsPanel`
 (month profit vs the month's need; one bar per jewel loan filled in a set order by leftover profit). Data:
 `needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`. Bars fill from the
 planner reserve. Trade panel buys are sized from `tradableBalance` (planner capital cap) so the reserve is never traded.

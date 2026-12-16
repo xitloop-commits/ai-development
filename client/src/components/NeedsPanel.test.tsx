@@ -1,98 +1,67 @@
 // @vitest-environment jsdom
 /**
- * Monthly needs + loan targets (Partha 2026-12-16). Made-up figures only —
+ * Loans to close (Partha 2026-12-16). Made-up figures only —
  * the real ones are personal and live only in the local database.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import { NeedsPanel } from './NeedsPanel';
-import { needsModel, jewelClosing, emisLeft, moveJewel, istDate, type NeedsConfig } from '@shared/needs';
+import { needsModel, loanClosing, emiBalance, emisLeft, moveLoan, monthsBetween, istDate, type NeedsConfig, type Loan } from '@shared/needs';
 import { reserveByDate, replayJourney } from '@shared/journey';
 
 const at = (date: string) => Date.parse(`${date}T06:00:00Z`);   // 11:30 IST that day
 const inc = (date: string, amount: number) => ({ date, amount });
 
-const CFG: NeedsConfig = {
-  startDate: '2026-11-01',
-  items: [
-    { id: 'home', name: 'Home', kind: 'expense', amount: 6000 },
-    { id: 'l1', name: 'Loan A', kind: 'emi', amount: 4000, outstanding: 100_000, ratePct: 12 },
-    { id: 'l2', name: 'Loan B', kind: 'emi', amount: 1000, outstanding: 100_000, ratePct: 12, interestOnly: true },
-  ],
-  jewels: [
-    { id: 'small', name: 'Small', principal: 5000 },
-    { id: 'big', name: 'Big', principal: 20_000, ratePct: 10, takenOn: '2026-01-01' },
-  ],
-};
+const SMALL: Loan = { id: 'small', name: 'Small gold', kind: 'gold', principal: 5000 };
+const BIG: Loan = { id: 'big', name: 'Big gold', kind: 'gold', principal: 20_000, ratePct: 10, takenOn: '2026-01-01' };
+const MONTHLY: Loan = { id: 'mg', name: 'Monthly gold', kind: 'gold', principal: 8000, ratePct: 9.5, interestPaidMonthly: true };
+const IO: Loan = { id: 'io', name: 'Finance', kind: 'personal', principal: 50_000, ratePct: 14, interestOnly: true };
+const EMI: Loan = { id: 'emi', name: 'Bank', kind: 'personal', principal: 100_000, ratePct: 12, emi: 4000, asOf: '2026-12-16' };
+const CFG: NeedsConfig = { startDate: '2026-11-01', loans: [SMALL, BIG] };
+
+describe('loan closing amounts', () => {
+  it('gold, interest yearly: principal + simple interest since taken; no rate → principal', () => {
+    expect(loanClosing(BIG, '2027-01-01')).toBe(22_000);   // 365 days at 10%
+    expect(loanClosing(SMALL, '2027-01-01')).toBe(5000);
+  });
+  it('gold, interest paid monthly: principal only', () => {
+    expect(loanClosing(MONTHLY, '2027-06-01')).toBe(8000);
+  });
+  it('interest-only loan never falls', () => {
+    expect(loanClosing(IO, '2028-01-01')).toBe(50_000);
+    expect(emisLeft(IO, '2026-12-16')).toBeNull();
+  });
+  it('EMI loan shrinks by each EMI paid since the balance date', () => {
+    expect(emiBalance(EMI, '2026-12-16')).toBe(100_000);
+    expect(emiBalance(EMI, '2027-01-15')).toBe(100_000);   // next EMI not yet
+    expect(emiBalance(EMI, '2027-01-16')).toBe(97_000);    // 1,00,000 + 1,000 interest − 4,000
+    expect(emiBalance(EMI, '2027-02-16')).toBe(93_970);
+    expect(emisLeft(EMI, '2026-12-16')).toBe(29);
+  });
+  it('months count once the day is reached', () => {
+    expect(monthsBetween('2026-12-16', '2027-02-15')).toBe(1);
+    expect(monthsBetween('2026-12-16', '2027-02-16')).toBe(2);
+  });
+});
 
 describe('needsModel', () => {
-  it('this month pays the need first; only the extra goes to the jewel loans, in order', () => {
-    const m = needsModel(CFG, [inc('2026-12-02', 10_000), inc('2026-12-09', 8000)], '2026-12-16');
-    expect(m.need).toBe(11_000);
-    expect(m.monthIn).toBe(18_000);
-    expect(m.monthCovered).toBe(11_000);
-    expect(m.pot).toBe(7000);
-    expect(m.jewels[0]).toMatchObject({ id: 'small', covered: 5000, done: true });
-    expect(m.jewels[1]).toMatchObject({ id: 'big', covered: 2000, done: false });
+  it('all reserve since the start fills the loans in order', () => {
+    const m = needsModel(CFG, [inc('2026-10-20', 99_000), inc('2026-12-02', 4000), inc('2026-12-09', 3000)], '2026-12-16');
+    expect(m.pot).toBe(7000);   // October is before the start → ignored
+    expect(m.loans[0]).toMatchObject({ id: 'small', covered: 5000, done: true });
+    expect(m.loans[1]).toMatchObject({ id: 'big', covered: 2000, done: false });
+    expect(m.totalClosing).toBe(5000 + loanClosing(BIG, '2026-12-16'));
   });
-
-  it('a finished short month takes its shortfall from the pot; the current month only adds', () => {
-    const incomes = [
-      inc('2026-10-20', 99_000),   // before the start → ignored
-      inc('2026-11-05', 4000),     // Nov: 7,000 short, pot was 0 → stays 0
-      inc('2026-12-03', 5000),     // Dec (current): short → adds nothing
-    ];
-    const m = needsModel(CFG, incomes, '2026-12-16');
-    expect(m.pot).toBe(0);
-    expect(m.monthIn).toBe(5000);
-  });
-
-  it('a good finished month fills the pot; a later short month takes from it', () => {
-    const m = needsModel({ ...CFG, startDate: '2026-10-01' },
-      [inc('2026-10-10', 20_000), inc('2026-11-10', 8000)], '2026-12-16');
-    expect(m.pot).toBe(6000);   // Oct +9,000 → Nov −3,000
-  });
-
-  it('salary pays the month first; then ALL reserve goes to the jewel loans', () => {
-    const m = needsModel({ ...CFG, salary: 12_000 }, [inc('2026-12-02', 3000)], '2026-12-16');
-    expect(m.gap).toBe(0);
-    expect(m.monthCovered).toBe(11_000);
-    expect(m.pot).toBe(3000);
-    expect(m.jewels[0].covered).toBe(3000);
-  });
-
-  it('salary short of the need → the reserve covers the gap first', () => {
-    const m = needsModel({ ...CFG, salary: 8000 }, [inc('2026-12-02', 5000)], '2026-12-16');
-    expect(m.gap).toBe(3000);
-    expect(m.monthCovered).toBe(11_000);
-    expect(m.pot).toBe(2000);
-  });
-
   it('money in = the planner reserve of each completed day', () => {
     const cfg = { startDate: '2026-12-15', startCapital: 100_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 25 }], fundAdds: [] };
     const st = replayJourney(cfg, [{ buyTime: at('2026-12-15'), closedAt: at('2026-12-15') + 1, net: 5000, profit: 5100 }]);
     expect(reserveByDate(st)).toEqual([{ date: '2026-12-15', amount: 1250 }]);   // 25% of the 5,000 target
   });
-
-  it('jewel closing = principal + simple interest from the date taken; no rate → principal only', () => {
-    expect(jewelClosing(CFG.jewels[1], '2027-01-01')).toBe(22_000);   // 365 days at 10%
-    expect(jewelClosing(CFG.jewels[0], '2027-01-01')).toBe(5000);
-    // interest paid every month → never builds up
-    expect(jewelClosing({ ...CFG.jewels[1], interestPaidMonthly: true }, '2027-01-01')).toBe(20_000);
+  it('moveLoan swaps with the neighbour; ends stay put', () => {
+    expect(moveLoan(CFG.loans, 'big', -1).map((l) => l.id)).toEqual(['big', 'small']);
+    expect(moveLoan(CFG.loans, 'small', -1)).toBe(CFG.loans);
   });
-
-  it('EMIs left on a reducing loan; none for an interest-only loan', () => {
-    expect(emisLeft(CFG.items[1])).toBe(29);
-    expect(emisLeft(CFG.items[2])).toBeNull();
-    expect(emisLeft(CFG.items[0])).toBeNull();
-  });
-
-  it('moveJewel swaps with the neighbour; ends stay put', () => {
-    expect(moveJewel(CFG.jewels, 'big', -1).map((j) => j.id)).toEqual(['big', 'small']);
-    expect(moveJewel(CFG.jewels, 'small', -1)).toBe(CFG.jewels);
-  });
-
-  it('months are IST calendar months', () => {
+  it('days are IST calendar days', () => {
     expect(istDate(Date.parse('2026-11-30T20:00:00Z'))).toBe('2026-12-01');
   });
 });
@@ -110,7 +79,7 @@ vi.mock('@/lib/trpc', () => ({
     journey: { get: { useQuery: () => ({ data: JOURNEY }) } },
     needs: {
       get: { useQuery: () => ({ data: mockData, refetch: vi.fn() }) },
-      moveJewel: { useMutation: () => ({ mutate: moveMutate, isPending: false }) },
+      moveLoan: { useMutation: () => ({ mutate: moveMutate, isPending: false }) },
     },
   },
 }));
@@ -125,20 +94,22 @@ describe('NeedsPanel', () => {
     expect(queryByTestId('needs')).toBeNull();
   });
 
-  it('month bar + a bar per jewel loan; click for details; ▲▼ reorders', () => {
-    mockData = { config: CFG, today: '2026-12-16' };
-    mockReserve = [inc('2026-12-02', 13_000)];
-    const { getByTestId, queryByTestId } = render(<NeedsPanel lines={[]} />);
-    expect(getByTestId('needs-month-bar').getAttribute('data-full')).toBe('true');
-    expect(getByTestId('jewel-bar-small').getAttribute('data-pct')).toBe('40');   // 2,000 of 5,000
-    expect(getByTestId('jewel-bar-big').getAttribute('data-pct')).toBe('0');
-    fireEvent.click(getByTestId('needs-month-bar'));
-    expect(getByTestId('needs-month-detail').textContent).toContain('interest only');
-    fireEvent.click(getByTestId('jewel-bar-small'));
-    expect(getByTestId('jewel-detail-small').textContent).toContain('rate / date not given');
-    fireEvent.click(getByTestId('jewel-down-small'));
+  it('a bar per loan (no monthly needs); click for details; ▲▼ reorders; header folds', () => {
+    mockData = { config: { startDate: '2026-12-01', loans: [SMALL, IO, EMI] }, today: '2026-12-16' };
+    mockReserve = [inc('2026-12-02', 2000)];
+    const { getByTestId, queryByTestId, container } = render(<NeedsPanel lines={[]} />);
+    expect(container.textContent).not.toContain('Month');
+    expect(getByTestId('needs-toggle').textContent).toContain('reserve ₹2,000');
+    expect(getByTestId('loan-bar-small').getAttribute('data-pct')).toBe('40');   // 2,000 of 5,000
+    expect(getByTestId('loan-bar-io').getAttribute('data-pct')).toBe('0');
+    fireEvent.click(getByTestId('loan-bar-io'));
+    expect(getByTestId('loan-detail-io').textContent).toContain('never falls');
+    fireEvent.click(getByTestId('loan-bar-emi'));
+    expect(getByTestId('loan-detail-emi').textContent).toContain('about 29');
+    fireEvent.click(getByTestId('loan-down-small'));
     expect(moveMutate).toHaveBeenCalledWith({ id: 'small', dir: 1 });
     fireEvent.click(getByTestId('needs-toggle'));
-    expect(queryByTestId('needs-month')).toBeNull();
+    expect(queryByTestId('loan-small')).toBeNull();
+    mockReserve = null;
   });
 });

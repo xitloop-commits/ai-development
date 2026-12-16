@@ -1,55 +1,48 @@
 /**
- * Monthly needs + loan targets tracker (Partha 2026-12-16, PROJECT_TODO item 28).
+ * Loans-to-close tracker (Partha 2026-12-16, PROJECT_TODO item 28).
  *
  * Rules agreed:
- *  - The planner's RESERVE (the share of each completed day set aside, which is
- *    what Partha withdraws to the bank) pays the month's need first
- *    (expenses + EMIs). Was all profit; changed 2026-12-16 (option a).
- *  - What is left over goes to closing the jewel loans, one at a time, in the
- *    order Partha sets (started smallest first).
- *  - A jewel loan's closing amount = principal + simple interest from the date
- *    it was taken (grows daily). No rate / date yet → principal only.
+ *  - Monthly bills (home costs, EMIs, interest) are paid from salary and are NOT
+ *    tracked here (Partha: "we don't need to manage monthly needs").
+ *  - The 250-day planner's RESERVE (the share of each completed day set aside —
+ *    what Partha withdraws to the bank) closes loans, one at a time, in the order
+ *    Partha sets: gold loans first (smallest first), then the others.
+ *  - Closing amount per loan:
+ *      gold, interest yearly  → principal + simple interest since taken (grows daily)
+ *      gold, interest monthly → principal (interest is paid as it comes)
+ *      interest-only loan     → principal (never falls)
+ *      reducing (EMI) loan    → what is still owed: the balance given on `asOf`,
+ *                               lowered by each EMI paid since (shrinks monthly)
  *
  * The amounts are personal: they live only in the local MongoDB, never in git.
- * Pure — the server supplies config + finished trades, the screen adds today.
+ * Pure — the server supplies config, the screen adds the planner's reserve.
  */
 
-export interface NeedItem {
+export interface Loan {
   id: string;
   name: string;
-  /** expense = monthly spending; emi = a personal-loan instalment. */
-  kind: "expense" | "emi";
-  /** ₹ per month (the EMI for a loan). */
-  amount: number;
-  /** emi only: ₹ still owed, yearly rate %, interest-only (principal never falls). */
-  outstanding?: number | null;
-  ratePct?: number | null;
-  interestOnly?: boolean;
-}
-
-export interface JewelLoan {
-  id: string;
-  name: string;
+  /** gold = jewel loan; personal = bank / finance loan. */
+  kind?: "gold" | "personal";
+  /** gold / interest-only: the principal. EMI loan: balance owed on `asOf`. */
   principal: number;
-  /** Simple interest % a year; null = not given yet. */
+  /** % a year; null = not given yet. */
   ratePct?: number | null;
-  /** YYYY-MM-DD taken; null = not given yet. */
+  /** gold: YYYY-MM-DD taken (interest builds up from here); null = not given. */
   takenOn?: string | null;
-  /** Interest is paid every month (listed as a monthly need) → it never builds
-   *  up; closing = principal only. */
+  /** gold: interest paid every month → never builds up; closing = principal. */
   interestPaidMonthly?: boolean;
+  /** Interest only: the principal never falls (e.g. Bajaj). */
+  interestOnly?: boolean;
+  /** EMI loan: monthly instalment + the date `principal` was the balance. */
+  emi?: number | null;
+  asOf?: string | null;
 }
 
 export interface NeedsConfig {
-  /** First day profit counts toward the tracker (YYYY-MM-DD). */
+  /** First day reserve counts toward the tracker (YYYY-MM-DD). */
   startDate: string;
-  /** Monthly salary (₹). It pays the month's need FIRST (Partha 2026-12-16:
-   *  EMIs, interest and home costs all come out of salary); the reserve only
-   *  covers what salary doesn't, then goes to the jewel loans. */
-  salary?: number | null;
-  items: NeedItem[];
-  /** In fill order: the pot fills [0] first. */
-  jewels: JewelLoan[];
+  /** In fill order: the reserve fills [0] first. */
+  loans: Loan[];
 }
 
 /** Money in for the tracker: reserve put aside on a date (YYYY-MM-DD). */
@@ -59,85 +52,77 @@ const DAY = 86_400_000;
 /** IST calendar date of a ms time. */
 export const istDate = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
-export const monthlyNeed = (c: NeedsConfig) => c.items.reduce((a, i) => a + (i.amount || 0), 0);
-
-/** Interest so far (simple, whole days from the date taken up to `today`). */
-export function jewelInterest(j: JewelLoan, today: string): number {
-  if (j.interestPaidMonthly || !j.ratePct || !j.takenOn) return 0;
-  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(j.takenOn)) / DAY));
-  return Math.round((j.principal * j.ratePct / 100) * days / 365);
+/** Whole months from `from` to `to` (YYYY-MM-DD); a month counts once its day is reached. */
+export function monthsBetween(from: string, to: string): number {
+  const [y1, m1, d1] = from.split('-').map(Number);
+  const [y2, m2, d2] = to.split('-').map(Number);
+  return Math.max(0, (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0));
 }
-export const jewelClosing = (j: JewelLoan, today: string) => j.principal + jewelInterest(j, today);
 
-/** EMIs left on a reducing loan (null = interest only / not enough data). */
-export function emisLeft(i: NeedItem): number | null {
-  if (i.kind !== "emi" || i.interestOnly || !i.outstanding || !i.ratePct || !(i.amount > 0)) return null;
-  const r = i.ratePct / 1200;
-  const x = 1 - (r * i.outstanding) / i.amount;
+/** Gold loan interest built up so far (simple, whole days since taken). */
+export function goldInterest(l: Loan, today: string): number {
+  if (l.kind !== "gold" || l.interestPaidMonthly || !l.ratePct || !l.takenOn) return 0;
+  const days = Math.max(0, Math.round((Date.parse(today) - Date.parse(l.takenOn)) / DAY));
+  return Math.round((l.principal * l.ratePct / 100) * days / 365);
+}
+
+/** EMI loan balance after the EMIs paid since `asOf` (never below 0). */
+export function emiBalance(l: Loan, today: string): number {
+  if (l.interestOnly || !l.emi || !l.asOf) return l.principal;
+  const r = (l.ratePct ?? 0) / 1200;
+  let b = l.principal;
+  for (let k = monthsBetween(l.asOf, today); k > 0 && b > 0; k--) b = b * (1 + r) - l.emi;
+  return Math.max(0, Math.round(b));
+}
+
+/** What it takes to close the loan today. */
+export function loanClosing(l: Loan, today: string): number {
+  if (l.kind === "gold") return l.principal + goldInterest(l, today);
+  return emiBalance(l, today);
+}
+
+/** EMIs left on a reducing loan from today (null = interest only / not enough data). */
+export function emisLeft(l: Loan, today: string): number | null {
+  if (l.interestOnly || !l.emi || !l.ratePct) return null;
+  const owed = emiBalance(l, today);
+  if (owed <= 0) return 0;
+  const r = l.ratePct / 1200;
+  const x = 1 - (r * owed) / l.emi;
   if (x <= 0) return null;   // EMI doesn't even cover the interest
   return Math.ceil(-Math.log(x) / Math.log(1 + r));
 }
 
-export interface JewelProgress extends JewelLoan { interest: number; closing: number; covered: number; done: boolean }
+export interface LoanProgress extends Loan { interest: number; closing: number; covered: number; done: boolean }
 export interface NeedsModel {
-  /** YYYY-MM of today. */
-  month: string;
-  need: number;
-  /** Reserve put aside this month. */
-  monthIn: number;
-  /** Salary per month (0 = none). */
-  salary: number;
-  /** Part of the need the reserve must cover after salary (0 when salary covers it). */
-  gap: number;
-  /** Part of the need covered this month by salary + reserve (0 … need). */
-  monthCovered: number;
-  /** Leftover reserve for the jewel loans (earlier months + this month's extra). */
+  /** All reserve since the start — money for closing loans. */
   pot: number;
-  jewels: JewelProgress[];
+  /** Total still needed to close every loan today. */
+  totalClosing: number;
+  loans: LoanProgress[];
 }
 
-/**
- * Salary pays the month's need first; the reserve covers the rest (`gap`).
- * Reserve per month from `startDate` → pot. A finished month adds (reserve − gap)
- * to the pot; a short month takes its shortfall from the pot (never below 0).
- * The current month only ADDS (it isn't over yet, so its shortfall isn't charged).
- * The pot then fills the jewel loans in order.
- */
+/** The reserve fills the loans in order, one at a time. */
 export function needsModel(cfg: NeedsConfig, incomes: NeedsIncome[], today: string): NeedsModel {
-  const need = monthlyNeed(cfg);
-  const salary = Math.max(0, cfg.salary ?? 0);
-  const gap = Math.max(0, need - salary);
-  const month = today.slice(0, 7);
-  const byMonth = new Map<string, number>();
-  for (const c of incomes) {
-    const d = c.date;
-    if (d < cfg.startDate || d > today) continue;
-    byMonth.set(d.slice(0, 7), (byMonth.get(d.slice(0, 7)) ?? 0) + c.amount);
-  }
-  let pot = 0;
-  for (const m of Array.from(byMonth.keys()).sort()) {
-    if (m >= month) continue;
-    pot = Math.max(0, pot + (byMonth.get(m) ?? 0) - gap);
-  }
-  const monthIn = Math.round(byMonth.get(month) ?? 0);
-  pot = Math.round(pot + Math.max(0, monthIn - gap));
+  const pot = Math.round(incomes
+    .filter((c) => c.date >= cfg.startDate && c.date <= today)
+    .reduce((a, c) => a + c.amount, 0));
   let left = pot;
-  const jewels = cfg.jewels.map((j) => {
-    const interest = jewelInterest(j, today);
-    const closing = j.principal + interest;
+  const loans = cfg.loans.map((l) => {
+    const interest = goldInterest(l, today);
+    const closing = loanClosing(l, today);
     const covered = Math.min(closing, left);
     left -= covered;
-    return { ...j, interest, closing, covered, done: covered >= closing };
+    return { ...l, interest, closing, covered, done: covered >= closing };
   });
-  return { month, need, monthIn, salary, gap, monthCovered: Math.max(0, Math.min(need, salary + monthIn)), pot, jewels };
+  return { pot, totalClosing: loans.reduce((a, l) => a + l.closing, 0), loans };
 }
 
-/** Move one jewel loan up (−1) or down (+1) in the fill order. */
-export function moveJewel(jewels: JewelLoan[], id: string, dir: -1 | 1): JewelLoan[] {
-  const i = jewels.findIndex((j) => j.id === id);
+/** Move one loan up (−1) or down (+1) in the fill order. */
+export function moveLoan(loans: Loan[], id: string, dir: -1 | 1): Loan[] {
+  const i = loans.findIndex((l) => l.id === id);
   const k = i + dir;
-  if (i < 0 || k < 0 || k >= jewels.length) return jewels;
-  const out = [...jewels];
+  if (i < 0 || k < 0 || k >= loans.length) return loans;
+  const out = [...loans];
   [out[i], out[k]] = [out[k], out[i]];
   return out;
 }

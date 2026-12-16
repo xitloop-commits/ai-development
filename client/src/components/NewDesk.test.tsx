@@ -55,7 +55,7 @@ vi.mock('@/lib/trpc', () => ({
     },
     needs: {
       get: { useQuery: () => ({ data: undefined, refetch: () => {} }) },
-      moveJewel: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
+      moveLoan: { useMutation: () => ({ mutate: () => {}, isPending: false }) },
     },
     journey: {
       get: { useQuery: () => ({ data: undefined, isError: false, refetch: () => {} }) },
