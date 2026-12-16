@@ -92,21 +92,16 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
 
   return (
     <div data-testid="needs" className="shrink-0 border-t border-border/50 text-[0.6875rem]">
-      <button type="button" data-testid="needs-toggle" onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-[0.625rem] uppercase tracking-wider text-muted-foreground hover:text-foreground">
-        <span>Loans to close</span>
-        <span className="normal-case tracking-normal tabular-nums truncate">
-          {pctDone}% · {rsShort(Math.max(0, m.totalClosing - m.pot))} to go {open ? '▾' : '▸'}
-        </span>
-      </button>
       {/* master progress: all loans together, ONE line like each loan (Partha 2026-12-16):
-          label · bar · ₹ reserve / everything to close */}
-      <div data-testid="loans-master" className="px-3 pb-1.5 flex items-center font-semibold"
+          label · ₹ paid · bar · ₹ to close. No separate "Loans to close" heading (removed same
+          day — it repeated this line); clicking the label folds / unfolds the list. */}
+      <div data-testid="loans-master" className="px-3 pt-2 pb-1.5 flex items-center font-semibold"
         title={`Reserve ${rs(m.pot)} of ${rs(m.totalClosing)} to close · ${pctDone}%`}>
         <div className="flex-1 min-w-0 flex items-center gap-2">
-          <span className="w-28 shrink-0 truncate">
-            All loans
-          </span>
+          <button type="button" data-testid="needs-toggle" onClick={() => setOpen(!open)}
+            className="w-28 shrink-0 truncate text-left hover:text-info-cyan">
+            All loans <span className="font-normal text-muted-foreground">{open ? '▾' : '▸'}</span>
+          </button>
           <span data-paid className="w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">{rs(m.pot)}</span>
           <div className="flex-1 min-w-0"><Bar value={m.pot} total={m.totalClosing} testId="loans-master-bar" /></div>
           <span data-total className="w-[4.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] text-muted-foreground font-normal">{rsShort(m.totalClosing)}</span>

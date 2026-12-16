@@ -99,7 +99,8 @@ describe('NeedsPanel', () => {
     mockReserve = [inc('2026-12-02', 2000)];
     const { getByTestId, queryByTestId, container } = render(<NeedsPanel lines={[]} />);
     expect(container.textContent).not.toContain('Month');
-    expect(getByTestId('needs-toggle').textContent).toContain('to go');
+    expect(container.textContent).not.toContain('Loans to close');   // heading removed
+    expect(getByTestId('needs-toggle').textContent).toContain('All loans');
     expect(getByTestId('loans-master').textContent).toContain('₹2,000');
     expect(getByTestId('loan-bar-small').getAttribute('data-pct')).toBe('40');   // 2,000 of 5,000
     expect(getByTestId('loan-bar-io').getAttribute('data-pct')).toBe('0');
