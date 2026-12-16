@@ -37,7 +37,7 @@ import {
 import { toast } from 'sonner';
 import { SHOW_AI } from '@/lib/features';
 import { useJourneyDay, useJourneyDone } from '@/lib/journeyDay';
-import { AppBarBalance } from './BalanceStrip';
+import { AppBarBalance, AppBarDayOpen } from './BalanceStrip';
 
 // ── Right-side status cluster (API · FEED · AI · Discipline) ──
 // All four indicators consolidated into a single component so AppBar
@@ -550,6 +550,8 @@ function AppBar({ onToggleLeftDrawer, onToggleRightDrawer }: AppBarProps) {
         <AppBarDayBadge />
         {/* current 250-day journey day, next to days left (moved from the journey column, Partha 2026-12-15) */}
         <JourneyDayLabel />
+        {/* day-open balance right after "Day N" (Partha 2026-12-16) */}
+        <AppBarDayOpen />
 
         {/* Holiday CTA — renders its own leading divider + cell only in the
             bright/light window; silent (nothing) otherwise. */}
@@ -585,7 +587,7 @@ function AppBar({ onToggleLeftDrawer, onToggleRightDrawer }: AppBarProps) {
 
         <div className="w-px self-stretch bg-border shrink-0" />
 
-        {/* Day balance: day open · Dhan now · day gain % — own section before NSE / MCX
+        {/* Day balance: Dhan now · day gain % — own section before NSE / MCX
             (moved from the trade panel, Partha 2026-12-15); hidden off the trade screen */}
         <AppBarBalance />
 

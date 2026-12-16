@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
 import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel, twoMonthExpiries } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
-import { AppBarBalance } from './BalanceStrip';
+import { AppBarBalance, AppBarDayOpen } from './BalanceStrip';
 
 const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
   id, securityId: id, exchange: 'NSE_FNO', productType: 'INTRADAY',
@@ -22,6 +22,7 @@ const toastMessage = vi.fn();
 const toastSuccess = vi.fn();
 const toastWarning = vi.fn();
 const mockTicks: Record<string, { ltp: number; dayHigh?: number; dayLow?: number }> = {};
+const mockMargin: { total?: number } = {};
 const setAutoExit = vi.fn(async () => ({}));
 const setRates = vi.fn(async () => ({}));
 const journeyQ = {
@@ -40,7 +41,7 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     broker: {
       expiryList: { useQuery: () => ({ data: ['2026-12-22', '2026-12-29', '2027-01-05', '2027-06-29'] }) },
-      margin: { useQuery: () => ({ data: { available: 100_000 }, refetch: vi.fn() }) },
+      margin: { useQuery: () => ({ data: { available: 100_000, ...mockMargin }, refetch: vi.fn() }) },
       optionChain: {
         useQuery: () => ({
           data: { lotSize: 65, rows: [{ strike: 25_900, callSecurityId: 'C1', putSecurityId: 'P1', callLTP: 100, putLTP: 80 }] },
@@ -127,7 +128,8 @@ describe('trade panel — screen', () => {
     // the top bar section: day-open amount first, current Dhan amount next
     const strip = await waitFor(() => getByTestId('balance-strip'));
     expect(panel.contains(strip)).toBe(false);
-    expect(strip.firstElementChild!.hasAttribute('data-day-open')).toBe(true);
+    expect(strip.firstElementChild!.hasAttribute('data-now')).toBe(true);              // day open moved left (own cell)
+    expect(strip.querySelector('[data-day-open]')).toBeNull();
     expect(strip.querySelector('[data-now]')!.textContent).toBe('₹1,00,000');
     // 50%: PUT 50,000 / (80 × 1.02 × 65) → 9 lots
     expect(container.querySelector('[data-half="pe"] [data-lots]')!.textContent).toBe('9');
@@ -428,17 +430,29 @@ describe('trade panel — screen', () => {
   it('balance strip: values only (words in tooltips), green on a profit day with the day gain % at the end', async () => {
     // closed +1,300 before charges − 50 charges = +1,250 after charges; day open = 1,00,000 → +1.25%
     const lines = [line('W', { status: 'CLOSED', soldQty: 65, sellPrice: 120, closedAt: 5, sellCharges: 25 })];
-    const { getByTestId } = render(<><TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} /><AppBarBalance /></>);
+    const { getByTestId } = render(<><TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} /><AppBarDayOpen /><AppBarBalance /></>);
     const strip = await waitFor(() => getByTestId('balance-strip'));
     await waitFor(() => expect(strip.getAttribute('data-day')).toBe('profit'));
     expect(strip.className).toContain('text-bullish');
     expect(strip.className).not.toContain('bg-');                            // no background
     expect(strip.textContent).not.toMatch(/available|day open/i);
-    expect(strip.querySelector('[data-day-open]')!.getAttribute('title')).toMatch(/At day open/);
+    expect(getByTestId('appbar-day-open').querySelector('[data-day-open]')!.getAttribute('title')).toMatch(/At day open/);
     expect(strip.querySelector('[data-now]')!.getAttribute('title')).toMatch(/Dhan available now/);
     const gain = strip.querySelector('[data-day-gain]')!;
     expect(gain.textContent).toBe('+1.25%');
     expect(strip.lastElementChild).toBe(gain);                               // gain % at the end
+  });
+
+  it('day open = Dhan start-of-day balance, even over a stale saved morning reading', async () => {
+    const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+    window.localStorage.setItem(`t201.dayOpenBalance.${today}`, '50000');   // wrong early reading
+    mockMargin.total = 87_758.22;                                             // Dhan sodLimit
+    try {
+      const { getByTestId } = render(<><TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} /><AppBarDayOpen /></>);
+      const cell = await waitFor(() => getByTestId('appbar-day-open'));
+      await waitFor(() => expect(cell.querySelector('[data-day-open]')!.textContent).toMatch(/87,758/));
+      expect(window.localStorage.getItem(`t201.dayOpenBalance.${today}`)).toBe('87758.22');
+    } finally { delete mockMargin.total; }
   });
 
   it('balance strip turns red on a loss day; gone when the trade panel closes', async () => {

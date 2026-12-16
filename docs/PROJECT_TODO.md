@@ -140,6 +140,10 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
 26. *(2026-12-15, BUILT)* **Trade settings strip:** expiry chips moved LEFT (no "Expiry" label) and now list every
    expiry in THIS month + NEXT month (`twoMonthExpiries`; was nearest 2), nearest picked on each open (not saved);
    Use Capital moved RIGHT; more top / bottom padding.
+27. *(2026-12-16, FIXED)* **Day-open balance was wrong** — it was the first balance the browser read that day (stuck
+   on a stale early-morning figure). Now = Dhan's own start-of-day balance (`sodLimit`, sent as margin `total`); the
+   first reading is only a fallback. Also moved: day-open is its own top-bar cell on the LEFT right after "Day N"
+   (`AppBarDayOpen`); "Dhan now · day gain %" stays before NSE / MCX. Bottom-bar day-wise profit: scrollbars hidden.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

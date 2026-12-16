@@ -86,8 +86,9 @@ export function FooterProfit() {
     }, 0);
   const { months, days } = profitBoxes([...(data?.closes ?? []), ...t.closes], today, { net: t.open.net, gross: openGross });
 
+  // no scrollbars (Partha 2026-12-16): no vertical overflow; sideways still scrolls (wheel / trackpad) with the bar hidden
   return (
-    <div data-testid="footer-profit" className="flex items-center gap-3 min-w-0 overflow-x-auto">
+    <div data-testid="footer-profit" className="flex items-center gap-3 min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {[...months.map((b) => ({ b, kind: 'month' as const })), ...days.map((b) => ({ b, kind: 'day' as const }))].map(({ b, kind }, i) => (
         <div key={b.key} className="flex items-center gap-3 shrink-0">
           {i > 0 && <div className="w-px self-stretch -my-2 bg-border" />}

@@ -249,17 +249,24 @@ export function TradePanel({
     if (closedCount > lastClosed.current) void marginQuery.refetch();
     lastClosed.current = closedCount;
   }, [closedCount, marginQuery]);
-  // Whole capital = the first balance read today (kept for the day).
+  // Whole capital = Dhan's own START-OF-DAY balance (`sodLimit`, sent as `total`) — Partha 2026-12-16:
+  // the old "first balance this browser read today" could stick on a stale early-morning figure.
+  // Fallback only when Dhan sends none: the first balance read today (kept for the day).
+  const sodBalance = marginQuery.data?.total ?? 0;
   const dayOpenBalance = useMemo(() => {
-    if (!(balance > 0)) return null;
     const key = `t201.dayOpenBalance.${istToday()}`;
+    if (sodBalance > 0) {
+      try { window.localStorage.setItem(key, String(sodBalance)); } catch { /* ignore */ }
+      return sodBalance;
+    }
+    if (!(balance > 0)) return null;
     try {
       const saved = Number(window.localStorage.getItem(key));
       if (saved > 0) return saved;
       window.localStorage.setItem(key, String(balance));
     } catch { /* private mode etc. — use the live figure */ }
     return balance;
-  }, [balance]);
+  }, [balance, sodBalance]);
 
   const exitMutation = trpc.myOrders.exitLines.useMutation();
   const [busy, setBusy] = useState<Set<string>>(new Set());

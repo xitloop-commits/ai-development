@@ -1,7 +1,8 @@
 /**
  * Day balance strip (T201, Partha 2026-12-15) — lives in the TOP BAR, just before the
  * NSE / MCX lights, as its own section (moved from the top of the trade panel).
- * Values only, words in the tooltips: day-open balance · Dhan available now · day gain %.
+ * Values only, words in the tooltips: Dhan available now · day gain %. (The day-open balance
+ * moved to the left, after "Day N" — `AppBarDayOpen`, Partha 2026-12-16.)
  * Green text on a profit day, red on a loss day (no background — Partha 2026-12-15). Gain = today's trades after charges (open ones
  * at the live price) ÷ day-open balance — NOT available − day open (that dips while money
  * sits in open trades). The trade panel works the numbers out and publishes them here.
@@ -36,7 +37,21 @@ export function useDayBalance(): DayBalance | null {
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
-/** The section itself — hidden while the trade panel isn't on screen. */
+/** Day-open balance — its own cell on the LEFT of the top bar, right after "Day N"
+ *  (Partha 2026-12-16). Dhan's start-of-day balance; hidden off the trade screen. */
+export function AppBarDayOpen() {
+  const b = useDayBalance();
+  if (!b) return null;
+  return (
+    <div data-testid="appbar-day-open" className="pr-3 flex items-center shrink-0 text-[0.6875rem] font-semibold tabular-nums text-muted-foreground">
+      <span data-day-open title="At day open — Dhan's start-of-day balance (base for the % capital column)">
+        {b.dayOpen ? inr(b.dayOpen) : '—'}
+      </span>
+    </div>
+  );
+}
+
+/** The section itself (Dhan now · day gain %) — hidden while the trade panel isn't on screen. */
 export function AppBarBalance() {
   const b = useDayBalance();
   if (!b) return null;
@@ -50,9 +65,6 @@ export function AppBarBalance() {
       className={`px-3 flex items-center gap-3 shrink-0 text-[0.6875rem] font-semibold tabular-nums ${
         dayNet > 0 ? 'text-bullish' : dayNet < 0 ? 'text-bearish' : 'text-muted-foreground'}`}
     >
-      <span data-day-open title="At day open — the balance the day started with (base for the % capital column)">
-        {dayOpen ? inr(dayOpen) : '—'}
-      </span>
       <span data-now title="Dhan available now — sizes the lots">
         <b data-balance className="text-foreground">{inr(now)}</b>
       </span>
