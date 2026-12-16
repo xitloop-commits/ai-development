@@ -176,7 +176,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    reserve, gold loans first (smallest first), then the others (smallest first); ▲▼ reorders. Closing amount per
    kind: gold yearly-interest = principal + interest since taken; gold monthly-interest and interest-only = principal;
    EMI loan = balance on its `asOf` date lowered by each EMI paid since (`emiBalance`). `needs.moveLoan` replaces
-   `moveJewel`. Tests: NeedsPanel.test.tsx (14).
+   `moveJewel`. Master progress bar on top (all reserve ÷ everything to close, loans closed, ₹ to go — stays when
+   folded). Tests: NeedsPanel.test.tsx (11).
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):

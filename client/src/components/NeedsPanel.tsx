@@ -6,6 +6,8 @@
  *  - One bar per loan (gold, Bajaj, personal): the planner's reserve (what is
  *    withdrawn to the bank) fills them one at a time, in the order set with ▲▼
  *    (gold loans first, smallest first); green when fully covered.
+ *  - Master bar (Partha 2026-12-16): all reserve ÷ everything to close, loans
+ *    closed so far — stays in view when the list is folded.
  *  - Click a bar for its details. Header collapses the section (remembered).
  * Only reads profit — never places or changes an order.
  */
@@ -92,6 +94,14 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
           reserve {rs(m.pot)} / {rs(m.totalClosing)} {open ? '▾' : '▸'}
         </span>
       </button>
+      {/* master progress: all loans together (Partha 2026-12-16) */}
+      <div data-testid="loans-master" className="px-3 pb-2">
+        <Bar value={m.pot} total={m.totalClosing} testId="loans-master-bar" />
+        <div className="mt-0.5 flex justify-between text-[0.5625rem] text-muted-foreground tabular-nums">
+          <span>{m.loans.filter((l) => l.done).length} of {m.loans.length} loans closed</span>
+          <span>{m.totalClosing > 0 ? ((m.pot / m.totalClosing) * 100).toFixed(m.pot / m.totalClosing < 0.1 ? 2 : 1) : '0'}% · {rs(Math.max(0, m.totalClosing - m.pot))} to go</span>
+        </div>
+      </div>
       {open && (
         <div className="px-3 pb-2 space-y-2 max-h-[40vh] overflow-y-auto">
           {m.loans.map((l, i) => (

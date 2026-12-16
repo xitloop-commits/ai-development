@@ -110,6 +110,9 @@ describe('NeedsPanel', () => {
     expect(moveMutate).toHaveBeenCalledWith({ id: 'small', dir: 1 });
     fireEvent.click(getByTestId('needs-toggle'));
     expect(queryByTestId('loan-small')).toBeNull();
+    // master bar stays when folded: 2,000 of 5,000 + 50,000 + 1,00,000
+    expect(getByTestId('loans-master').textContent).toContain('0 of 3 loans closed');
+    expect(getByTestId('loans-master-bar').getAttribute('data-pct')).toBe('1');
     mockReserve = null;
   });
 });
