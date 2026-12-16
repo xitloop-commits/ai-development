@@ -103,10 +103,10 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
         </div>
       </div>
       {open && (
-        <div className="px-3 pb-2 space-y-2 max-h-[40vh] overflow-y-auto">
+        <div className="px-3 pb-2 space-y-1 max-h-[40vh] overflow-y-auto">
           {m.loans.map((l, i) => (
             <div key={l.id} data-testid={`loan-${l.id}`} className="flex gap-1.5 items-start">
-              <div className="flex flex-col leading-none pt-0.5">
+              <div className="flex flex-col leading-none">
                 <button type="button" data-testid={`loan-up-${l.id}`} disabled={i === 0 || move.isPending}
                   onClick={() => move.mutate({ id: l.id, dir: -1 })}
                   className="text-[0.5625rem] text-muted-foreground hover:text-foreground disabled:opacity-30">▲</button>
@@ -115,17 +115,20 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
                   className="text-[0.5625rem] text-muted-foreground hover:text-foreground disabled:opacity-30">▼</button>
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex justify-between gap-2 mb-0.5">
-                  <span className="truncate min-w-0" title={l.name}>
+                {/* ONE line per loan (Partha 2026-12-16): label · progress bar · ₹ covered / to close */}
+                <div className="flex items-center gap-2">
+                  <span className="w-28 shrink-0 truncate" title={l.name}>
                     <span className="text-muted-foreground">{i + 1}.</span> {l.name}
                     {l.kind === 'gold' && <span className="ml-1 text-[0.5625rem] text-amber-400/80">gold</span>}
                   </span>
-                  <span className="tabular-nums whitespace-nowrap">
+                  <div className="flex-1 min-w-0">
+                    <Bar value={l.covered} total={l.closing} testId={`loan-bar-${l.id}`} onClick={() => setDetail((d) => (d === l.id ? null : l.id))} />
+                  </div>
+                  <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">
                     <span className={l.done ? 'text-bullish' : ''}>{rs(l.covered)}</span>
                     <span className="text-muted-foreground"> / {rs(l.closing)}</span>
                   </span>
                 </div>
-                <Bar value={l.covered} total={l.closing} testId={`loan-bar-${l.id}`} onClick={() => setDetail((d) => (d === l.id ? null : l.id))} />
                 {detail === l.id && <Detail l={l} today={data.today} />}
               </div>
             </div>
