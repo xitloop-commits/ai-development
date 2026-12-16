@@ -436,3 +436,16 @@ describe("DhanOrderUpdateWs", () => {
     });
   });
 });
+
+describe("assetKindOf (2026-12-16 Natural Gas loop fix)", () => {
+  it("only a plain stock order is equity; MCX / any option tag / strike = option", async () => {
+    const { assetKindOf } = await import("./orderUpdateWs");
+    expect(assetKindOf({ optionType: "CE", strikePrice: 25900, exchange: "NSE" })).toBe("option");
+    // MCX Natural Gas option with a non-CE/PE tag — was taken for a stock before
+    expect(assetKindOf({ optionType: "CALL", strikePrice: 355, exchange: "MCX" })).toBe("option");
+    expect(assetKindOf({ optionType: "", strikePrice: 0, exchange: "MCX" })).toBe("option");
+    expect(assetKindOf({ optionType: "", strikePrice: 355, exchange: "NSE" })).toBe("option");
+    expect(assetKindOf({ optionType: "XX", strikePrice: 0, exchange: "NSE" })).toBe("equity");
+    expect(assetKindOf({ optionType: "", strikePrice: 0, exchange: "NSE" })).toBe("equity");
+  });
+});

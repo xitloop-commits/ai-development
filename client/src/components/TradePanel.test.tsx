@@ -246,7 +246,7 @@ describe('trade panel — screen', () => {
     }));
   });
 
-  it('NATURAL GAS tab: the buy goes to Natural Gas (MCX), ₹5 strikes from the future\'s price; rows show only its trades', async () => {
+  it('NATURAL GAS tab: buying is off for now, ₹5 strikes from the future\'s price; rows show only its trades', async () => {
     setMarketKey('naturalgas');
     mockTicks.NG1 = { ltp: 25_899 };   // made-up price → nearest ₹5 strike 25,900 (the mocked chain row)
     try {
@@ -256,7 +256,8 @@ describe('trade panel — screen', () => {
       expect(container.querySelector('[data-row="G1"]')).not.toBeNull();
       expect(container.querySelector('[data-row="N1"]')).toBeNull();
       fireEvent.click(getByTestId('ce-buy'), { ctrlKey: true });
-      expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({ instrument: 'NATURALGAS', strike: 25_900, contractSecurityId: 'C1' }));
+      // buying switched off for Natural Gas until the MCX lot multiplier is handled
+      expect(placeMutate).not.toHaveBeenCalled();
     } finally {
       delete mockTicks.NG1;
       setMarketKey('nifty');

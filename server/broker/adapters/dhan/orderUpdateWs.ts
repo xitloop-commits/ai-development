@@ -66,6 +66,23 @@ export interface NormalizedOrderUpdate {
   timestamp: string;
 }
 
+/**
+ * Stock (cash equity) or derivative? (2026-12-16 fix.) Only a plain stock order may
+ * be adopted as an outside trade. The old test was "option type is CE/PE", but MCX
+ * Natural Gas options come with a different tag, so they were taken for STOCKS:
+ * every sell got adopted as a short, its trailing stop then BOUGHT, that buy got
+ * adopted, sold … an endless buy/sell loop on Natural Gas. Now anything with an
+ * option tag, a strike, or on a derivatives / commodity exchange is
+ * NOT equity.
+ */
+export function assetKindOf(u: Pick<NormalizedOrderUpdate, "optionType" | "strikePrice" | "exchange">): "equity" | "option" {
+  const opt = (u.optionType || "").toUpperCase();
+  if (opt && opt !== "XX" && opt !== "NA" && opt !== "-") return "option";
+  if (u.strikePrice > 0) return "option";
+  if (/MCX|FNO|FO|COM|CUR|NFO/i.test(u.exchange || "")) return "option";
+  return "equity";
+}
+
 export class DhanOrderUpdateWs extends EventEmitter {
   private ws: WebSocket | null = null;
   private clientId: string;

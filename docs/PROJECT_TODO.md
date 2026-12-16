@@ -207,6 +207,15 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    reserve guard use ALL trades as before. **Open:** charges still use the NSE option rates (no MCX profile yet — MCX
    options pay CTT, not STT, different exchange fee) → add MCX rates; MCX Super Order never tried live → first NG buy
    1 lot. Tests: StrikeLine (tab), TradePanel (NG buy + rows).
+32. *(2026-12-16, FIXED)* **Natural Gas buy/sell loop.** 21:58–22:05 the app kept buying and selling NG 355 CE by
+   itself. Cause: an MCX option order update does not carry a CE/PE tag, so it was labelled a STOCK and the
+   "adopt outside orders" step (stocks only) took each SELL as a new short; its trailing stop then BOUGHT, that buy
+   was adopted, sold … (records `AUTO-TSL_HIT-EXT-*`). Fix: `assetKindOf` in orderUpdateWs.ts (any option tag /
+   strike / MCX = not a stock) + a scrip-master check in `adoptExternalFill`. Not an AI / signal trade.
+   **Still open:** (a) MCX lot multiplier — scrip lot = 1 but money = ×1,250, so app P&L for NG is wrong (said −₹48;
+   Dhan shows +₹2,875 gross) → Natural Gas BUY in the trade panel switched OFF until handled; (b) a leftover Super
+   Order TARGET leg on NG 355 CE was still PENDING on a flat position at 22:10 — cancel in Dhan (orphan guard does it
+   when the app runs).
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

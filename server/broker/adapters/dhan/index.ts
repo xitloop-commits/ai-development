@@ -98,7 +98,7 @@ import {
 
 import { DhanWebSocket } from "./websocket";
 import { SubscriptionManager } from "./subscriptionManager";
-import { DhanOrderUpdateWs } from "./orderUpdateWs";
+import { DhanOrderUpdateWs, assetKindOf } from "./orderUpdateWs";
 import { generateDhanToken } from "./tokenManager";
 import type { SubscriptionState, TickData } from "../../types";
 import { createLogger, logColor, type Logger } from "../../logger";
@@ -1389,7 +1389,7 @@ export class DhanAdapter implements BrokerAdapter {
         symbol: update.symbol || undefined,
         transactionType: update.txnType,
         productType: update.productName || undefined,
-        assetKind: update.optionType === "CE" || update.optionType === "PE" ? "option" : "equity",
+        assetKind: assetKindOf(update),
         // App orders echo their "TEA-<executionId>" tag here; external (Dhan app)
         // orders report "NA". The reconciler uses this to avoid adopting an app
         // order's fast fill before its own trade record has persisted.

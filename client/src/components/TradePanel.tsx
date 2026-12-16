@@ -688,6 +688,9 @@ function Half({
   };
   const sendBuy = async () => {
     if (!BUY_ENABLED || inFlight.current) return;
+    // Natural Gas buying OFF (2026-12-16): Dhan's MCX lot = 1 in the scrip data but 1,250 units in
+    // money, so sizing / P&L would be badly wrong. Exits still work. Re-enable once the multiplier is handled.
+    if (market.key !== 'nifty') { toast.error(`${NAME} buying is switched off for now (lot size fix pending)`); return; }
     if (!(lots > 0) || !(price > 0) || !secId || !expiry) {
       toast.error(`Can't buy ${label} yet — no price / lots for ${NAME} ${k}`);
       return;

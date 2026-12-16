@@ -910,6 +910,14 @@ class PortfolioAgentImpl {
     // correctly (buildExternalTrade would otherwise create an equity-shaped
     // trade for a CE/PE) — deferred to step ③.
     if (update.assetKind !== "equity") return { matched: false };
+    // Second guard (2026-12-16): the scrip master knows a derivative by its instrument
+    // (OPT…/FUT…), strike or exchange. An MCX Natural Gas option once slipped through as "equity"
+    // and its adopted shorts made the trailing stop buy and sell in a loop.
+    const scripRec = getScripBySecurityId(String(securityId));
+    if (scripRec && (/^(OPT|FUT)/.test(scripRec.instrumentName ?? "") || (scripRec.strikePrice ?? 0) > 0 || scripRec.exchange === "MCX")) {
+      log.warn(`not adopting ${securityId} (${scripRec.tradingSymbol}) — a derivative, not a stock`);
+      return { matched: false };
+    }
     // Stocks fold into the My book (T87): equity fills are adopted into live.
     const channel: Channel = "live";
     const symbol = update.symbol ?? securityId;
