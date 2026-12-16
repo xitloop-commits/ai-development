@@ -105,7 +105,7 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
         title={`Reserve ${rs(m.pot)} of ${rs(m.totalClosing)} to close · ${pctDone}%`}>
         <div className="flex-1 min-w-0 flex items-center gap-2">
           <span className="w-28 shrink-0 truncate">
-            All loans <span className="font-normal text-muted-foreground">{m.loans.filter((l) => l.done).length}/{m.loans.length}</span>
+            All loans
           </span>
           <span data-paid className="w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">{rs(m.pot)}</span>
           <div className="flex-1 min-w-0"><Bar value={m.pot} total={m.totalClosing} testId="loans-master-bar" /></div>
@@ -124,7 +124,7 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
               <div key={g.key} data-testid={`group-${g.key}`} className="space-y-1">
                 <div className="flex items-center gap-2 pt-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
                   <span className="w-28 shrink-0 truncate">
-                    {g.label} <span className="normal-case">{list.filter((l) => l.done).length}/{list.length}</span>
+                    {g.label}
                   </span>
                   <span data-paid className="w-[4.25rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem] normal-case tracking-normal">{rs(covered)}</span>
                   <div className="flex-1 min-w-0"><Bar value={covered} total={closing} testId={`group-bar-${g.key}`} /></div>

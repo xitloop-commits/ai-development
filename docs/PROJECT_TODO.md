@@ -176,7 +176,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    reserve, gold loans first (smallest first), then the others (smallest first). ▲▼ reorder arrows removed from the screen (Partha 2026-12-16) — the
    order is set in the database (`needs.moveLoan` kept on the server). Grouped (2026-12-16): "Gold" then "Personal", each with a
    subtotal line (n/total closed · bar · ₹ covered / to close); numbering restarts per group; "gold" tag dropped. Line layout (2026-12-16): name · ₹ paid · bar · ₹ to
-   close (paid in front of the bar). Closing amount per
+   close (paid in front of the bar). No "closed / total" counts on the lines (removed 2026-12-16). Closing amount per
    kind: gold yearly-interest = principal + interest since taken; gold monthly-interest and interest-only = principal;
    EMI loan = balance on its `asOf` date lowered by each EMI paid since (`emiBalance`). `needs.moveLoan` replaces
    `moveJewel`. Master progress bar on top (all reserve ÷ everything to close, loans closed, ₹ to go — stays when

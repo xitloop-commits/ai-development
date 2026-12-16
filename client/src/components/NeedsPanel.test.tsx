@@ -110,8 +110,8 @@ describe('NeedsPanel', () => {
     const kids = Array.from(row.children);
     expect(kids.indexOf(row.querySelector('[data-paid]')!)).toBeLessThan(kids.indexOf(row.querySelector('[data-total]')!));
     // grouped: gold first, then personal, each with a subtotal line
-    expect(getByTestId('group-gold').textContent).toContain('Gold 0/1');
-    expect(getByTestId('group-personal').textContent).toContain('Personal 0/2');
+    expect(getByTestId('group-gold').textContent).toContain('Gold');
+    expect(getByTestId('group-personal').textContent).toContain('Personal');
     expect(getByTestId('group-gold').querySelector('[data-testid="loan-small"]')).not.toBeNull();
     expect(getByTestId('group-personal').querySelector('[data-testid="loan-io"]')).not.toBeNull();
     fireEvent.click(getByTestId('loan-bar-io'));
@@ -122,7 +122,7 @@ describe('NeedsPanel', () => {
     fireEvent.click(getByTestId('needs-toggle'));
     expect(queryByTestId('loan-small')).toBeNull();
     // master bar stays when folded: 2,000 of 5,000 + 50,000 + 1,00,000
-    expect(getByTestId('loans-master').textContent).toContain('All loans 0/3');
+    expect(getByTestId('loans-master').textContent).not.toMatch(/\d\/\d/);   // no closed/total count
     expect(getByTestId('loans-master-bar').getAttribute('data-pct')).toBe('1');
     mockReserve = null;
   });
