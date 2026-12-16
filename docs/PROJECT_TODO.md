@@ -223,7 +223,10 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    *MCX charges added 2026-12-16:* `DEFAULT_MCX_OPTION_CHARGES` (shared/chargesEngine.ts) — ₹20/order, CTT 0.05% on
    sell premium (no STT), MCX exchange fee 0.0418%, GST 18% on brokerage + exchange, SEBI 0.0001%, stamp 0.003% buy.
    Used by `chargeRatesForTrade` for CRUDE / NATURAL trades, the ledger for MCX orders, and the panel's NG sizing.
-   **VERIFY these rates against Dhan's brokerage calculator.** (b) a leftover Super
+   **VERIFY these rates against Dhan's brokerage calculator.**
+   *Super order default OFF (Partha 2026-12-16):* new users / cleared settings start with the app holding SL/TSL +
+   target (market sell when hit, only while the app runs). Dhan's trailing jump exists only inside a Super Order
+   (TSL → jump = 1% of buy); a plain Dhan order cannot carry a stop or trail. (b) a leftover Super
    Order TARGET leg on NG 355 CE was still PENDING on a flat position at 22:10 — cancel in Dhan (orphan guard does it
    when the app runs).
 

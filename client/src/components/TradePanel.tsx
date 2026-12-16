@@ -1008,7 +1008,8 @@ function PointScale({ m, isCall, from }: { m: ScaleModel | null; isCall: boolean
 /** Stop AND target are always on — no stop/target, no order (Partha 2026-12-15). */
 export interface ExitSettings { slMode: 'SL' | 'TSL'; tgtPct: number; superOn: boolean }
 export const DEFAULT_TGT_PCT = 20;
-export const DEFAULT_EXITS: ExitSettings = { slMode: 'SL', tgtPct: DEFAULT_TGT_PCT, superOn: true };
+// Super order OFF by default (Partha 2026-12-16): the app holds the stop / target unless switched on.
+export const DEFAULT_EXITS: ExitSettings = { slMode: 'SL', tgtPct: DEFAULT_TGT_PCT, superOn: false };
 export function validExits(v: unknown): boolean {
   const e = v as ExitSettings;
   return !!e && typeof e === 'object' && (e.slMode === 'SL' || e.slMode === 'TSL')

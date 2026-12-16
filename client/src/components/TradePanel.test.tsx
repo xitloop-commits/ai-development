@@ -245,7 +245,7 @@ describe('trade panel — screen', () => {
     expect(placeMutate).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'live', type: 'CALL_BUY', strike: 25_900, qty: 7, contractSecurityId: 'C1',
       orderType: 'MARKET', manualExitOnly: true, targetPrice: expect.any(Number), stopLossPrice: expect.any(Number), // stop always sent
-      superOrder: true,   // Super order is ON by default
+      superOrder: false,  // Super order is OFF by default (Partha 2026-12-16)
     }));
   });
 
@@ -275,7 +275,7 @@ describe('trade panel — screen', () => {
 
   it('exit switches: SL ⇄ TSL, Target %, Super order — sent with the buy, remembered', async () => {
     const { getByTestId, queryByTestId, unmount } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect((getByTestId('super') as HTMLInputElement).checked).toBe(true);
+    expect((getByTestId('super') as HTMLInputElement).checked).toBe(false);   // off by default
     expect(queryByTestId('tgt')).toBeNull();                                   // target always on
     expect(getByTestId('sl-mode').textContent).toBe('SL ⇄T');
     fireEvent.click(getByTestId('sl-mode'));                                 // → TSL
@@ -283,17 +283,17 @@ describe('trade panel — screen', () => {
     fireEvent.change(getByTestId('tgt-pct'), { target: { value: '50' } });
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });              // PUT at 80
     expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({
-      stopLossPrice: 64, targetPrice: 120, trailPercent: 20, superOrder: true,
+      stopLossPrice: 64, targetPrice: 120, trailPercent: 20, superOrder: false,
     }));
-    // Super order off → app watches; still the same levels
+    // Super order on → Dhan holds them; still the same levels
     await waitFor(() => expect((getByTestId('pe-buy') as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(getByTestId('super'));
     fireEvent.click(getByTestId('pe-buy'), { ctrlKey: true });
-    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ superOrder: false, targetPrice: 120 }));
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ superOrder: true, targetPrice: 120 }));
     unmount();
     // remembered after a restart
     const again = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    expect((again.getByTestId('super') as HTMLInputElement).checked).toBe(false);
+    expect((again.getByTestId('super') as HTMLInputElement).checked).toBe(true);
     expect(again.getByTestId('sl-mode').textContent).toBe('TSL ⇄T');
     expect((again.getByTestId('tgt-pct') as HTMLInputElement).value).toBe('50');
   });
@@ -623,20 +623,20 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     key('t', { shiftKey: false });
     expect(mode()).toBe('TSL');
     expect(toastMessage).toHaveBeenLastCalledWith('Trailing stop loss activated');
-    expect(sup.checked).toBe(true);
+    expect(sup.checked).toBe(false);   // off by default (Partha 2026-12-16)
     key('s', { shiftKey: false });
-    expect(sup.checked).toBe(false);
-    expect(toastMessage).toHaveBeenLastCalledWith('Super order deactivated');
+    expect(sup.checked).toBe(true);
+    expect(toastMessage).toHaveBeenLastCalledWith('Super order activated');
     fireEvent.keyDown(getByTestId('sl-pct'), { key: 's' });                    // typing: nothing
-    expect(sup.checked).toBe(false);
+    expect(sup.checked).toBe(true);
     key('ArrowUp');
-    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20, superOrder: false }));
+    expect(placeMutate).toHaveBeenLastCalledWith(expect.objectContaining({ trailPercent: 20, superOrder: true }));
     key('t', { shiftKey: false });
     expect(mode()).toBe('SL');
     expect(toastMessage).toHaveBeenLastCalledWith('Stop loss activated');
     key('s', { shiftKey: false });
-    expect(sup.checked).toBe(true);
-    expect(toastMessage).toHaveBeenLastCalledWith('Super order activated');
+    expect(sup.checked).toBe(false);
+    expect(toastMessage).toHaveBeenLastCalledWith('Super order deactivated');
   });
 
   it('Use Capital keys: first digit; 1 toggles 100 ⇄ 10, 5 toggles 50 ⇄ 5', () => {
@@ -694,7 +694,7 @@ describe('trade panel — keyboard (Shift + arrow)', () => {
     expect(v('Lots')).toMatch(/^7 × 65/);
     expect(v('Stop loss')).toMatch(/^20%/);
     expect(v('Target')).toMatch(/^20%/);
-    expect(v('Super order')).toMatch(/^On/);
+    expect(v('Super order')).toMatch(/^Off/);   // off by default (Partha 2026-12-16)
     key(' ', { shiftKey: false, repeat: true });                              // still held
     expect(queryByTestId('order-preview')).not.toBeNull();
     fireEvent.keyUp(window, { key: ' ' });
