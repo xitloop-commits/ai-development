@@ -144,6 +144,15 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    on a stale early-morning figure). Now = Dhan's own start-of-day balance (`sodLimit`, sent as margin `total`); the
    first reading is only a fallback. Also moved: day-open is its own top-bar cell on the LEFT right after "Day N"
    (`AppBarDayOpen`); "Dhan now · day gain %" stays before NSE / MCX. Bottom-bar day-wise profit: scrollbars hidden.
+28. *(2026-12-16, PENDING — requirement agreed, build on hold until Partha returns)* **Monthly needs + loan targets
+   tracker** — new section on the LEFT, under the 250-day planner table. **Planner NOT changed** (separate tracker).
+   Items: monthly expenses, personal-loan EMIs (incl. one interest-only loan), jewel loans (closing goals). Decisions:
+   ALL trading profit (after charges) pays the month's need first (expenses + EMIs); leftover goes to jewel-loan
+   closing goals; jewel-loan closing amount = principal + simple interest from the date taken (grows daily). Planned
+   view: "this month's need" bar (month profit / need, green when covered) + jewel loans (closing today, covered)
+   + click for details (EMIs left, end dates). Items stored in MongoDB (local), like the journey config. The actual
+   amounts are personal — NOT in this repo (kept in Claude's local notes on Partha's machine). Open: order leftover
+   profit fills jewel loans (proposed: smallest first); one jewel loan's rate + date; EMI due days (optional).
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine
