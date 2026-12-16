@@ -22,6 +22,7 @@ import { getTickFromStore, useTicksVersion } from '@/hooks/useTickStream';
 import { istToday, pickExpiries } from '@shared/chainLadder';
 import { DEFAULT_CHARGES, estimateSingleLegCharges, type ChargeRate } from '@shared/chargesEngine';
 import { lineMoney, type LedgerLine } from '@shared/orderLedger';
+import { securedRupees, trailedStop, type TrailInfo } from '@shared/trailStop';
 import { journeyToday, ratesOn, type JourneyClose, type JourneyConfig } from '@shared/journey';
 import { todayFromLines } from './JourneyPanel';
 import { setDayBalance } from './BalanceStrip';
@@ -618,6 +619,13 @@ function Half({
     const newest = (a: LedgerLine, b: LedgerLine) => b.buyTime - a.buyTime;
     return [...mine.filter((l) => l.status === 'OPEN').sort(newest), ...mine.filter((l) => l.status !== 'OPEN').sort(newest)];
   }, [lines, isCall]);
+  // each open trade's stop inputs → "locked" column (Partha 2026-12-16)
+  const stopsQ = trpc.myOrders.openStops.useQuery(undefined, { refetchInterval: 5_000, refetchOnWindowFocus: false });
+  const stopOf = useMemo(() => {
+    const m = new Map<string, TrailInfo>();
+    for (const s of (stopsQ.data ?? []) as Array<TrailInfo & { lineIds: string[] }>) for (const id of s.lineIds) m.set(id, s);
+    return m;
+  }, [stopsQ.data]);
   // the scale's trade: newest OPEN trade, else the most recent closed one (all[] is open-first, newest-first)
   const lastTrade = all[0] ?? null;
   const subSig = Array.from(new Set([secId ? `${FNO}:${secId}` : '', ...open.map((l) => `${l.exchange}:${l.securityId}`),
@@ -740,6 +748,7 @@ function Half({
                 <Pair top={pc(m.pctUsed)} bottom={pc(m.pctUsedNet)} n={m.profit} nNet={m.net} attr="pct-used" />
                 <Pair top={pc(m.pctWhole)} bottom={pc(m.pctWholeNet)} n={m.profit} nNet={m.net} attr="pct-whole" />
                 <Pair top={rs(m.profit)} bottom={rs(m.net)} n={m.profit} nNet={m.net} attr="profit" title={`Charges ₹${m.charges.toFixed(2)}`} />
+                <Locked info={isOpen ? stopOf.get(l.id) : undefined} ltp={t?.ltp ?? null} qty={l.qty - l.soldQty} />
                 <span className="text-right">
                   {!isOpen ? null : <button
                     data-testid={`exit-${l.id}`}
@@ -850,7 +859,7 @@ function Half({
         </div>
         {/* column headings: light background + a little space above (Partha 2026-12-15) */}
         <div data-col-head className="mt-1.5 grid rounded-sm bg-secondary/50 text-[0.5625rem] text-muted-foreground border-b border-border/40 py-0.5" style={{ gridTemplateColumns: ROW_COLS }}>
-          {['#', 'Time', 'Strike', 'Lots', 'Buy', 'Points', '%', '% capital', 'Profit', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
+          {['#', 'Time', 'Strike', 'Lots', 'Buy', 'Points', '%', '% capital', 'Profit', 'Locked', ''].map((h, i) => <span key={h} className={i < 2 ? 'text-left' : 'text-right pr-2'}>{h}</span>)}
         </div>
         {/* open trades pinned on top — always in view; only the closed list scrolls (Partha 2026-12-15) */}
         <div data-open-block className="shrink-0 max-h-[60%] overflow-y-auto">
@@ -872,7 +881,23 @@ export function twoMonthExpiries(list: string[], today: string): string[] {
   return pickExpiries(list, today, Infinity).filter((e) => e.slice(0, 7) === today.slice(0, 7) || e.slice(0, 7) === next);
 }
 
-const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 3.5rem 1fr 1fr 1fr 3rem';
+const ROW_COLS = '1.5rem 2.75rem 3.5rem 2.5rem 3.5rem 3.5rem 1fr 1fr 1fr 4rem 3rem';
+
+/** Profit the stop guarantees now (Partha 2026-12-16): the trailing stop moved up
+ *  → "+₹X" green (locked in); still below the buy → "−₹X" red (at risk). Before charges.
+ *  Super Orders: Dhan doesn't report the moved stop, so this is worked out the same way. */
+function Locked({ info, ltp, qty }: { info?: TrailInfo; ltp: number | null; qty: number }) {
+  if (!info) return <span data-locked className="text-right pr-2 text-muted-foreground">—</span>;
+  const stop = trailedStop(info, ltp);
+  const r = securedRupees(info, ltp, qty);
+  const how = info.kind === 'super' ? `Dhan trailing stop (step ₹${info.jump})` : info.kind === 'app' ? `app trailing stop (${info.trailPct}% below high)` : 'fixed stop';
+  return (
+    <span data-locked className={`text-right pr-2 font-semibold ${r >= 0 ? 'text-bullish' : 'text-bearish'}`}
+      title={`Stop now ₹${stop.toFixed(2)} · ${how} · ${r >= 0 ? 'locked in' : 'at risk'} before charges`}>
+      {r >= 0 ? '+' : '−'}₹{Math.abs(r).toLocaleString('en-IN')}
+    </span>
+  );
+}
 
 /** Points scale (Partha 2026-12-15): 0 = newest open trade's buy price on this side (no trade →
  *  the current price); today's high / low / now of that strike's premium as points from 0;

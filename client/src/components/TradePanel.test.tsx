@@ -7,6 +7,7 @@ import { render, fireEvent, waitFor } from '@testing-library/react';
 import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel, twoMonthExpiries } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 import { AppBarBalance, AppBarDayOpen } from './BalanceStrip';
+import { trailedStop, securedRupees } from '@shared/trailStop';
 
 const line = (id: string, extra: Partial<LedgerLine> = {}): LedgerLine => ({
   id, securityId: id, exchange: 'NSE_FNO', productType: 'INTRADAY',
@@ -23,6 +24,7 @@ const toastSuccess = vi.fn();
 const toastWarning = vi.fn();
 const mockTicks: Record<string, { ltp: number; dayHigh?: number; dayLow?: number }> = {};
 const mockMargin: { total?: number } = {};
+let mockStops: unknown[] = [];
 const setAutoExit = vi.fn(async () => ({}));
 const setRates = vi.fn(async () => ({}));
 const journeyQ = {
@@ -60,7 +62,10 @@ vi.mock('@/lib/trpc', () => ({
       setRates: { useMutation: () => ({ mutateAsync: setRates, isPending: false }) },
       setAutoExit: { useMutation: () => ({ mutateAsync: setAutoExit, isPending: false }) },
     },
-    myOrders: { exitLines: { useMutation: () => ({ mutateAsync: exitMutate }) } },
+    myOrders: {
+      exitLines: { useMutation: () => ({ mutateAsync: exitMutate }) },
+      openStops: { useQuery: () => ({ data: mockStops }) },
+    },
   },
 }));
 vi.mock('@/hooks/useFeedControl', () => ({ useFeedSubscriptions: () => {} }));
@@ -768,5 +773,46 @@ describe('trade panel — Buy column', () => {
     expect(container.querySelector('[data-row="A"] [data-buy]')!.getAttribute('title')).toBe('Bought ₹13.05');
     fireEvent.click(container.querySelector('[data-testid="ce-show-status"]')!);   // Open → Closed view
     expect(container.querySelector('[data-row="B"] [data-buy]')!.getAttribute('title')).toBe('Bought ₹18.70 · sold ₹24.10');
+  });
+});
+
+describe('trailing stop — secured profit (Partha 2026-12-16)', () => {
+  it('Dhan super order: stop moves one step for every step the price rises above the buy', () => {
+    const t = { entry: 100, stop: 90, peak: 103.5, kind: 'super' as const, jump: 1 };
+    expect(trailedStop(t, null)).toBe(93);              // 3 full steps
+    expect(trailedStop(t, 112)).toBe(102);              // new high from the live price
+    expect(securedRupees(t, 112, 65)).toBe(130);        // (102 − 100) × 65
+    expect(trailedStop({ ...t, peak: 95 }, 95)).toBe(90); // never below the start
+  });
+  it('app trailing stop: % below the high, never below the starting stop', () => {
+    const t = { entry: 100, stop: 90, peak: 120, kind: 'app' as const, trailPct: 10 };
+    expect(trailedStop(t, null)).toBe(108);
+    expect(trailedStop({ ...t, peak: 101 }, null)).toBe(90.9);
+    expect(trailedStop({ ...t, peak: null }, 50)).toBe(90);
+  });
+  it('fixed stop never moves → shows the risk', () => {
+    expect(securedRupees({ entry: 100, stop: 90, peak: 150, kind: 'fixed' }, 150, 65)).toBe(-650);
+  });
+});
+
+describe('trade panel — Locked column', () => {
+  afterEach(() => { mockStops = []; delete mockTicks.A; delete mockTicks.B; });
+  it('open rows show profit locked (green) or at risk (red); no stop → dash', () => {
+    mockStops = [
+      { lineIds: ['A'], entry: 100, stop: 90, peak: 115, kind: 'super', jump: 1 },
+      { lineIds: ['B'], entry: 100, stop: 90, peak: 100, kind: 'fixed' },
+    ];
+    mockTicks.A = { ltp: 110 };
+    const lines = [line('A'), line('B', { buyTime: 0 }), line('C', { buyTime: 2 })];
+    const { container } = render(<TradePanel lines={lines} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    const head = Array.from(container.querySelector('[data-half="ce"] [data-col-head]')!.children).map((e) => e.textContent);
+    expect(head.slice(-2)).toEqual(['Locked', '']);
+    const a = container.querySelector('[data-row="A"] [data-locked]')!;
+    expect(a.textContent).toBe('+₹325');                // 15 steps: stop 90 → 105 → (105 − 100) × 65
+    expect(a.className).toContain('text-bullish');
+    const b = container.querySelector('[data-row="B"] [data-locked]')!;
+    expect(b.textContent).toBe('−₹650');
+    expect(b.className).toContain('text-bearish');
+    expect(container.querySelector('[data-row="C"] [data-locked]')!.textContent).toBe('—');
   });
 });

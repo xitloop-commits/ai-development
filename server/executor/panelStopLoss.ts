@@ -15,6 +15,7 @@
 import { portfolioAgent } from "../portfolio";
 import { tickHandler } from "../portfolio/tickHandler";
 import type { TradeRecord } from "../portfolio/state";
+import type { TrailInfo } from "../../shared/trailStop";
 
 export interface PanelSlChange {
   tradeId: string;
@@ -65,4 +66,32 @@ export async function applyPanelStopLoss(slPct: number | null): Promise<{ update
   // Drop the tick engine's cached copy so the next tick reads the new levels.
   if (changes.length) tickHandler.clearStateCache("live");
   return { updated: changes };
+}
+
+// ── Secured profit from the trailing stop (Partha 2026-12-16) ──
+
+/** One open trade's stop inputs, keyed by the order id the trade row uses. */
+export interface OpenStop extends TrailInfo { lineIds: string[] }
+
+/** Pure: stop inputs for every open, filled live trade that has a stop. */
+export function openStopsOf(trades: TradeRecord[]): OpenStop[] {
+  const out: OpenStop[] = [];
+  for (const t of trades) {
+    if (t.status !== "OPEN" || t.entryPending || !(t.entryPrice > 0)) continue;
+    if (!(t.stopLossPrice != null && t.stopLossPrice > 0)) continue;
+    const lineIds = [...new Set([t.brokerOrderId, t.superOrderId].filter((x): x is string => !!x).map(String))];
+    if (!lineIds.length) continue;
+    const trailing = t.trailPercent != null && t.trailPercent > 0;
+    const base = { lineIds, entry: t.entryPrice, stop: t.stopLossPrice, peak: t.peakLtp ?? null };
+    if (!trailing) out.push({ ...base, kind: "fixed" });
+    // Same step the buy sent to Dhan (router.panelSuperLevels): 1% of the buy, min ₹0.05.
+    else if (t.superOrderId) out.push({ ...base, kind: "super", jump: Math.max(0.05, r2(t.entryPrice * 0.01)) });
+    else out.push({ ...base, kind: "app", trailPct: t.trailPercent });
+  }
+  return out;
+}
+
+export async function openStops(): Promise<OpenStop[]> {
+  const day = await portfolioAgent.ensureCurrentDay("live");
+  return openStopsOf(day.trades);
 }

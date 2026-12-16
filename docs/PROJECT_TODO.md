@@ -161,7 +161,7 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    exit paths covered (engine `exitTrade` + plain `exitLines`). Plus a guard every 15 s in market hours: a live exit
    leg on a contract whose position is flat (net ≤ 0, contract must be in the positions list) is cancelled — only
    after it is seen in TWO sweeps in a row, so a just-filled trade never loses its stop. Tests: superLegs.test.ts (10).
-30. *(2026-12-16, NEXT)* **Secured profit from the trailing stop in trade rows** — app tracks the high since buy and
+30. *(2026-12-16, BUILT)* **Secured profit from the trailing stop in trade rows** (new "Locked" column, shared/trailStop.ts, server `myOrders.openStops`; "—" = no stop known, e.g. bought in the Dhan app) — app tracks the high since buy and
    works out the trailed stop like Dhan (same gap, same `trailingJump` step); row shows "locked +₹X" or "risk −₹X".
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,

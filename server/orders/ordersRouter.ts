@@ -7,6 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { orderLedgerService } from "./orderLedgerService";
 import { exitLines } from "../executor/lineExit";
+import { openStops } from "../executor/panelStopLoss";
 
 export const myOrdersRouter = router({
   /** One day's lines on the main account (one per buy order). No day = today (live). */
@@ -16,6 +17,9 @@ export const myOrdersRouter = router({
 
   /** Day tabs: today first, then earlier days with saved orders. */
   days: publicProcedure.query(() => orderLedgerService.days()),
+
+  /** Stop inputs of open trades → trade rows show profit locked by the trailing stop. */
+  openStops: publicProcedure.query(() => openStops()),
 
   /** Market-sell the whole of each chosen line; same contract = one sell. */
   exitLines: protectedProcedure
