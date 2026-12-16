@@ -21,6 +21,7 @@ import { todayFromLines } from './JourneyPanel';
 import { getTickFromStore } from '@/hooks/useTickStream';
 
 const OPEN_KEY = 't201.needs.open';
+const GROUPS = [{ key: 'gold', label: 'Gold' }, { key: 'personal', label: 'Personal' }] as const;
 const rs = (n: number) => `${n < 0 ? '−' : ''}₹${Math.round(Math.abs(n)).toLocaleString('en-IN')}`;
 /** Short ₹ for big totals: ₹1.41Cr (crore), else the full amount. */
 const rsShort = (n: number) => (Math.abs(n) >= 1e7 ? `₹${(n / 1e7).toFixed(2)}Cr` : rs(n));
@@ -114,27 +115,44 @@ export function NeedsPanel({ lines }: { lines: LedgerLine[] }) {
       </div>
       {open && (
         <div className="px-3 pb-2 space-y-1 max-h-[40vh] overflow-y-auto">
-          {m.loans.map((l, i) => (
-            <div key={l.id} data-testid={`loan-${l.id}`} >
-              <div className="flex-1 min-w-0">
-                {/* ONE line per loan (Partha 2026-12-16): label · progress bar · ₹ covered / to close */}
-                <div className="flex items-center gap-2">
-                  <span className="w-28 shrink-0 truncate" title={l.name}>
-                    <span className="text-muted-foreground">{i + 1}.</span> {l.name}
-                    {l.kind === 'gold' && <span className="ml-1 text-[0.5625rem] text-amber-400/80">gold</span>}
+          {/* grouped: gold loans, then personal loans — each with its own subtotal line (Partha 2026-12-16) */}
+          {GROUPS.map((g) => {
+            const list = m.loans.filter((l) => (l.kind === 'gold') === (g.key === 'gold'));
+            if (!list.length) return null;
+            const covered = list.reduce((a, l) => a + l.covered, 0);
+            const closing = list.reduce((a, l) => a + l.closing, 0);
+            return (
+              <div key={g.key} data-testid={`group-${g.key}`} className="space-y-1">
+                <div className="flex items-center gap-2 pt-1 text-[0.625rem] uppercase tracking-wider text-muted-foreground">
+                  <span className="w-28 shrink-0 truncate">
+                    {g.label} <span className="normal-case">{list.filter((l) => l.done).length}/{list.length}</span>
                   </span>
-                  <div className="flex-1 min-w-0">
-                    <Bar value={l.covered} total={l.closing} testId={`loan-bar-${l.id}`} onClick={() => setDetail((d) => (d === l.id ? null : l.id))} />
-                  </div>
-                  <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">
-                    <span className={l.done ? 'text-bullish' : ''}>{rs(l.covered)}</span>
-                    <span className="text-muted-foreground"> / {rs(l.closing)}</span>
+                  <div className="flex-1 min-w-0"><Bar value={covered} total={closing} testId={`group-bar-${g.key}`} /></div>
+                  <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap normal-case tracking-normal">
+                    {rs(covered)} / {rsShort(closing)}
                   </span>
                 </div>
-                {detail === l.id && <Detail l={l} today={data.today} />}
+                {list.map((l, i) => (
+                  <div key={l.id} data-testid={`loan-${l.id}`}>
+                    {/* ONE line per loan (Partha 2026-12-16): label · progress bar · ₹ covered / to close */}
+                    <div className="flex items-center gap-2">
+                      <span className="w-28 shrink-0 truncate" title={l.name}>
+                        <span className="text-muted-foreground">{i + 1}.</span> {l.name}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <Bar value={l.covered} total={l.closing} testId={`loan-bar-${l.id}`} onClick={() => setDetail((d) => (d === l.id ? null : l.id))} />
+                      </div>
+                      <span className="w-[6.75rem] shrink-0 text-right tabular-nums whitespace-nowrap text-[0.625rem]">
+                        <span className={l.done ? 'text-bullish' : ''}>{rs(l.covered)}</span>
+                        <span className="text-muted-foreground"> / {rs(l.closing)}</span>
+                      </span>
+                    </div>
+                    {detail === l.id && <Detail l={l} today={data.today} />}
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
