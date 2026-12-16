@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor } from '@testing-library/react';
-import { TradePanel, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel, twoMonthExpiries } from './TradePanel';
+import { TradePanel, tradableBalance, sizeLots, atmStrike, isOrderClick, rowMoney, BUY_ENABLED, DEFAULT_PCT, tradeKey, activeSidesOf, pctForKey, scaleModel, twoMonthExpiries } from './TradePanel';
 import type { LedgerLine } from '@shared/orderLedger';
 import { AppBarBalance, AppBarDayOpen } from './BalanceStrip';
 import { trailedStop, securedRupees } from '@shared/trailStop';
@@ -30,7 +30,7 @@ const setRates = vi.fn(async () => ({}));
 const journeyQ = {
   data: {
     autoExitAtTarget: false, today: '2026-12-15',
-    config: { startDate: '2026-12-15', startCapital: 54_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 25 }], fundAdds: [] },
+    config: { startDate: '2026-12-15', startCapital: 100_000, rates: [{ from: '2026-12-15', targetPct: 5, reservePct: 25 }], fundAdds: [] },
   },
   refetch: vi.fn(),
 };
@@ -814,5 +814,20 @@ describe('trade panel — Locked column', () => {
     expect(b.textContent).toBe('−₹650');
     expect(b.className).toContain('text-bearish');
     expect(container.querySelector('[data-row="C"] [data-locked]')!.textContent).toBe('—');
+  });
+});
+
+describe('reserve guard (Partha 2026-12-16)', () => {
+  it('buys never use more than planner capital minus open trades; reserve in Dhan stays out', () => {
+    expect(tradableBalance(70_000, 68_000, 0)).toBe(68_000);       // ₹2,000 reserve still in Dhan → kept out
+    expect(tradableBalance(40_000, 68_000, 20_000)).toBe(40_000);  // Dhan has less → Dhan wins
+    expect(tradableBalance(60_000, 68_000, 20_000)).toBe(48_000);
+    expect(tradableBalance(10_000, 5_000, 9_000)).toBe(0);         // never below 0
+    expect(tradableBalance(50_000, null, 0)).toBe(50_000);         // no planner → Dhan as before
+  });
+  it('the strip shows the tradable amount and the reserve kept out', () => {
+    const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
+    // test planner: ₹1,00,000 start, nothing banked → tradable = min(Dhan ₹1,00,000, ₹1,00,000)
+    expect(getByTestId('tradable').textContent).toContain('₹1,00,000');
   });
 });

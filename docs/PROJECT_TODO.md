@@ -163,6 +163,10 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    closing amount stays at the principal (no build-up).
    Money in changed 2026-12-16 (Partha, option a): the bars fill from the 250-day planner's RESERVE (each completed
    day's reserve share, `reserveByDate` in shared/journey.ts) — that is what gets withdrawn to the bank — not all profit.
+   Jewel order = least closing amount first. **Reserve guard (2026-12-16):** "reserve fund should not be allowed for
+   trading" → trade panel sizes buys from `tradableBalance` = min(Dhan available, planner capital − money in open
+   trades); the settings strip shows "Tradable ₹X · reserve ₹Y kept out". Guards app orders only (Dhan can't lock
+   funds). Money added to Dhan becomes tradable once recorded as a planner fund addition.
 29. *(2026-12-16, FIXED)* **Super Order legs left live after exit (short risk).** On exit the app sent "cancel whole
    order" (ENTRY_LEG); once the entry has traded Dhan refuses that ("Order Has Traded"), so the target + stop legs
    stayed PENDING on a flat position — if one fired it would sell again = a SHORT. Fix (`server/executor/superLegs.ts`):

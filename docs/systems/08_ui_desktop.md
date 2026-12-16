@@ -204,7 +204,8 @@ tRPC queries used by the main loop:
 
 **Needs & loans section (2026-12-16).** Under the 250-day planner in the main screen's left column: `NeedsPanel`
 (month profit vs the month's need; one bar per jewel loan filled in a set order by leftover profit). Data:
-`needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`.
+`needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`. Bars fill from the
+planner reserve. Trade panel buys are sized from `tradableBalance` (planner capital cap) so the reserve is never traded.
 
 ## 12. Open work
 

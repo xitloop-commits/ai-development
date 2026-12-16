@@ -116,6 +116,19 @@ export function activeSidesOf(lines: LedgerLine[]): Record<Side, boolean> {
 
 // ─── Pure helpers (tested) ────────────────────────────────────────
 /**
+ * Money the panel may trade with (Partha 2026-12-16: "reserve fund should not be
+ * allowed for trading"). Never more than the 250-day planner's trading capital
+ * (which leaves the reserve out) minus what is already in open trades — so
+ * reserve money still sitting in Dhan, waiting to be withdrawn, is never used.
+ * After a withdrawal Dhan's balance drops but the planner capital doesn't, so
+ * nothing is counted twice. No planner capital → Dhan's balance as before.
+ */
+export function tradableBalance(available: number, plannerCapital: number | null, inOpenTrades: number): number {
+  if (plannerCapital == null || !(plannerCapital > 0)) return available;
+  return Math.max(0, Math.min(available, plannerCapital - inOpenTrades));
+}
+
+/**
  * Most lots that fit in `pct`% of the balance, leaving room for the buy's
  * charges and a 2% price cushion (so the order isn't refused for funds).
  */
@@ -340,6 +353,15 @@ export function TradePanel({
   const [peek, setPeek] = useState(false);
   const journeyQ = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
   const autoExitOn = (journeyQ.data as { autoExitAtTarget?: boolean } | undefined)?.autoExitAtTarget === true;
+  // Reserve guard: size buys from the planner's trading capital, never the reserve.
+  const jd = journeyQ.data as { config?: JourneyConfig; closes?: JourneyClose[]; today?: string } | undefined;
+  const plan = useMemo(() => {
+    if (!jd?.config || !jd.today) return null;
+    const st = journeyToday(jd.config, [...(jd.closes ?? []), ...todayFromLines(lines, () => null).closes], jd.today, { net: 0, count: 0 }).state;
+    return { capital: st.capital, reserve: st.reserve };
+  }, [jd, lines]);
+  const inOpen = lines.reduce((a, l) => a + (l.status === 'OPEN' ? l.buyPrice * (l.qty - l.soldQty) : 0), 0);
+  const tradable = tradableBalance(balance, plan?.capital ?? null, inOpen);
   const helpRef = useRef(false);
   helpRef.current = help;
   const activeRef = useRef<Side>('ce');
@@ -419,7 +441,7 @@ export function TradePanel({
   }, []);
   const activeSide = picked ?? defaultSide(lines);
   activeRef.current = activeSide;
-  const common = { lines, expiry, atm, balance, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
+  const common = { lines, expiry, atm, balance: tradable, dayOpenBalance, exit, busy, pct, slPct, exits, show, setShow, keyActs };
   return (
     <div data-testid="trade-panel" className="h-full w-full flex flex-col pb-4">
       {/* settings strip at the top, one set for both sides; the balance strip moved to the top bar (Partha 2026-12-15) */}
@@ -431,6 +453,7 @@ export function TradePanel({
         exits={exits} setExits={setExits}
         showAll={showAll} onShowAll={onShowAll}
         autoExitToggle={autoExitToggle}
+        tradable={tradable} reserve={plan?.reserve ?? null}
       />
       <Half side="ce" strike={strikes.ce} onStrike={(k) => onStrike('ce', k)} active={activeSide === 'ce'} {...common} />
       <div className="h-px bg-border shrink-0" />
@@ -1028,6 +1051,7 @@ function PctPick({ testId, value, onPick, list = EXIT_PCTS, disabled }: {
  */
 function TradeSettings({
   pct, setPct, expiries, expiry, setExpiry, slPct, setSlPct, exits, setExits, showAll, onShowAll, lines, autoExitToggle,
+  tradable, reserve,
 }: {
   pct: number; setPct: (p: number) => void;
   expiries: string[]; expiry: string; setExpiry: (e: string) => void;
@@ -1037,6 +1061,8 @@ function TradeSettings({
   lines: LedgerLine[];
   /** The panel's X key calls this. */
   autoExitToggle?: React.MutableRefObject<(() => void) | null>;
+  /** Money buys are sized from; the reserve kept out of trading (null = no planner). */
+  tradable?: number; reserve?: number | null;
 }) {
   const journey = trpc.journey.get.useQuery(undefined, { refetchOnWindowFocus: false, refetchInterval: 60_000 });
   const jd = journey.data as { autoExitAtTarget?: boolean; config?: JourneyConfig; today?: string; closes?: JourneyClose[] } | undefined;
@@ -1089,7 +1115,15 @@ function TradeSettings({
             </button>
           ))}
         </div>
-        <span className="ml-auto text-[0.5625rem] uppercase tracking-wider text-muted-foreground">Use Capital</span>
+        {/* reserve guard (Partha 2026-12-16): buys are sized from this, the reserve stays out */}
+        {tradable != null && (
+          <span data-testid="tradable" className="ml-auto text-[0.5625rem] text-muted-foreground tabular-nums whitespace-nowrap"
+            title="Buys are sized from the planner's trading capital. The reserve (for the loans) is never traded.">
+            Tradable <b className="text-foreground">₹{Math.round(tradable).toLocaleString('en-IN')}</b>
+            {reserve != null && reserve > 0 && <> · reserve ₹{Math.round(reserve).toLocaleString('en-IN')} kept out</>}
+          </span>
+        )}
+        <span className={`${tradable != null ? '' : 'ml-auto '}text-[0.5625rem] uppercase tracking-wider text-muted-foreground`}>Use Capital</span>
         <div className="flex rounded border border-border overflow-hidden">
           {PCTS.map((p) => (
             <button
