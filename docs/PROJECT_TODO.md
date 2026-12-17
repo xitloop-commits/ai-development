@@ -164,9 +164,10 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    Money in changed 2026-12-16 (Partha, option a): the bars fill from the 250-day planner's RESERVE (each completed
    day's reserve share, `reserveByDate` in shared/journey.ts) — that is what gets withdrawn to the bank — not all profit.
    Jewel order = least closing amount first. **Reserve guard (2026-12-16):** "reserve fund should not be allowed for
-   trading" → trade panel sizes buys from `tradableBalance` = min(Dhan available, planner capital − money in open
-   trades); the settings strip shows "Tradable ₹X · reserve ₹Y kept out". Guards app orders only (Dhan can't lock
-   funds). Money added to Dhan becomes tradable once recorded as a planner fund addition.
+   trading" → trade panel sizes buys from `tradableBalance` = Dhan available balance − planner reserve (changed
+   2026-12-17, was min(Dhan, planner capital − open)); the settings strip shows "Tradable ₹X · reserve ₹Y kept out".
+   Guards app orders only (Dhan can't lock funds). **Open:** once reserve is withdrawn to the loans, Dhan's balance
+   drops but the planner reserve doesn't → it would be taken off twice; needs a "withdrawn" amount.
    **Salary first (2026-12-16):** the tracker's optional monthly salary pays the month's need first (Partha: EMIs,
    interest and home costs all come from salary); the reserve covers only what salary doesn't, the rest goes to the
    jewel loans. Salary left over after the month is NOT counted toward the jewel loans (Partha's choice).
