@@ -116,16 +116,14 @@ export function activeSidesOf(lines: LedgerLine[]): Record<Side, boolean> {
 
 // ─── Pure helpers (tested) ────────────────────────────────────────
 /**
- * Money the panel may trade with (Partha 2026-12-16: "reserve fund should not be
- * allowed for trading"). Never more than the 250-day planner's trading capital
- * (which leaves the reserve out) minus what is already in open trades — so
- * reserve money still sitting in Dhan, waiting to be withdrawn, is never used.
- * After a withdrawal Dhan's balance drops but the planner capital doesn't, so
- * nothing is counted twice. No planner capital → Dhan's balance as before.
+ * Money the panel may trade with (Partha 2026-12-16 / 12-17: "tradable amount should be
+ * Dhan available balance − reserve"). Dhan's available balance already leaves out
+ * money tied up in open trades; the planner's reserve still sitting in Dhan
+ * (waiting to be sent to the loans) is kept out. No reserve known → Dhan's balance.
  */
-export function tradableBalance(available: number, plannerCapital: number | null, inOpenTrades: number): number {
-  if (plannerCapital == null || !(plannerCapital > 0)) return available;
-  return Math.max(0, Math.min(available, plannerCapital - inOpenTrades));
+export function tradableBalance(available: number, reserve: number | null): number {
+  if (reserve == null || !(reserve > 0)) return Math.max(0, available);
+  return Math.max(0, available - reserve);
 }
 
 /**
@@ -366,8 +364,7 @@ export function TradePanel({
     const st = journeyToday(jd.config, [...(jd.closes ?? []), ...todayFromLines(lines, () => null).closes], jd.today, { net: 0, count: 0 }).state;
     return { capital: st.capital, reserve: st.reserve };
   }, [jd, lines]);
-  const inOpen = lines.reduce((a, l) => a + (l.status === 'OPEN' ? l.buyPrice * (l.qty - l.soldQty) * unitsOf(l.contract) : 0), 0);
-  const tradable = tradableBalance(balance, plan?.capital ?? null, inOpen);
+  const tradable = tradableBalance(balance, plan?.reserve ?? null);
   const helpRef = useRef(false);
   helpRef.current = help;
   const activeRef = useRef<Side>('ce');

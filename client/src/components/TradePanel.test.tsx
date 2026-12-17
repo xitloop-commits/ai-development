@@ -847,16 +847,15 @@ describe('trade panel — Locked column', () => {
 });
 
 describe('reserve guard (Partha 2026-12-16)', () => {
-  it('buys never use more than planner capital minus open trades; reserve in Dhan stays out', () => {
-    expect(tradableBalance(70_000, 68_000, 0)).toBe(68_000);       // ₹2,000 reserve still in Dhan → kept out
-    expect(tradableBalance(40_000, 68_000, 20_000)).toBe(40_000);  // Dhan has less → Dhan wins
-    expect(tradableBalance(60_000, 68_000, 20_000)).toBe(48_000);
-    expect(tradableBalance(10_000, 5_000, 9_000)).toBe(0);         // never below 0
-    expect(tradableBalance(50_000, null, 0)).toBe(50_000);         // no planner → Dhan as before
+  it('tradable = Dhan available balance − reserve (Partha 2026-12-17)', () => {
+    expect(tradableBalance(70_000, 2_000)).toBe(68_000);   // ₹2,000 reserve still in Dhan → kept out
+    expect(tradableBalance(1_500, 2_000)).toBe(0);         // never below 0
+    expect(tradableBalance(50_000, null)).toBe(50_000);    // no planner → Dhan as before
+    expect(tradableBalance(50_000, 0)).toBe(50_000);
   });
   it('the strip shows the tradable amount and the reserve kept out', () => {
     const { getByTestId } = render(<TradePanel lines={[]} strikes={{ ce: null, pe: null }} onStrike={() => {}} />);
-    // test planner: ₹1,00,000 start, nothing banked → tradable = min(Dhan ₹1,00,000, ₹1,00,000)
+    // test planner: nothing banked → reserve 0 → tradable = Dhan ₹1,00,000
     expect(getByTestId('tradable').textContent).toContain('₹1,00,000');
   });
 });
