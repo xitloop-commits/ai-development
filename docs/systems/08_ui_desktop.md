@@ -207,6 +207,12 @@ tRPC queries used by the main loop:
 `needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`. Bars fill from the
 planner reserve. Trade panel buys are sized from `tradableBalance` = Dhan available balance − planner reserve (2026-12-17) so the reserve is never traded.
 
+**Nifty heavyweights box (2026-12-17).** Under the Trade panel (`HeavyweightsPanel.tsx`, logic in
+`client/src/lib/heavyweights.ts`): the 10 biggest Nifty stocks (NSE_EQ live feed) each green/red, and a strip
+LIVE | 1m | 2m | 3m | 5m | 10m | 15m — each box = weight-averaged move of the 10 over that window (LIVE = vs
+previous different price; faded while warming up). The picked box (localStorage `desk.heavyMode`, default 5m)
+colours the stock rows and the big light. History is in browser memory (1 sample/s). Display only; no orders.
+
 **NIFTY | NATURAL GAS tabs (2026-12-16).** Tabs on top of the strike line (`StrikeLine.tsx`); the choice lives in
 `client/src/lib/deskMarket.ts` (localStorage `desk.market`) and the trade panel follows it. Per market: underlying
 (Nifty IDX_I:13 / nearest NG future on MCX_COMM), option segment, order instrument (NIFTY50 / NATURALGAS), strike step

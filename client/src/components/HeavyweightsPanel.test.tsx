@@ -32,7 +32,14 @@ describe('HeavyweightsPanel', () => {
     expect(hul.dataset.mood).toBe('red');
     expect(screen.getByTestId('heavy-light').dataset.mood).toBe('green');
 
-    // Toggle to LIVE → remembered.
+    // Strip: 7 boxes, 5m picked by default and coloured green.
+    const boxes = screen.getByTestId('heavy-mode').querySelectorAll('button');
+    expect(Array.from(boxes).map((b) => b.dataset.mode)).toEqual(['live', '1m', '2m', '3m', '5m', '10m', '15m']);
+    const five = screen.getByTestId('heavy-mode').querySelector('[data-mode="5m"]') as HTMLElement;
+    expect(five.dataset.active).toBe('1');
+    expect(five.dataset.mood).toBe('green');
+
+    // Pick LIVE → remembered.
     const live = screen.getByTestId('heavy-mode').querySelector('[data-mode="live"]') as HTMLElement;
     fireEvent.click(live);
     expect(live.dataset.active).toBe('1');

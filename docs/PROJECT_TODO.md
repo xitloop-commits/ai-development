@@ -230,6 +230,16 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    (TSL → jump = 1% of buy); a plain Dhan order cannot carry a stop or trail. (b) a leftover Super
    Order TARGET leg on NG 355 CE was still PENDING on a flat position at 22:10 — cancel in Dhan (orphan guard does it
    when the app runs).
+33. *(2026-12-17, BUILT — watch live)* **Nifty heavyweights box under the Trade panel.** The 10 biggest Nifty
+   stocks (Reliance, HDFC Bank, Airtel, ICICI, SBI, TCS, Bajaj Finance, L&T, Kotak, HUL; ~48% of Nifty) each go
+   green/red. A strip of boxes **LIVE | 1m | 2m | 3m | 5m | 10m | 15m** — each box green/red on the 10's
+   weight-averaged move over that window (Reliance 8.3% counts more than HUL 2.5%; |avg| ≤ 0.005% = flat/grey;
+   faded = "warming up", app not watching that long yet). LIVE = vs the previous different price. Click a box →
+   the stock rows + the big light use that window (default 5m). Display only — Partha places orders by hand
+   (decided 2026-12-17). History lives in the browser (1 sample/s, 16 min kept) — a page reload restarts warm-up.
+   Weights unofficial (smart-investing.in, 16 Dec 2026) — refresh monthly from the NSE factsheet. Files:
+   `client/src/lib/heavyweights.ts`, `components/HeavyweightsPanel.tsx`. Next: watch a few days whether the strip
+   leads Nifty; optional sound/pop-up on a flip later.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

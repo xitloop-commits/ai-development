@@ -2,10 +2,11 @@
 // plus one weighted light. Display only: Partha places every order himself
 // (decided 2026-12-17).
 //
-// Two modes (toggle):
-//   '5min' — price now vs the price ~5 minutes ago
+// Strip of windows: LIVE | 1m | 2m | 3m | 5m | 10m | 15m (Partha 2026-12-17).
+//   'Nm'   — price now vs the price ~N minutes ago
 //   'live' — price now vs the previous DIFFERENT price (tick direction)
-// Big light = weight-averaged % move of the 10 (Reliance counts more than HUL).
+// Each strip box = weight-averaged % move of the 10 over its window (Reliance
+// counts more than HUL); the picked box drives the per-stock colours.
 
 export interface Heavyweight { symbol: string; securityId: string; weight: number }
 
@@ -24,10 +25,14 @@ export const HEAVYWEIGHTS: Heavyweight[] = [
   { symbol: 'HINDUNILVR', securityId: '1394', weight: 2.54 },
 ];
 
-export type MoodMode = '5min' | 'live';
+export const MODES = ['live', '1m', '2m', '3m', '5m', '10m', '15m'] as const;
+export type MoodMode = (typeof MODES)[number];
 export type Mood = 'green' | 'red' | 'flat';
 
-export const WINDOW_MS = 5 * 60_000;
+/** Window length of a mode in ms (live = 0). */
+export const windowMsOf = (mode: MoodMode): number => (mode === 'live' ? 0 : parseInt(mode, 10) * 60_000);
+/** History kept per stock = the longest window. */
+export const WINDOW_MS = 15 * 60_000;
 /** Average moves smaller than this (in %) count as flat, not a signal. */
 export const FLAT_BAND_PCT = 0.005;
 
@@ -38,27 +43,30 @@ export interface StockMemory { samples: Sample[]; last: number | null; prevDiff:
 
 export const emptyMemory = (): StockMemory => ({ samples: [], last: null, prevDiff: null });
 
-/** Record a price seen at `ts`. Keeps a bit more than the window, drops older samples. */
+/** Record a price seen at `ts`. Keeps a bit more than the longest window, drops older samples. */
 export function record(m: StockMemory, ts: number, price: number, windowMs = WINDOW_MS): void {
   if (!(price > 0)) return;
   if (m.last != null && price !== m.last) m.prevDiff = m.last;
   m.last = price;
+  // At most one sample per second (ticks can arrive many times a second).
+  const tail = m.samples[m.samples.length - 1];
+  if (tail && ts - tail.ts < 1000) return;
   m.samples.push({ ts, price });
   const cutoff = ts - windowMs - 60_000;
   while (m.samples.length > 1 && m.samples[1].ts <= cutoff) m.samples.shift();
 }
 
 /**
- * % move for one stock. 5min: vs the last sample at/before (now - window); while
- * the app has watched for less than the window, vs the oldest sample (warming).
+ * % move for one stock. Nm: vs the last sample at/before (now - N min); while
+ * the app has watched for less than that, vs the oldest sample (warming).
  * live: vs the previous different price. null = not enough data.
  */
-export function movePct(m: StockMemory, mode: MoodMode, now: number, windowMs = WINDOW_MS): number | null {
+export function movePct(m: StockMemory, mode: MoodMode, now: number): number | null {
   if (m.last == null) return null;
   let ref: number | null = null;
   if (mode === 'live') ref = m.prevDiff;
   else {
-    const target = now - windowMs;
+    const target = now - windowMsOf(mode);
     let pick: Sample | undefined;
     for (const s of m.samples) { if (s.ts <= target) pick = s; else break; }
     ref = (pick ?? m.samples[0])?.price ?? null;
@@ -67,9 +75,9 @@ export function movePct(m: StockMemory, mode: MoodMode, now: number, windowMs = 
   return ((m.last - ref) / ref) * 100;
 }
 
-/** True once the 5-min window is full (we have a sample at least `window` old). */
-export function isWarm(m: StockMemory, now: number, windowMs = WINDOW_MS): boolean {
-  return m.samples.length > 0 && m.samples[0].ts <= now - windowMs;
+/** True once the mode's window is full (we have a sample at least that old). Live is always warm. */
+export function isWarm(m: StockMemory, mode: MoodMode, now: number): boolean {
+  return mode === 'live' || (m.samples.length > 0 && m.samples[0].ts <= now - windowMsOf(mode));
 }
 
 export function moodOf(pct: number | null, band = 0): Mood {
