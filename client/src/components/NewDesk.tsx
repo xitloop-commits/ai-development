@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { StrikeLine } from '@/components/StrikeLine';
 import { TradePanel, type Side } from '@/components/TradePanel';
+import { HeavyweightsPanel } from '@/components/HeavyweightsPanel';
 import { JourneyPanel } from '@/components/JourneyPanel';
 import { NeedsPanel } from '@/components/NeedsPanel';
 import type { LedgerLine } from '@shared/orderLedger';
@@ -47,8 +48,10 @@ export function NewDesk() {
       <section data-testid="strike-line-area" className="w-[20%] min-w-0">
         <StrikeLine lines={lines} picked={strikes} onPick={pick} showAll={showAll} />
       </section>
-      <section data-testid="trade-panel-area" className="flex-1 min-w-0 border-l border-border/40">
-        <TradePanel lines={lines} strikes={strikes} onStrike={pick} showAll={showAll} onShowAll={setShowAll} />
+      <section data-testid="trade-panel-area" className="flex-1 min-w-0 border-l border-border/40 flex flex-col">
+        <div className="flex-1 min-h-0"><TradePanel lines={lines} strikes={strikes} onStrike={pick} showAll={showAll} onShowAll={setShowAll} /></div>
+        {/* top-10 Nifty stocks green/red + weighted light; display only (Partha 2026-12-17) */}
+        <HeavyweightsPanel />
       </section>
     </div>
   );
