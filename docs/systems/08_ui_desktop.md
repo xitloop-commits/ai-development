@@ -207,9 +207,12 @@ tRPC queries used by the main loop:
 `needs.get` (local Mongo `needs_config`; personal amounts never in git). Rules: `shared/needs.ts`. Bars fill from the
 planner reserve. Trade panel buys are sized from `tradableBalance` = Dhan available balance − planner reserve (2026-12-17) so the reserve is never traded.
 
+**Auto exit buffer (2026-12-18).** Auto exit at target fires at target + ₹1,000 (`SLIPPAGE_BUFFER_RS` in
+`server/journey/autoExitAtTarget.ts`) so market-sell slippage still leaves the day's target booked.
+
 **Nifty heavyweights box (2026-12-17).** Under the Trade panel (`HeavyweightsPanel.tsx`, logic in
 `client/src/lib/heavyweights.ts`): the 10 biggest Nifty stocks (NSE_EQ live feed) each green/red, and a strip
-LIVE | 1m | 2m | 3m | 5m | 10m | 15m — each box = weight-averaged move of the 10 over that window (LIVE = vs
+LIVE | 1m | 2m | 3m | 5m | 10m | 15m — each box shows only ▲ UP / ▼ DOWN from the weight-averaged move of the 10 over that window (LIVE = vs
 previous different price; faded while warming up). The picked box (localStorage `desk.heavyMode`, default 5m)
 colours the stock rows and the big light. History is in browser memory (1 sample/s). Display only; no orders.
 

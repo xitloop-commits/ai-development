@@ -34,11 +34,20 @@ const ltp = (l: LedgerLine) => LTP[l.id] ?? null;
 beforeEach(() => { for (const k of Object.keys(LTP)) delete LTP[k]; });
 
 describe("auto exit at target — decision", () => {
-  it("fires when closed + open profit (after charges) reaches the target", () => {
+  it("fires when closed + open profit (after charges) reaches target + ₹1,000 slippage buffer", () => {
     const closed = line("A", { status: "CLOSED", soldQty: 65, sellPrice: 120, closedAt: T0 + 60_000 }); // +1,300
-    LTP.B = 122; // open B: +22 × 65 = +1,430 → 2,730 ≥ 2,700
+    LTP.B = 138; // open B: +38 × 65 = +2,470 → 3,770 ≥ 2,700 + 1,000
     const c = checkAutoExit(CFG, [], [closed, line("B")], ltp, "2026-12-15");
-    expect(c).toMatchObject({ fire: true, net: 2_730, target: 2_700, openIds: ["B"] });
+    expect(c).toMatchObject({ fire: true, net: 3_770, target: 2_700, fireAt: 3_700, openIds: ["B"] });
+  });
+
+  it("does not fire at the bare target — waits for the ₹1,000 buffer (Partha 2026-12-18)", () => {
+    const closed = line("A", { status: "CLOSED", soldQty: 65, sellPrice: 120, closedAt: T0 + 60_000 }); // +1,300
+    LTP.B = 122; // +1,430 → 2,730: target reached, buffer not
+    expect(checkAutoExit(CFG, [], [closed, line("B")], ltp, "2026-12-15"))
+      .toMatchObject({ fire: false, net: 2_730, fireAt: 3_700, reason: "below_target" });
+    // buffer is a parameter: 0 restores the old behaviour
+    expect(checkAutoExit(CFG, [], [closed, line("B")], ltp, "2026-12-15", 0)).toMatchObject({ fire: true });
   });
 
   it("does not fire below the target", () => {

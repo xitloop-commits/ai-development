@@ -1,6 +1,7 @@
 // Nifty heavyweights — 10 biggest Nifty stocks green/red, under the Trade panel.
-// Strip LIVE | 1m | 2m | 3m | 5m | 10m | 15m: each box green/red on the 10's
-// weight-averaged move over that window; the picked box colours the stock rows.
+// Strip LIVE | 1m | 2m | 3m | 5m | 10m | 15m: each box shows only the trend
+// (▲ UP green / ▼ DOWN red) of the 10's weight-averaged move over that window;
+// the picked box colours the stock rows.
 // Display only; orders stay manual (Partha 2026-12-17).
 import { useEffect, useState } from 'react';
 import { useFeedSubscriptions } from '@/hooks/useFeedControl';
@@ -90,13 +91,14 @@ export function HeavyweightsPanel() {
             data-mode={s.mode}
             data-mood={s.mood}
             data-active={mode === s.mode ? '1' : '0'}
-            title={s.warm ? undefined : 'warming up — not watched this long yet'}
+            title={`${s.mode === 'live' ? 'Last tick' : `Last ${s.mode}`}: ${s.mood === 'green' ? 'trend up' : s.mood === 'red' ? 'trend down' : 'flat'}${s.warm ? '' : ' (warming up — not watched this long yet)'}`}
             onClick={() => setMode(s.mode)}
             className={`flex-1 rounded px-1 py-0.5 text-center leading-tight text-white ${moodBg[s.mood]} ${
               mode === s.mode ? 'ring-2 ring-primary ring-offset-1 ring-offset-background' : ''} ${s.warm ? '' : 'opacity-50'}`}
           >
+            {/* trend only: up / down for that window, no numbers (Partha 2026-12-18) */}
             <div className="font-semibold">{s.mode === 'live' ? 'LIVE' : s.mode}</div>
-            <div className="tabular-nums text-[10px]">{s.avg != null ? fmtPct(s.avg, 2) : '—'}</div>
+            <div data-testid="heavy-trend" className="text-[11px] font-bold">{s.mood === 'green' ? '▲ UP' : s.mood === 'red' ? '▼ DOWN' : '–'}</div>
           </button>
         ))}
       </div>

@@ -1195,7 +1195,7 @@ function TradeSettings({
           <kbd data-key-hint className="text-[0.5625rem] font-normal opacity-60">S</kbd>
         </label>
         <label
-          title="When on: once today's profit (after charges) reaches the 250-day target, ALL open trades are sold at market — runs on the server, works even with this screen closed. Key: X"
+          title="When on: once today's profit (after charges) reaches the 250-day target + ₹1,000 (cushion for market-sell slippage), ALL open trades are sold at market — runs on the server, works even with this screen closed. Key: X"
           className={`flex items-center gap-1 ${autoOn ? 'text-bullish font-semibold' : 'text-muted-foreground'}`}
         >
           <input data-testid="auto-exit" type="checkbox" checked={autoOn} disabled={setAuto.isPending} onChange={(e) => void toggleAuto(e.target.checked)} />

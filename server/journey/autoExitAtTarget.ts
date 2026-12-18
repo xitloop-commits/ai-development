@@ -4,7 +4,8 @@
  *
  * When ON: every second, today's journey profit after charges (closed trades +
  * open trades at live prices) is checked against the current day's target. Once
- * it reaches the target while trades are open, ALL open lines on the main account
+ * it reaches the target + ₹1,000 (SLIPPAGE_BUFFER_RS — market sells fill a little
+ * below the live price; Partha 2026-12-18) while trades are open, ALL open lines on the main account
  * are sold at market through the trade engine's line exit (same path as "Exit all").
  * The day then completes and the next day's target applies; with the switch still
  * on it fires again at that target.
@@ -20,11 +21,15 @@ const log = createLogger("TEA", "AutoExitAtTarget");
 const TICK_MS = 1000;
 /** After firing, wait this long before firing again (orders need time to fill). */
 const COOLDOWN_MS = 20_000;
+/** Fire only at target + this, so market-sell slippage still leaves the target booked (Partha 2026-12-18). */
+export const SLIPPAGE_BUFFER_RS = 1000;
 
 export interface AutoExitCheck {
   fire: boolean;
   net: number;
   target: number;
+  /** Profit needed to fire = target + slippage buffer. */
+  fireAt: number;
   openIds: string[];
   /** Why it didn't fire (for logs / tests). */
   reason?: "no_open" | "below_target" | "no_price";
@@ -40,6 +45,7 @@ export function checkAutoExit(
   lines: LedgerLine[],
   ltpOf: (l: LedgerLine) => number | null,
   today: string,
+  buffer: number = SLIPPAGE_BUFFER_RS,
 ): AutoExitCheck {
   const closes: JourneyClose[] = [];
   const open: LedgerLine[] = [];
@@ -55,21 +61,22 @@ export function checkAutoExit(
   const base = { openIds: open.map((l) => l.id) };
   if (!open.length) {
     const j = journeyToday(cfg, [...past, ...closes], today, { net: 0, count: 0 }, charges);
-    return { ...base, fire: false, net: j.net, target: j.state.target, reason: "no_open" };
+    return { ...base, fire: false, net: j.net, target: j.state.target, fireAt: j.state.target + buffer, reason: "no_open" };
   }
   for (const l of open) {
     const ltp = ltpOf(l);
     if (!(ltp != null && ltp > 0)) {
       const j = journeyToday(cfg, [...past, ...closes], today, { net: 0, count: open.length }, charges);
-      return { ...base, fire: false, net: j.net, target: j.state.target, reason: "no_price" };
+      return { ...base, fire: false, net: j.net, target: j.state.target, fireAt: j.state.target + buffer, reason: "no_price" };
     }
     const m = lineMoney(l, ltp);
     openNet += m.net;
     charges += m.charges;
   }
   const j = journeyToday(cfg, [...past, ...closes], today, { net: openNet, count: open.length }, charges);
-  const fire = j.state.target > 0 && j.net >= j.state.target;
-  return { ...base, fire, net: j.net, target: j.state.target, reason: fire ? undefined : "below_target" };
+  const fireAt = j.state.target + buffer;
+  const fire = j.state.target > 0 && j.net >= fireAt;
+  return { ...base, fire, net: j.net, target: j.state.target, fireAt, reason: fire ? undefined : "below_target" };
 }
 
 export interface AutoExitDeps {
@@ -131,7 +138,7 @@ class AutoExitWatcher {
       const c = checkAutoExit(cfg, this.past.closes, ledger.lines, (l) => tickBus.getLatestTick(l.exchange, l.securityId)?.ltp ?? null, today);
       if (!c.fire) return;
       this.firedAt = Date.now();
-      log.important(`[AUTO-EXIT-AT-TARGET] profit ₹${c.net} ≥ target ₹${c.target} → exiting ${c.openIds.length} open line(s)`);
+      log.important(`[AUTO-EXIT-AT-TARGET] profit ₹${c.net} ≥ target ₹${c.target} + ₹${c.fireAt - c.target} buffer → exiting ${c.openIds.length} open line(s)`);
       const r = await deps.exit(c.openIds);
       if (r.failed?.length) log.warn(`[AUTO-EXIT-AT-TARGET] some exits failed: ${r.failed.map((f) => f.error).join("; ")}`);
     } catch (e: any) {

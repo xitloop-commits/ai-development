@@ -232,7 +232,8 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    when the app runs).
 33. *(2026-12-17, BUILT — watch live)* **Nifty heavyweights box under the Trade panel.** The 10 biggest Nifty
    stocks (Reliance, HDFC Bank, Airtel, ICICI, SBI, TCS, Bajaj Finance, L&T, Kotak, HUL; ~48% of Nifty) each go
-   green/red. A strip of boxes **LIVE | 1m | 2m | 3m | 5m | 10m | 15m** — each box green/red on the 10's
+   green/red. A strip of boxes **LIVE | 1m | 2m | 3m | 5m | 10m | 15m** — each box shows only the trend, ▲ UP green / ▼ DOWN red
+   (no numbers, 2026-12-18), from the 10's
    weight-averaged move over that window (Reliance 8.3% counts more than HUL 2.5%; |avg| ≤ 0.005% = flat/grey;
    faded = "warming up", app not watching that long yet). LIVE = vs the previous different price. Click a box →
    the stock rows + the big light use that window (default 5m). Display only — Partha places orders by hand
@@ -285,6 +286,8 @@ journey**, fed from actual trades. *(Revised same day:)* journey **starts fresh 
   profit after charges (closed + open at live prices) ≥ the current day's target, ALL open main-account lines are sold
   at market via `exitLines` (same as Exit all, incl. Dhan-app trades); 20 s cooldown; never fires on a missing price.
   Next day's target applies after; fires again if still on. Slippage can land just under target (day stays open).
+  *(2026-12-18, Partha)* now fires at **target + ₹1,000** (`SLIPPAGE_BUFFER_RS`) so the market-sell slippage still
+  leaves the target booked.
 - *(2026-12-15)* **Footer from the real account** (old engine figures hidden): bottom-right **Net worth = Dhan
   available + deployed in open trades (buy × open qty) + open profit at live prices** (`NetWorthLive.tsx`; balance
   re-read from Dhan whenever a trade opens or closes; parts on hover). Bottom-left (`FooterProfit.tsx`): **past

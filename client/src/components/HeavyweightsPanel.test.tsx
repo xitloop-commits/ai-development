@@ -38,6 +38,7 @@ describe('HeavyweightsPanel', () => {
     const five = screen.getByTestId('heavy-mode').querySelector('[data-mode="5m"]') as HTMLElement;
     expect(five.dataset.active).toBe('1');
     expect(five.dataset.mood).toBe('green');
+    expect(five.textContent).toBe('5m▲ UP'); // trend only, no % number
 
     // Pick LIVE → remembered.
     const live = screen.getByTestId('heavy-mode').querySelector('[data-mode="live"]') as HTMLElement;
