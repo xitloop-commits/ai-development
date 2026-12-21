@@ -216,6 +216,10 @@ LIVE | 1m | 2m | 3m | 5m | 10m | 15m — each box shows only ▲ UP / ▼ DOWN f
 previous different price; faded while warming up). The picked box (localStorage `desk.heavyMode`, default 5m)
 colours the stock rows and the big light. History is in browser memory (1 sample/s). Display only; no orders.
 
+**Heavyweights lead test (2026-12-21, silent).** Tests whether the 10 stocks move before Nifty by enough to pay after
+costs. Recorder + fixed rules in `server/heavyLead/`, data in `data/heavy_lead/` (not in git), score with
+`npx tsx scripts/heavy-lead-score.ts`. Nothing on screen until it passes; details in PROJECT_TODO item 34.
+
 **NIFTY | NATURAL GAS tabs (2026-12-16).** Tabs on top of the strike line (`StrikeLine.tsx`); the choice lives in
 `client/src/lib/deskMarket.ts` (localStorage `desk.market`) and the trade panel follows it. Per market: underlying
 (Nifty IDX_I:13 / nearest NG future on MCX_COMM), option segment, order instrument (NIFTY50 / NATURALGAS), strike step
