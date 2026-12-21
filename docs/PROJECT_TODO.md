@@ -241,16 +241,18 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    Weights unofficial (smart-investing.in, 16 Dec 2026) — refresh monthly from the NSE factsheet. Files:
    `client/src/lib/heavyweights.ts`, `components/HeavyweightsPanel.tsx`. Next: watch a few days whether the strip
    leads Nifty; optional sound/pop-up on a flip later.
-34. *(2026-12-21, BUILT — recorder NOT switched on yet)* **Do the 10 big stocks move before Nifty? Silent 5-day test.**
-   Counted days: 22, 23, 24, 28, 29 Dec 2026 (25th = holiday). Records one line a second in NSE hours to
+34. *(2026-12-21, RECORDING)* **Do the 10 big stocks move before Nifty? Silent 5-day test.**
+   Counted days: 21 (part day, from ~11:30), 22, 23, 24, 28 Dec 2026 (25th = holiday). Records one line a second in NSE hours to
    `data/heavy_lead/` (Nifty, future, 10 stocks + depth, calls/puts near the money). No orders, nothing on screen.
    Deciding rule, fixed before the data: in 30 s the stocks lead Nifty by >= 0.02%, >= 7 of 10 agree, order book leans
    the same way, volume >= 1.5x -> buy ATM at the ask 3 s later, sell at the bid after 60 s, minus charges.
    PASS = 5 days, >= 30 signals, average profit > 0, more winning days than losing, and better than following Nifty's
    own move. Pass -> build the LIKELY UP / DOWN / NO SIGNAL light; fail -> drop it. Do not tune rules on these days.
    Files: `server/heavyLead/` (recorder, score), `shared/heavyweights.ts`. Score: `npx tsx scripts/heavy-lead-score.ts`.
-   **Next:** start `heavyLeadRecorder` in `server/_core/index.ts` (restarts the server — only with no open trades or
-   after the close), check live data, score after the close on 29 Dec.
+   21 Dec is recorded by a separate one-day program (no restart while trades were open). **Next, after the 21 Dec close:**
+   start `heavyLeadRecorder` in `server/_core/index.ts` (restarts the server) — needed for 22 Dec on; check it at 9:20.
+   Also fix `useFeedSubscriptions`: its clean-up must empty `subbedRef`, else a hot reload drops the feeds for good
+   (froze the heavyweights box on 21 Dec from 10:12). Score after the close on 28 Dec.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine

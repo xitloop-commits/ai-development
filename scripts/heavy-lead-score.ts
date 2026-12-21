@@ -7,8 +7,8 @@ import path from "path";
 import { HORIZONS_S, PRIMARY, RULES, WINDOWS_S, leadCorrelation, outcomes, summarise, type Snap } from "../server/heavyLead/score";
 
 const DIR = path.resolve("data/heavy_lead");
-/** The five counted days start here (Partha 2026-12-21); anything earlier is only a feed check. */
-const FIRST_DAY = "2026-12-22";
+/** The five counted days start here (Partha 2026-12-21); the 21st is a part day, from 11:30. */
+const FIRST_DAY = "2026-12-21";
 const li = process.argv.indexOf("--lots");
 const lots = li > 0 ? Number(process.argv[li + 1]) : 5;
 if (!(lots > 0)) throw new Error("--lots needs a number above 0");
