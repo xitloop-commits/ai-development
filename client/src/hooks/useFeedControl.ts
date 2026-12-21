@@ -100,6 +100,9 @@ export function useFeedSubscriptions(contracts: SubscribeInstrument[]) {
   useEffect(
     () => () => {
       const cur = subbedRef.current;
+      // Empty the record: a dev hot reload re-runs effects with the ref kept, and a
+      // full record would make the re-run ask for nothing (feeds stayed dead, 2026-12-21).
+      subbedRef.current = new Map();
       if (cur.size) void unsubscribeMutation.mutateAsync({ instruments: Array.from(cur.values()) });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps

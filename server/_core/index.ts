@@ -32,6 +32,7 @@ import { startMcxLotScheduler } from "../broker/adapters/dhan/mcxLots";
 import { startSessionSummaryScheduler, stopSessionSummaryScheduler } from "./sessionSummaryScheduler";
 import { startEodSquareoffScheduler, stopEodSquareoffScheduler } from "../executor/eodSquareoffScheduler";
 import { autoExitWatcher } from "../journey/autoExitAtTarget";
+import { heavyLeadRecorder } from "../heavyLead/recorder";
 import { autoExitOn, loadConfig, pastCloses } from "../journey/journeyRouter";
 import { orderLedgerService } from "../orders/orderLedgerService";
 import { exitLines } from "../executor/lineExit";
@@ -363,6 +364,9 @@ async function startServer() {
     });
     registerShutdownHook("eodSquareoff", () => stopEodSquareoffScheduler(), 200);
     registerShutdownHook("autoExitAtTarget", () => autoExitWatcher.stop(), 200);
+    // Silent 5-day test: do the 10 big stocks move before Nifty? Read-only (Partha 2026-12-21).
+    heavyLeadRecorder.start();
+    registerShutdownHook("heavyLeadRecorder", () => heavyLeadRecorder.stop(), 200);
   });
 }
 

@@ -249,10 +249,10 @@ quote's "close" when Dhan's one-off prev-close packet was missed.
    PASS = 5 days, >= 30 signals, average profit > 0, more winning days than losing, and better than following Nifty's
    own move. Pass -> build the LIKELY UP / DOWN / NO SIGNAL light; fail -> drop it. Do not tune rules on these days.
    Files: `server/heavyLead/` (recorder, score), `shared/heavyweights.ts`. Score: `npx tsx scripts/heavy-lead-score.ts`.
-   21 Dec is recorded by a separate one-day program (no restart while trades were open). **Next, after the 21 Dec close:**
-   start `heavyLeadRecorder` in `server/_core/index.ts` (restarts the server) — needed for 22 Dec on; check it at 9:20.
-   Also fix `useFeedSubscriptions`: its clean-up must empty `subbedRef`, else a hot reload drops the feeds for good
-   (froze the heavyweights box on 21 Dec from 10:12). Score after the close on 28 Dec.
+   21 Dec was recorded by a separate one-day program (no restart while trades were open): 14,395 s, 14,351 complete.
+   From 22 Dec `heavyLeadRecorder` runs inside the server (`server/_core/index.ts`) — **check it at 9:20 on 22 Dec**.
+   *Fixed 21 Dec:* `useFeedSubscriptions` clean-up now empties its record; before, a hot reload dropped the feeds for
+   good (froze the heavyweights box from 10:12). Score after the close on 28 Dec.
 
 **250-day journey (top section) — 2026-12-15:** read Partha's sheet `250_day_plan_v10.xlsx` (₹54,000 from 5 Nov 2026,
 5%/day, 0% reserve, no rewind on loss — sheet says Day 5, ₹919 still needed) and the app engine
