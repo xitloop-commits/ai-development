@@ -97,7 +97,9 @@ whole order — the exit legs must be cancelled one by one. `server/executor/sup
 (`cancelSuperLegs`: TARGET_LEG + STOP_LOSS_LEG, ENTRY_LEG only while the entry is pending), then re-reads the super
 order book and logs/reports any leg still live. An orphan-leg guard (`startOrphanLegGuard`, every 15 s, market
 hours, started at boot) cancels live exit legs on a flat position after two sightings in a row. A leg left live on a
-flat position would sell again and open a SHORT.
+flat position would sell again and open a SHORT. The guard tries at most 3 cancels per order, then logs one
+"giving up, cancel it in Dhan by hand" line and leaves it alone (22 Dec 2026: Dhan kept a cancelled stop leg showing
+live and the guard sent 141 cancels in 50 min, flooding Dhan's order alerts).
 
 ## 6. Paper vs live divergence
 

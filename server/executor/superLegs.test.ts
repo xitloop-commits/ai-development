@@ -92,6 +92,14 @@ describe("sweepOrphanLegs", () => {
     await sweepOrphanLegs(a, s); await sweepOrphanLegs(a, s);
     expect(a.calls).toEqual([]);
   });
+  it("stops after 3 tries when Dhan keeps the leg live (22 Dec loop)", async () => {
+    const a = fakeAdapter([order("1", "TRADED", "TRADED", "PENDING", "A")],
+      [{ securityId: "A", quantity: 0 }], true);
+    const s = new Set<string>();
+    const tries = new Map<string, number>();
+    for (let i = 0; i < 20; i++) await sweepOrphanLegs(a, s, tries);
+    expect(a.calls).toEqual(["1:STOP_LOSS_LEG", "1:STOP_LOSS_LEG", "1:STOP_LOSS_LEG"]);
+  });
 });
 
 describe("inMarketHours", () => {

@@ -107,10 +107,18 @@ export function findOrphans(book: SuperOrderBookEntry[], net: NetBySecurity): Su
  * anything is cancelled — right after an entry fills, the order book can say
  * TRADED a moment before the position shows it, and we must never strip a live
  * trade's protection. Returns what it cancelled. Never places a buy or sell.
+ *
+ * Each order gets at most `MAX_CANCEL_TRIES` cancels. If Dhan still shows the leg
+ * live after that, the guard logs ONE "giving up" line and leaves the order
+ * alone (22 Dec 2026: Dhan kept a cancelled stop leg "live" and the guard sent
+ * 141 cancels in 50 minutes, flooding the order alerts).
  */
+export const MAX_CANCEL_TRIES = 3;
+
 export async function sweepOrphanLegs(
   adapter: Adapter & Pick<BrokerAdapter, "getPositions">,
   suspects: Set<string> = new Set(),
+  tries: Map<string, number> = new Map(),
 ): Promise<Array<{ orderId: string; securityId: string; legs: SuperOrderLeg[]; stillLive: SuperOrderLeg[] }>> {
   if (typeof adapter.listSuperOrders !== "function") return [];
   const [book, positions] = await Promise.all([adapter.listSuperOrders(), adapter.getPositions()]);
@@ -127,6 +135,15 @@ export async function sweepOrphanLegs(
       log.warn(`possible orphan super-order legs: order=${o.orderId} sec=${o.securityId} — re-checking next sweep`);
       continue;
     }
+    const done = tries.get(o.orderId) ?? 0;
+    if (done >= MAX_CANCEL_TRIES) {
+      if (done === MAX_CANCEL_TRIES) {
+        log.error(`ORPHAN legs still live after ${MAX_CANCEL_TRIES} cancels: order=${o.orderId} sec=${o.securityId} — giving up, cancel it in Dhan by hand`);
+        tries.set(o.orderId, done + 1);
+      }
+      continue;
+    }
+    tries.set(o.orderId, done + 1);
     const legs = liveLegs(o);
     log.error(`ORPHAN super-order legs: order=${o.orderId} sec=${o.securityId} legs=${legs.join(",")} but position is flat — cancelling`);
     const r = await cancelSuperLegs(adapter, o.orderId, "orphan sweep");
@@ -155,13 +172,14 @@ export function startOrphanLegGuard(getLiveAdapter: () => (Adapter & Pick<Broker
   if (timer) return;
   let busy = false;
   const suspects = new Set<string>();
+  const tries = new Map<string, number>();
   timer = setInterval(async () => {
     if (busy || !inMarketHours()) return;
     const a = getLiveAdapter();
     if (!a) return;
     busy = true;
     try {
-      const hits = await sweepOrphanLegs(a, suspects);
+      const hits = await sweepOrphanLegs(a, suspects, tries);
       for (const h of hits) {
         if (h.stillLive.length) log.error(`ORPHAN legs could NOT be cancelled: order=${h.orderId} legs=${h.stillLive.join(",")} — cancel in Dhan NOW`);
       }
